@@ -54,10 +54,10 @@ import SwiftUI
 /// insets actually change, so layout churn no longer writes state
 /// (and re-renders this scaffold) on every pass.
 struct ContentView: View {
-    /// The five tabs; selection is explicit state, never TabView's
+    /// The tabs; selection is explicit state, never TabView's
     /// internal default (see header comment).
     private enum Tab: Hashable {
-        case wordTrio, groupFour, draftFive, rareSeven, account
+        case wordTrio, groupFour, draftFive, rareSix, rareAnswers, rareSeven, account
     }
 
     @EnvironmentObject private var auth: AuthManager
@@ -72,6 +72,8 @@ struct ContentView: View {
         switch tab {
         case .groupFour: return .groupFour
         case .draftFive: return .draftFive
+        case .rareSix: return .rareSix
+        case .rareAnswers: return .rareAnswers
         case .rareSeven: return .rareSeven
         case .wordTrio, .account: return nil
         }
@@ -95,6 +97,10 @@ struct ContentView: View {
             selectedTab = gamePrefs.isEnabled(.groupFour) ? .groupFour : .account
         case "draftFive":
             selectedTab = gamePrefs.isEnabled(.draftFive) ? .draftFive : .account
+        case "rareSix":
+            selectedTab = gamePrefs.isEnabled(.rareSix) ? .rareSix : .account
+        case "rareAnswers":
+            selectedTab = gamePrefs.isEnabled(.rareAnswers) ? .rareAnswers : .account
         case "rareSeven":
             selectedTab = gamePrefs.isEnabled(.rareSeven) ? .rareSeven : .account
         default:
@@ -146,6 +152,22 @@ struct ContentView: View {
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                         .tag(Tab.draftFive)
                         .tabItem { Label("Draft Five", systemImage: "list.number") }
+                }
+                if gamePrefs.isEnabled(.rareSix) {
+                    RareSixView(selectedDate: $selectedDate)
+                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                        .tag(Tab.rareSix)
+                        .tabItem { Label("Rare Six", systemImage: "scope") }
+                }
+                if gamePrefs.isEnabled(.rareAnswers) {
+                    RareSevenView(selectedDate: $selectedDate)
+                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                        .tag(Tab.rareAnswers)
+                        .tabItem { Label("Rare Seven", systemImage: "text.badge.star") }
                 }
                 if gamePrefs.isEnabled(.rareSeven) {
                     SevenSkiesView(selectedDate: $selectedDate)

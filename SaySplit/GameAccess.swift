@@ -11,9 +11,12 @@ import SwiftUI
 /// Group Four predates the opt-in rule and existing users already
 /// play it, so it defaults to ENABLED; its toggle still lets anyone
 /// turn it off. A future game joins this list with its own
-/// `defaultEnabled` (new games should default off).
+/// `defaultEnabled` (new games should default off). Rare Seven
+/// (restored, new id `rareAnswers` — the `rareSeven` case is Seven
+/// Skies and keeps its slot) and Rare Six joined later the same
+/// day, both defaulting OFF like every new game.
 enum OptionalGame: String, CaseIterable, Identifiable {
-    case groupFour, draftFive, rareSeven
+    case groupFour, draftFive, rareAnswers, rareSix, rareSeven
 
     var id: String { rawValue }
 
@@ -21,6 +24,8 @@ enum OptionalGame: String, CaseIterable, Identifiable {
         switch self {
         case .groupFour: return "Group Four"
         case .draftFive: return "Draft Five"
+        case .rareAnswers: return "Rare Seven"
+        case .rareSix: return "Rare Six"
         case .rareSeven: return "Seven Skies"
         }
     }
@@ -30,6 +35,8 @@ enum OptionalGame: String, CaseIterable, Identifiable {
         switch self {
         case .groupFour: return "Sort 16 words into four groups of four."
         case .draftFive: return "Draft a 5-answer lineup against the House — rarer picks score more."
+        case .rareAnswers: return "7 prompts a day, 25 seconds each — rarer answers score more."
+        case .rareSix: return "One category a day — hunt six answers, rarer scores more. No timer — the hunt is the game."
         case .rareSeven: return "A calm 60-second flight — steer the plane, catch rare skies, find the seven specials."
         }
     }
@@ -37,7 +44,7 @@ enum OptionalGame: String, CaseIterable, Identifiable {
     var defaultEnabled: Bool {
         switch self {
         case .groupFour: return true
-        case .draftFive, .rareSeven: return false
+        case .draftFive, .rareAnswers, .rareSix, .rareSeven: return false
         }
     }
 }

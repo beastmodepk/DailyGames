@@ -54,6 +54,14 @@ enum DailyStatusStore {
             games.append(GameStatus(id: "draftFive", title: "Draft Five",
                                     done: DraftFiveProgress.load(date: today).finished))
         }
+        if GameAccess.isEnabled(.rareSix) {
+            games.append(GameStatus(id: "rareSix", title: "Rare Six",
+                                    done: RareSixProgress.load(date: today).finished))
+        }
+        if GameAccess.isEnabled(.rareAnswers) {
+            games.append(GameStatus(id: "rareAnswers", title: "Rare Seven",
+                                    done: RareSevenProgress.load(date: today).finished))
+        }
         if GameAccess.isEnabled(.rareSeven) {
             games.append(GameStatus(id: "rareSeven", title: "Seven Skies",
                                     done: SevenSkiesProgress.hasRecordedFlight(date: today)))
