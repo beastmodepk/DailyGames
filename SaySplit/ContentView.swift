@@ -1,10 +1,13 @@
 import SwiftUI
 
-/// Word Games root: two games in one app. Each game screen carries its
-/// own header — the game title at the very top, then the date pager
-/// under it — so the pager lives with the game it pages.
+/// Word Games root: four games in one app — Word Trio, Group Four,
+/// Draft Five, Rare Seven — plus Account. Each game screen carries
+/// its own header — the game title at the very top, then the date
+/// pager under it — so the pager lives with the game it pages.
 /// TestFlight Test Information: No account needed — open app, the Word Trio
-/// tab has 3 daily words Easy/Medium/Hard, the Group Four tab is the grouping game.
+/// tab has 3 daily words Easy/Medium/Hard, the Group Four tab is the
+/// grouping game, Draft Five is the draft against the House, and
+/// Rare Seven is the 7-prompt rare-answer game.
 /// The ‹ › pager under each game title goes back to yesterday and earlier
 /// days — at most 5 days back, never into the future — and a "Back to
 /// today" shortcut appears on past days.
@@ -63,6 +66,11 @@ struct ContentView: View {
                     .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .tabItem { Label("Group Four", systemImage: "square.grid.2x2.fill") }
+                RareSevenView(selectedDate: $selectedDate)
+                    .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                    .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                    .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .tabItem { Label("Rare Seven", systemImage: "text.badge.star") }
                 AccountView()
                     .tabItem { Label("Account", systemImage: "person.circle") }
             }

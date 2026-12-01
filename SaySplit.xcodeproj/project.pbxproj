@@ -22,6 +22,8 @@
 		D20000000000000000000015 /* WordGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000015 /* WordGame.swift */; };
 		D20000000000000000000021 /* WordDictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000021 /* WordDictionary.swift */; };
 		D20000000000000000000022 /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000022 /* Reminders.swift */; };
+		D20000000000000000000023 /* AnswerGames.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000023 /* AnswerGames.swift */; };
+		D20000000000000000000024 /* RareSevenGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000024 /* RareSevenGame.swift */; };
 		D20000000000000000000016 /* WordleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000016 /* WordleView.swift */; };
 		D20000000000000000000017 /* ConnectionsGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000017 /* ConnectionsGame.swift */; };
 		D20000000000000000000018 /* AuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000018 /* AuthManager.swift */; };
@@ -56,6 +58,8 @@
 		D10000000000000000000015 /* WordGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordGame.swift; sourceTree = "<group>"; };
 		D10000000000000000000021 /* WordDictionary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordDictionary.swift; sourceTree = "<group>"; };
 		D10000000000000000000022 /* Reminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
+		D10000000000000000000023 /* AnswerGames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnswerGames.swift; sourceTree = "<group>"; };
+		D10000000000000000000024 /* RareSevenGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RareSevenGame.swift; sourceTree = "<group>"; };
 		D10000000000000000000016 /* WordleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordleView.swift; sourceTree = "<group>"; };
 		D10000000000000000000017 /* ConnectionsGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionsGame.swift; sourceTree = "<group>"; };
 		D10000000000000000000018 /* AuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthManager.swift; sourceTree = "<group>"; };
@@ -117,6 +121,8 @@
 				D10000000000000000000017 /* ConnectionsGame.swift */,
 				D10000000000000000000018 /* AuthManager.swift */,
 				D10000000000000000000019 /* AccountView.swift */,
+				D10000000000000000000023 /* AnswerGames.swift */,
+				D10000000000000000000024 /* RareSevenGame.swift */,
 				D10000000000000000000020 /* SaySplit.entitlements */,
 				D10000000000000000000012 /* Assets.xcassets */,
 				D10000000000000000000013 /* Info.plist */,
@@ -259,6 +265,8 @@
 				D20000000000000000000017 /* ConnectionsGame.swift in Sources */,
 				D20000000000000000000018 /* AuthManager.swift in Sources */,
 				D20000000000000000000019 /* AccountView.swift in Sources */,
+				D20000000000000000000023 /* AnswerGames.swift in Sources */,
+				D20000000000000000000024 /* RareSevenGame.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
