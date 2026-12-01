@@ -397,6 +397,27 @@ check("Seven Skies: Swift-test schedule fixtures match the reference generator (
       fixtures_ok and "testSevenSkiesScheduleFixtures" in tests_src
       and "testSevenSkiesRecordingRule" in tests_src,
       "")
+# On-device failure (2026-12-01, Build 271): the flight rendered one
+# frozen frame — timer pinned at 60s, drags did nothing — because the
+# engine (an ObservableObject in the parent's plain @State) was never
+# OBSERVED, so its @Published ticks invalidated nothing. The flight
+# now lives in SevenSkiesFlightView with @ObservedObject, the drag
+# gesture sits on the canvas with a full-rectangle content shape,
+# and the canvas fills the space the compressed header leaves it
+# (no fixed 380pt height).
+check("Seven Skies: flight view OBSERVES the engine (@ObservedObject) so ticks re-render the canvas",
+      "struct SevenSkiesFlightView: View" in skies_src
+      and "@ObservedObject var engine: SevenSkiesEngine" in skies_src,
+      "")
+check("Seven Skies: drag gesture wired to the sky canvas (full-rect content shape, zero minimum distance)",
+      ".contentShape(Rectangle())" in skies_src
+      and "DragGesture(minimumDistance: 0)" in skies_src
+      and "engine.targetY" in skies_src,
+      "")
+check("Seven Skies: sky canvas fills the available height (no fixed 380pt frame)",
+      ".frame(height: 380)" not in skies_src
+      and ".frame(maxWidth: .infinity, maxHeight: .infinity)" in skies_src,
+      "")
 
 # 16. home-screen widget (Item 7): the extension target exists in
 # the project and is embedded in the app; both sides carry the App

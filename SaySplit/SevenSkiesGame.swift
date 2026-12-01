@@ -261,7 +261,7 @@ struct SevenSkiesView: View {
     private var flying: Bool { engine != nil && !(engine?.finished ?? true) }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             header
             DatePagerView(selectedDate: $selectedDate)
 
@@ -299,7 +299,7 @@ struct SevenSkiesView: View {
     @ViewBuilder
     private var content: some View {
         if let engine, !engine.finished {
-            flightView(engine)
+            SevenSkiesFlightView(engine: engine, reduceMotion: reduceMotion)
         } else if let flight = lastFlight ?? recorded {
             resultsView(flight: flight,
                         wasRecorded: lastFlight != nil ? lastFlightWasRecorded : true,
@@ -355,168 +355,6 @@ struct SevenSkiesView: View {
         }
         .padding(12)
         .glassSurface(cornerRadius: 14)
-    }
-
-    private func flightView(_ engine: SevenSkiesEngine) -> some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text("Score \(engine.score)")
-                    .font(.headline)
-                Spacer()
-                Text("\(max(0, 60 - Int(engine.elapsedDs / 10)))s")
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal)
-
-            GeometryReader { geo in
-                skyCanvas(engine, size: geo.size)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                engine.targetY = min(0.96, max(0.04,
-                                    value.location.y / max(geo.size.height, 1)))
-                            }
-                    )
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 380)
-            .padding(.horizontal)
-
-            Text("Drag to steer — catch the rare skies")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func skyCanvas(_ engine: SevenSkiesEngine, size: CGSize) -> some View {
-        Canvas { context, canvasSize in
-            // Calm sky gradient.
-            let rect = CGRect(origin: .zero, size: canvasSize)
-            context.fill(Path(rect), with: .linearGradient(
-                Gradient(colors: [Color(red: 0.62, green: 0.78, blue: 0.90),
-                                  Color(red: 0.83, green: 0.90, blue: 0.96)]),
-                startPoint: .zero,
-                endPoint: CGPoint(x: 0, y: canvasSize.height)))
-
-            let planeX = canvasSize.width * 0.15
-            let now = engine.elapsedDs
-            // Parallax drift: two layers of faint distant puffs,
-            // scrolling at different rates (still with reduced motion).
-            if !reduceMotion {
-                for layer in 0..<2 {
-                    let speed = layer == 0 ? 12.0 : 26.0
-                    let yBase = layer == 0 ? 0.22 : 0.68
-                    for k in 0..<4 {
-                        let phase = (now * speed / 10 + Double(k) * 190 + Double(layer) * 90)
-                            .truncatingRemainder(dividingBy: canvasSize.width + 160)
-                        let x = canvasSize.width + 80 - phase
-                        let y = canvasSize.height * (yBase + 0.09 * Double((k % 3) - 1))
-                        drawPuff(&context, center: CGPoint(x: x, y: y),
-                                 scale: layer == 0 ? 0.7 : 1.0,
-                                 color: .white.opacity(0.35))
-                    }
-                }
-            }
-
-            // Phenomena: x runs from the right edge (at spawn) to the
-            // plane (at crossing); y is the lane centre.
-            for (idx, p) in engine.schedule.enumerated() {
-                if engine.caught.contains(idx) { continue }
-                let spawnX = canvasSize.width + 40
-                let progress = (now - Double(p.timeDs)) / Double(p.crossingDs - p.timeDs)
-                guard progress >= -0.05, progress <= 1.15 else { continue }
-                let x = spawnX + (planeX - spawnX) * progress
-                let y = canvasSize.height * (Double(p.lane) + 0.5) / 5.0
-                drawPhenomenon(&context, p, center: CGPoint(x: x, y: y))
-            }
-
-            // Catch labels: "+tier" floats up from the plane.
-            for label in engine.labels {
-                let p = engine.schedule[label.index]
-                let age = (now - label.bornDs) / 9.0
-                let y = canvasSize.height * CGFloat(engine.planeY) - CGFloat(age) * 34
-                context.draw(
-                    Text("+\(p.tier)").font(.headline.bold())
-                        .foregroundColor(.primary.opacity(1 - age * 0.7)),
-                    at: CGPoint(x: planeX + 34, y: y))
-            }
-
-            // The plane, with a gentle bob and a turbulence shake.
-            var shake: CGFloat = 0
-            if engine.inTurbulence && !reduceMotion {
-                shake = CGFloat(sin(now * 9)) * 5
-            }
-            let bob = reduceMotion ? 0 : CGFloat(sin(now / 3.5)) * 2.5
-            let planePoint = CGPoint(x: planeX,
-                                     y: canvasSize.height * CGFloat(engine.planeY) + shake + bob)
-            context.draw(Text("✈️").font(.system(size: 30)), at: planePoint)
-        }
-        .background(Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.5)))
-    }
-
-    private func drawPuff(_ context: inout GraphicsContext, center: CGPoint,
-                          scale: CGFloat, color: Color) {
-        for (dx, dy, r) in [(0.0, 0.0, 16.0), (-13.0, 3.0, 11.0), (13.0, 3.0, 12.0)] {
-            let rect = CGRect(x: center.x + dx * scale - r * scale,
-                              y: center.y + dy * scale - r * scale * 0.7,
-                              width: r * scale * 2, height: r * scale * 1.4)
-            context.fill(Path(ellipseIn: rect), with: .color(color))
-        }
-    }
-
-    private func drawPhenomenon(_ context: inout GraphicsContext,
-                                _ p: SkyPhenomenon, center: CGPoint) {
-        switch p.tier {
-        case 10:  // cumulus puff
-            drawPuff(&context, center: center, scale: 1.0, color: .white.opacity(0.95))
-        case 25:  // cirrus streak
-            let rect = CGRect(x: center.x - 30, y: center.y - 3, width: 60, height: 6)
-            context.fill(Path(roundedRect: rect, cornerRadius: 3),
-                         with: .color(.white.opacity(0.8)))
-            let rect2 = CGRect(x: center.x - 20, y: center.y + 5, width: 40, height: 4)
-            context.fill(Path(roundedRect: rect2, cornerRadius: 2),
-                         with: .color(.white.opacity(0.6)))
-        case 40:  // cumulonimbus tower
-            drawPuff(&context, center: CGPoint(x: center.x, y: center.y - 12),
-                     scale: 1.25, color: .white)
-            drawPuff(&context, center: CGPoint(x: center.x, y: center.y + 8),
-                     scale: 1.1, color: Color(white: 0.92))
-        case 60:  // storm cell: dark cloud + bolt
-            drawPuff(&context, center: center, scale: 1.2,
-                     color: Color(red: 0.36, green: 0.42, blue: 0.52))
-            var bolt = Path()
-            bolt.move(to: CGPoint(x: center.x + 2, y: center.y + 10))
-            bolt.addLine(to: CGPoint(x: center.x - 5, y: center.y + 22))
-            bolt.addLine(to: CGPoint(x: center.x + 1, y: center.y + 22))
-            bolt.addLine(to: CGPoint(x: center.x - 3, y: center.y + 34))
-            bolt.addLine(to: CGPoint(x: center.x + 7, y: center.y + 19))
-            bolt.addLine(to: CGPoint(x: center.x + 1, y: center.y + 19))
-            context.fill(bolt, with: .color(.yellow))
-        case 85:  // lenticular disc: stacked smooth ellipses
-            for (dy, w) in [(-7.0, 30.0), (0.0, 42.0), (7.0, 30.0)] {
-                let rect = CGRect(x: center.x - w, y: center.y + dy - 4,
-                                  width: w * 2, height: 8)
-                context.fill(Path(ellipseIn: rect),
-                             with: .color(Color(red: 0.98, green: 0.90, blue: 0.82).opacity(0.95)))
-            }
-        case 100: // noctilucent: glowing wavy band
-            var wave = Path()
-            wave.move(to: CGPoint(x: center.x - 34, y: center.y))
-            for k in 0...6 {
-                wave.addLine(to: CGPoint(x: center.x - 34 + Double(k) * 11.3,
-                                         y: center.y + (k % 2 == 0 ? -4 : 4)))
-            }
-            context.stroke(wave, with: .color(Color(red: 0.45, green: 0.95, blue: 1.0)),
-                           lineWidth: 3)
-            context.stroke(wave, with: .color(Color(red: 0.45, green: 0.95, blue: 1.0).opacity(0.35)),
-                           lineWidth: 8)
-        default:
-            drawPuff(&context, center: center, scale: 1.0, color: .white)
-        }
     }
 
     private func resultsView(flight: SevenSkiesFlight, wasRecorded: Bool, isReplay: Bool) -> some View {
@@ -650,5 +488,185 @@ struct SevenSkiesView: View {
     private func refreshAccess() {
         canPlay = PremiumAccess.canPlay(on: selectedDate)
         freeDaysLeft = PremiumAccess.freeDaysLeft
+    }
+}
+
+// MARK: - Flight view
+
+/// The live flight. This is a separate view that OBSERVES the
+/// engine (@ObservedObject): the engine is an ObservableObject held
+/// in the parent's plain @State, and @Published updates do not
+/// invalidate a view that merely reads them through a stored
+/// property — the first build rendered exactly one frame (timer
+/// pinned at 60s, plane frozen) even though the engine ticked and
+/// the drag gesture updated targetY underneath. Observing the
+/// engine here makes every tick re-render the canvas, so the drag
+/// visibly steers and the countdown runs. The drag gesture is
+/// attached to the canvas itself with a full-rectangle content
+/// shape, so a drag anywhere on the sky steers the plane.
+struct SevenSkiesFlightView: View {
+    @ObservedObject var engine: SevenSkiesEngine
+    let reduceMotion: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Score \(engine.score)")
+                    .font(.headline)
+                Spacer()
+                Text("\(max(0, 60 - Int(engine.elapsedDs / 10)))s")
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal)
+
+            GeometryReader { geo in
+                skyCanvas(size: geo.size)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                engine.targetY = min(0.96, max(0.04,
+                                    value.location.y / max(geo.size.height, 1)))
+                            }
+                    )
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal)
+
+            Text("Drag to steer — catch the rare skies")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func skyCanvas(size: CGSize) -> some View {
+        Canvas { context, canvasSize in
+            // Calm sky gradient.
+            let rect = CGRect(origin: .zero, size: canvasSize)
+            context.fill(Path(rect), with: .linearGradient(
+                Gradient(colors: [Color(red: 0.62, green: 0.78, blue: 0.90),
+                                  Color(red: 0.83, green: 0.90, blue: 0.96)]),
+                startPoint: .zero,
+                endPoint: CGPoint(x: 0, y: canvasSize.height)))
+
+            let planeX = canvasSize.width * 0.15
+            let now = engine.elapsedDs
+            // Parallax drift: two layers of faint distant puffs,
+            // scrolling at different rates (still with reduced motion).
+            if !reduceMotion {
+                for layer in 0..<2 {
+                    let speed = layer == 0 ? 12.0 : 26.0
+                    let yBase = layer == 0 ? 0.22 : 0.68
+                    for k in 0..<4 {
+                        let phase = (now * speed / 10 + Double(k) * 190 + Double(layer) * 90)
+                            .truncatingRemainder(dividingBy: canvasSize.width + 160)
+                        let x = canvasSize.width + 80 - phase
+                        let y = canvasSize.height * (yBase + 0.09 * Double((k % 3) - 1))
+                        drawPuff(&context, center: CGPoint(x: x, y: y),
+                                 scale: layer == 0 ? 0.7 : 1.0,
+                                 color: .white.opacity(0.35))
+                    }
+                }
+            }
+
+            // Phenomena: x runs from the right edge (at spawn) to the
+            // plane (at crossing); y is the lane centre.
+            for (idx, p) in engine.schedule.enumerated() {
+                if engine.caught.contains(idx) { continue }
+                let spawnX = canvasSize.width + 40
+                let progress = (now - Double(p.timeDs)) / Double(p.crossingDs - p.timeDs)
+                guard progress >= -0.05, progress <= 1.15 else { continue }
+                let x = spawnX + (planeX - spawnX) * progress
+                let y = canvasSize.height * (Double(p.lane) + 0.5) / 5.0
+                drawPhenomenon(&context, p, center: CGPoint(x: x, y: y))
+            }
+
+            // Catch labels: "+tier" floats up from the plane.
+            for label in engine.labels {
+                let p = engine.schedule[label.index]
+                let age = (now - label.bornDs) / 9.0
+                let y = canvasSize.height * CGFloat(engine.planeY) - CGFloat(age) * 34
+                context.draw(
+                    Text("+\(p.tier)").font(.headline.bold())
+                        .foregroundColor(.primary.opacity(1 - age * 0.7)),
+                    at: CGPoint(x: planeX + 34, y: y))
+            }
+
+            // The plane, with a gentle bob and a turbulence shake.
+            var shake: CGFloat = 0
+            if engine.inTurbulence && !reduceMotion {
+                shake = CGFloat(sin(now * 9)) * 5
+            }
+            let bob = reduceMotion ? 0 : CGFloat(sin(now / 3.5)) * 2.5
+            let planePoint = CGPoint(x: planeX,
+                                     y: canvasSize.height * CGFloat(engine.planeY) + shake + bob)
+            context.draw(Text("✈️").font(.system(size: 30)), at: planePoint)
+        }
+        .background(Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.5)))
+    }
+
+    private func drawPuff(_ context: inout GraphicsContext, center: CGPoint,
+                          scale: CGFloat, color: Color) {
+        for (dx, dy, r) in [(0.0, 0.0, 16.0), (-13.0, 3.0, 11.0), (13.0, 3.0, 12.0)] {
+            let rect = CGRect(x: center.x + dx * scale - r * scale,
+                              y: center.y + dy * scale - r * scale * 0.7,
+                              width: r * scale * 2, height: r * scale * 1.4)
+            context.fill(Path(ellipseIn: rect), with: .color(color))
+        }
+    }
+
+    private func drawPhenomenon(_ context: inout GraphicsContext,
+                                _ p: SkyPhenomenon, center: CGPoint) {
+        switch p.tier {
+        case 10:  // cumulus puff
+            drawPuff(&context, center: center, scale: 1.0, color: .white.opacity(0.95))
+        case 25:  // cirrus streak
+            let rect = CGRect(x: center.x - 30, y: center.y - 3, width: 60, height: 6)
+            context.fill(Path(roundedRect: rect, cornerRadius: 3),
+                         with: .color(.white.opacity(0.8)))
+            let rect2 = CGRect(x: center.x - 20, y: center.y + 5, width: 40, height: 4)
+            context.fill(Path(roundedRect: rect2, cornerRadius: 2),
+                         with: .color(.white.opacity(0.6)))
+        case 40:  // cumulonimbus tower
+            drawPuff(&context, center: CGPoint(x: center.x, y: center.y - 12),
+                     scale: 1.25, color: .white)
+            drawPuff(&context, center: CGPoint(x: center.x, y: center.y + 8),
+                     scale: 1.1, color: Color(white: 0.92))
+        case 60:  // storm cell: dark cloud + bolt
+            drawPuff(&context, center: center, scale: 1.2,
+                     color: Color(red: 0.36, green: 0.42, blue: 0.52))
+            var bolt = Path()
+            bolt.move(to: CGPoint(x: center.x + 2, y: center.y + 10))
+            bolt.addLine(to: CGPoint(x: center.x - 5, y: center.y + 22))
+            bolt.addLine(to: CGPoint(x: center.x + 1, y: center.y + 22))
+            bolt.addLine(to: CGPoint(x: center.x - 3, y: center.y + 34))
+            bolt.addLine(to: CGPoint(x: center.x + 7, y: center.y + 19))
+            bolt.addLine(to: CGPoint(x: center.x + 1, y: center.y + 19))
+            context.fill(bolt, with: .color(.yellow))
+        case 85:  // lenticular disc: stacked smooth ellipses
+            for (dy, w) in [(-7.0, 30.0), (0.0, 42.0), (7.0, 30.0)] {
+                let rect = CGRect(x: center.x - w, y: center.y + dy - 4,
+                                  width: w * 2, height: 8)
+                context.fill(Path(ellipseIn: rect),
+                             with: .color(Color(red: 0.98, green: 0.90, blue: 0.82).opacity(0.95)))
+            }
+        case 100: // noctilucent: glowing wavy band
+            var wave = Path()
+            wave.move(to: CGPoint(x: center.x - 34, y: center.y))
+            for k in 0...6 {
+                wave.addLine(to: CGPoint(x: center.x - 34 + Double(k) * 11.3,
+                                         y: center.y + (k % 2 == 0 ? -4 : 4)))
+            }
+            context.stroke(wave, with: .color(Color(red: 0.45, green: 0.95, blue: 1.0)),
+                           lineWidth: 3)
+            context.stroke(wave, with: .color(Color(red: 0.45, green: 0.95, blue: 1.0).opacity(0.35)),
+                           lineWidth: 8)
+        default:
+            drawPuff(&context, center: center, scale: 1.0, color: .white)
+        }
     }
 }
