@@ -1,8 +1,9 @@
 import Foundation
 
-// Shared engine for the two typed-answer games, Rare Seven and
-// Draft Five: pre-scored rarity banks + the matching rules both games
-// use. Every accepted answer is pre-scored in a bank — no AI at
+// Shared engine for Draft Five (the typed-answer game): pre-scored
+// rarity banks + the matching rules it uses. (Seven Skies replaced
+// Rare Seven, the other typed-answer game, in this release.)
+// Every accepted answer is pre-scored in a bank — no AI at
 // runtime, works offline, mirrors the Muse web testbed exactly.
 //
 // MATCHING RULES (identical in both games, and in Muse):

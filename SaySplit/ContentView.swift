@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Word Games root: four games in one app — Word Trio, Group Four,
-/// Draft Five, Rare Seven — plus Account. Each game screen carries
+/// Draft Five, Seven Skies — plus Account. Each game screen carries
 /// its own header, then the date pager under it — so the pager lives
 /// with the game it pages. (Word Trio's header is just its
 /// Easy/Medium/Hard selector — it has no title; the tab bar names
@@ -9,7 +9,7 @@ import SwiftUI
 /// TestFlight Test Information: No account needed — open app, the Word Trio
 /// tab has 3 daily words Easy/Medium/Hard, the Group Four tab is the
 /// grouping game, Draft Five is the draft against the House, and
-/// Rare Seven is the 7-prompt rare-answer game.
+/// Seven Skies is the 60-second flying game.
 /// The ‹ › pager under each game title goes back to yesterday and earlier
 /// days — at most 5 days back, never into the future — and a "Back to
 /// today" shortcut appears on past days.
@@ -39,9 +39,9 @@ import SwiftUI
 /// (the ~64pt floating pill plus a clear gap), mirroring the Muse
 /// web app's shared container (max() floor + safe-area insets).
 ///
-/// Tab selection lives in explicit @State (Build 211 fix): the two
-/// typed-answer games (Draft Five, Rare Seven) are the only screens
-/// with a system TextField, and tapping their answer field raises
+/// Tab selection lives in explicit @State (Build 211 fix): Draft
+/// Five is the only screen
+/// with a system TextField, and tapping its answer field raises
 /// the keyboard — the window relayout makes WindowSafeAreaProbe
 /// report, which writes the inset @State above and re-renders this
 /// scaffold. A TabView with NO selection binding keeps its selection
@@ -148,12 +148,12 @@ struct ContentView: View {
                         .tabItem { Label("Draft Five", systemImage: "list.number") }
                 }
                 if gamePrefs.isEnabled(.rareSeven) {
-                    RareSevenView(selectedDate: $selectedDate)
+                    SevenSkiesView(selectedDate: $selectedDate)
                         .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                         .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                         .tag(Tab.rareSeven)
-                        .tabItem { Label("Rare Seven", systemImage: "text.badge.star") }
+                        .tabItem { Label("Seven Skies", systemImage: "airplane") }
                 }
                 AccountView()
                     .environmentObject(gamePrefs)
@@ -312,10 +312,10 @@ struct FreeDaysCountdownView: View {
     var body: some View {
         Text(freeDaysLeft == 1 ? "1 free day left" : "\(freeDaysLeft) free days left")
             .font(.caption.bold())
-            .foregroundStyle(.orange)
+            .foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .glassSurface(cornerRadius: 999, tint: .orange)
+            .glassSurface(cornerRadius: 999, tint: Color(red: 0.78, green: 0.56, blue: 0.24))
             .frame(maxWidth: .infinity)
     }
 }

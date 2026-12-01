@@ -6,7 +6,7 @@ import SwiftUI
 /// NOT in this list — it can never be turned off.
 ///
 /// DEFAULTS (the user's opt-in rule, 2026-12-01): the new games of
-/// this release (Draft Five, Rare Seven) default to DISABLED — a
+/// this release (Draft Five, Seven Skies) default to DISABLED — a
 /// fresh user sees Word Trio and Group Four until they opt in.
 /// Group Four predates the opt-in rule and existing users already
 /// play it, so it defaults to ENABLED; its toggle still lets anyone
@@ -21,7 +21,7 @@ enum OptionalGame: String, CaseIterable, Identifiable {
         switch self {
         case .groupFour: return "Group Four"
         case .draftFive: return "Draft Five"
-        case .rareSeven: return "Rare Seven"
+        case .rareSeven: return "Seven Skies"
         }
     }
 
@@ -30,7 +30,7 @@ enum OptionalGame: String, CaseIterable, Identifiable {
         switch self {
         case .groupFour: return "Sort 16 words into four groups of four."
         case .draftFive: return "Draft a 5-answer lineup against the House — rarer picks score more."
-        case .rareSeven: return "7 prompts a day, 25 seconds each — rarer answers score more."
+        case .rareSeven: return "A calm 60-second flight — steer the plane, catch rare skies, find the seven specials."
         }
     }
 

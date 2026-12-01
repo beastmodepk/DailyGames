@@ -8,6 +8,7 @@ import SwiftUI
 // takes the next most obvious remaining answer; and so on —
 // H, P, H, P, H, P, H, P, H, P — until the player's five-answer
 // lineup is complete. Scoring is rarity: the House keeps stealing
+// (Matching rules live in AnswerGames.swift.)
 // the cheap obvious answers, so the player's total (max 500) rewards
 // the rare picks it leaves behind.
 //

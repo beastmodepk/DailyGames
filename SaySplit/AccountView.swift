@@ -240,7 +240,7 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("About")
                 .font(.title3.bold())
-            Text("Word Games — four daily games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Draft Five: draft a five-answer lineup against the House — it keeps taking the obvious answers, so rarer picks score more. Rare Seven: seven prompts a day, 25 seconds each, where rarer correct answers score more. Replay past days, sign in to keep your history.")
+            Text("Word Games — four daily games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Draft Five: draft a five-answer lineup against the House — it keeps taking the obvious answers, so rarer picks score more. Seven Skies: a calm 60-second flight — steer the plane into clouds and storms to catch them, with seven special skies hidden in every flight. Replay past days, sign in to keep your history.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
         }
