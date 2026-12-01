@@ -140,6 +140,7 @@ struct ConnectionsView: View {
     @State private var message = ""
     @State private var finished = false
     @State private var won = false
+    @State private var proMode = false
     @State private var access: PremiumSnapshot
 
     init(selectedDate: Binding<Date>) {
@@ -169,8 +170,18 @@ struct ConnectionsView: View {
             Spacer(minLength: 0)
 
             if access.canPlay {
-                gameGroup
-                    .padding(.horizontal)
+                VStack(spacing: 12) {
+                    modeToggle
+                    if proMode && !access.isPro {
+                        ProGateView(featureLabel: "Pro puzzles") {
+                            PremiumAccess.buyProTestPurchase()
+                            refreshAccess()
+                        }
+                    } else {
+                        gameGroup
+                    }
+                }
+                .padding(.horizontal)
             } else {
                 ProLockView(gameTitle: "Group Four") {
                     PremiumAccess.buyProTestPurchase()
@@ -198,6 +209,28 @@ struct ConnectionsView: View {
             .tracking(-0.5)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
+    }
+
+    /// Standard / Pro switch — mirrors the Muse testbed's
+    /// ProModeToggle. The Pro set is the decoy set: in every Pro
+    /// puzzle the final group hides 2 words that look like they
+    /// belong to another group in the same puzzle (the audited decoy
+    /// table lives in ProGames.swift). Pro progress is saved
+    /// separately from the standard board.
+    private var modeToggle: some View {
+        VStack(spacing: 6) {
+            Picker("Puzzle set", selection: $proMode) {
+                Text("Standard").tag(false)
+                Text("Pro puzzles").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: proMode) { _, _ in loadGame() }
+            if proMode {
+                Text("Pro: the last group hides 2 decoys — words that look like they belong elsewhere.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
     }
 
     private var gameGroup: some View {
@@ -283,20 +316,26 @@ struct ConnectionsView: View {
         saveProgress()
         if finished {
             GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
-                               game: "Group Four",
+                               game: proMode ? "Group Four Pro" : "Group Four",
                                detail: won ? "Solved" : "Out of mistakes",
                                won: won)
-            // Finished: today's remaining Group Four reminders are cancelled.
-            ReminderScheduler.cancelRemainingToday(for: .groupFour)
-            ReminderScheduler.sync()
+            if !proMode {
+                // Finished: today's remaining Group Four reminders are cancelled.
+                // (Pro boards don't drive the standard board's reminders.)
+                ReminderScheduler.cancelRemainingToday(for: .groupFour)
+                ReminderScheduler.sync()
+            }
         }
     }
 
     /// Loads the puzzle for the selected date, restoring that date's
     /// solved groups / mistakes if it was already played.
     private func loadGame() {
-        puzzle = ConnectionsPuzzles.daily(date: selectedDate)
-        if let saved = ConnectionsProgress.load(date: selectedDate, puzzle: puzzle) {
+        puzzle = proMode ? ProConnectionsPuzzles.daily(date: selectedDate)
+                         : ConnectionsPuzzles.daily(date: selectedDate)
+        let saved = proMode ? ProConnectionsProgress.load(date: selectedDate, puzzle: puzzle)
+                            : ConnectionsProgress.load(date: selectedDate, puzzle: puzzle)
+        if let saved {
             solved = saved.solved
             remaining = saved.remaining
             mistakes = saved.mistakes
@@ -311,8 +350,13 @@ struct ConnectionsView: View {
     }
 
     private func saveProgress() {
-        ConnectionsProgress.save(date: selectedDate, solved: solved, remaining: remaining,
-                                 mistakes: mistakes, finished: finished, won: won)
+        if proMode {
+            ProConnectionsProgress.save(date: selectedDate, solved: solved, remaining: remaining,
+                                        mistakes: mistakes, finished: finished, won: won)
+        } else {
+            ConnectionsProgress.save(date: selectedDate, solved: solved, remaining: remaining,
+                                     mistakes: mistakes, finished: finished, won: won)
+        }
     }
 }
 

@@ -10,7 +10,14 @@ struct WordleView: View {
     @State private var message: String = ""
     @State private var finished = false
     @State private var won = false
+    @State private var proHard = false
     @State private var access: PremiumSnapshot
+
+    /// The Pro Hard variant is selected (Hard difficulty + the
+    /// Pro Hard toggle). The board itself is dealt only to Pro
+    /// owners; everyone else gets the Pro gate in its place.
+    private var proHardActive: Bool { difficulty == .hard && proHard }
+    private var proBoardActive: Bool { proHardActive && access.isPro }
 
     init(selectedDate: Binding<Date>) {
         self._selectedDate = selectedDate
@@ -56,8 +63,21 @@ struct WordleView: View {
             Spacer(minLength: 0)
 
             if access.canPlay {
-                gameGroup
-                    .padding(.horizontal)
+                VStack(spacing: 14) {
+                    if difficulty == .hard {
+                        hardModeToggle
+                    }
+                    if proHardActive && !access.isPro {
+                        ProGateView(featureLabel: "Pro Hard") {
+                            PremiumAccess.buyProTestPurchase()
+                            refreshAccess()
+                            loadGame()
+                        }
+                    } else {
+                        gameGroup
+                    }
+                }
+                .padding(.horizontal)
             } else {
                 ProLockView(gameTitle: "Word Trio") {
                     PremiumAccess.buyProTestPurchase()
@@ -94,6 +114,27 @@ struct WordleView: View {
         .onChange(of: difficulty) { _, _ in loadGame() }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
+    }
+
+    /// Hard / Pro Hard switch, shown only on the Hard difficulty —
+    /// mirrors the Muse testbed's ProModeToggle. Pro Hard answers
+    /// come from the twin-verified Pro bank (ProGames.swift): every
+    /// answer has a look-alike twin one letter off. Pro progress is
+    /// saved separately from the standard Hard board.
+    private var hardModeToggle: some View {
+        VStack(spacing: 6) {
+            Picker("Hard variant", selection: $proHard) {
+                Text("Hard").tag(false)
+                Text("Pro Hard").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: proHard) { _, _ in loadGame() }
+            if proHard {
+                Text("Pro Hard: every answer has a look-alike twin — one letter off.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
     }
 
     private var gameGroup: some View {
@@ -221,7 +262,11 @@ struct WordleView: View {
         let guess = current
         guesses.append(guess)
         current = ""
-        WordleProgress.save(guesses: guesses, date: selectedDate, difficulty: difficulty)
+        if proBoardActive {
+            ProHardProgress.save(guesses: guesses, date: selectedDate)
+        } else {
+            WordleProgress.save(guesses: guesses, date: selectedDate, difficulty: difficulty)
+        }
         if WordEvaluator.isWin(guess: guess, answer: answer) {
             won = true; finished = true; recordResultIfNeeded(won: true)
         } else if guesses.count >= 6 {
@@ -230,8 +275,13 @@ struct WordleView: View {
     }
 
     /// Stats are recorded once per date + difficulty, so reopening a
-    /// finished past-day board never double-counts it.
+    /// finished past-day board never double-counts it. Pro Hard
+    /// boards are NOT recorded here — stats, history and reminders
+    /// track the standard boards only (as in the Muse testbed),
+    /// and the standard Hard board's once-per-date flag must stay
+    /// free for the standard board itself.
     private func recordResultIfNeeded(won: Bool) {
+        guard !proBoardActive else { return }
         let key = "acct.\(AuthManager.currentStorageKey).wordle.recorded.\(GameCalendar.key(for: selectedDate)).\(difficulty.rawValue)"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.set(true, forKey: key)
@@ -252,8 +302,13 @@ struct WordleView: View {
     /// Loads the board for the selected date + difficulty, restoring any
     /// guesses already made on that date.
     private func loadGame() {
-        answer = DailyWordProvider.dailyWord(difficulty: difficulty, date: selectedDate)
-        guesses = WordleProgress.load(date: selectedDate, difficulty: difficulty)
+        if proBoardActive {
+            answer = ProHardBank.dailyWord(date: selectedDate)
+            guesses = ProHardProgress.load(date: selectedDate)
+        } else {
+            answer = DailyWordProvider.dailyWord(difficulty: difficulty, date: selectedDate)
+            guesses = WordleProgress.load(date: selectedDate, difficulty: difficulty)
+        }
         current = ""; message = ""
         if let last = guesses.last, WordEvaluator.isWin(guess: last, answer: answer) {
             won = true; finished = true
