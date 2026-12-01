@@ -77,6 +77,31 @@ struct ContentView: View {
         }
     }
 
+    /// Widget deep links land on the matching game's tab. A link
+    /// to a DISABLED game lands on Profile instead — that's where
+    /// the game list lives, so the user can switch it on. Unknown
+    /// links land on Word Trio.
+    private func handleDeepLink(_ url: URL) {
+        guard url.scheme == "wordgames" else { return }
+        if url.host == "home" {
+            selectedTab = .wordTrio
+            return
+        }
+        guard url.host == "game" else { return }
+        switch url.lastPathComponent {
+        case "wordTrio":
+            selectedTab = .wordTrio
+        case "groupFour":
+            selectedTab = gamePrefs.isEnabled(.groupFour) ? .groupFour : .account
+        case "draftFive":
+            selectedTab = gamePrefs.isEnabled(.draftFive) ? .draftFive : .account
+        case "rareSeven":
+            selectedTab = gamePrefs.isEnabled(.rareSeven) ? .rareSeven : .account
+        default:
+            selectedTab = .account
+        }
+    }
+
     private func guardSelectedTab() {
         if let game = optionalGame(for: selectedTab), !gamePrefs.isEnabled(game) {
             selectedTab = .wordTrio
@@ -135,6 +160,9 @@ struct ContentView: View {
                     .tag(Tab.account)
                     .tabItem { Label("Account", systemImage: "person.circle") }
             }
+            // Deep links from the home-screen widget
+            // (wordgames://game/<id>, wordgames://home).
+            .onOpenURL { url in handleDeepLink(url) }
             // If the selected tab's game just got disabled in
             // Profile, fall back to Word Trio (the always-on game).
             .onChange(of: gamePrefs.enabled) { _, _ in guardSelectedTab() }
