@@ -224,7 +224,7 @@ struct PremiumSnapshot: Equatable {
 ///
 /// THE MODEL (unified — the user's pricing decision, 2026-12-01):
 /// one fee covers everything. FREE DAYS = 15 DISTINCT PLAYED BOARD
-/// DATES, shared across all four games. A board date counts once —
+/// DATES, shared across all six games. A board date counts once —
 /// the moment the first accepted guess on any board of that date
 /// lands. Merely opening the app or paging across dates burns
 /// nothing, and skipped days burn nothing: only the set of played

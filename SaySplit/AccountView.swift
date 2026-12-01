@@ -1,7 +1,7 @@
 import SwiftUI
 import AuthenticationServices
 
-/// Account tab: sign in to keep your history across all four games
+/// Account tab: sign in to keep your history across all six games
 /// under your account. Playing is NEVER blocked by sign-in — signed-out
 /// play is stored as guest, on this device.
 struct AccountView: View {
@@ -64,7 +64,7 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Word Games")
                 .font(.largeTitle.bold())
-            Text("Sign in to keep your history across all four games.")
+            Text("Sign in to keep your history across all six games.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
         }
@@ -108,7 +108,7 @@ struct AccountView: View {
             Text(premiumCounter)
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
-            Text("Word Games is free for 15 days of play — a day counts only when you actually play that day's puzzles, so skipped days cost nothing. After that, one Pro fee covers everything: unlimited play in all four games, plus the Pro decoy puzzles in Group Four and Word Trio Hard — $3/month.")
+            Text("Word Games is free for 15 days of play — a day counts only when you actually play that day's puzzles, so skipped days cost nothing. After that, one Pro fee covers everything: unlimited play in all six games, plus the Pro decoy puzzles in Group Four and Word Trio Hard — $3/month.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
 
@@ -240,7 +240,7 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("About")
                 .font(.title3.bold())
-            Text("Word Games — four daily games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Draft Five: draft a five-answer lineup against the House — it keeps taking the obvious answers, so rarer picks score more. Seven Skies: a calm 60-second flight — steer the plane into clouds and storms to catch them, with seven special skies hidden in every flight. Replay past days, sign in to keep your history.")
+            Text("Word Games — six daily games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Draft Five: draft a five-answer lineup against the House — it keeps taking the obvious answers, so rarer picks score more. Rare Six: one category a day — hunt six answers, the rarer the better, no timer. Rare Seven: seven prompts a day, 25 seconds each, where rarer correct answers score more. Seven Skies: a calm 60-second flight — steer the plane into clouds and storms to catch them, with seven special skies hidden in every flight. Replay past days, sign in to keep your history.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
         }
