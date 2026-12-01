@@ -1,10 +1,12 @@
 # Word Games 🎲
 
-**Two daily word games in one app.**
+**Four daily games in one app.**
 
-> **Word Games** — two daily word games in one app. **Word Trio**:
+> **Word Games** — four daily games in one app. **Word Trio**:
 > guess the five-letter word — three new words a day (Easy, Medium,
 > Hard). **Group Four**: sort sixteen words into four groups of four.
+> **Draft Five**: draft a five-answer lineup against the House.
+> **Rare Seven**: seven prompts a day where rarer answers score more.
 > Replay past days, sign in to keep your history.
 
 This app lives in the shell of a retired app Parthey replaced on
@@ -49,26 +51,39 @@ since 1970 × 31 + a per-difficulty offset, modulo the bank size —
 300 Easy / 300 Medium / 200 Hard answers, all drawn from a 14,896-word
 guess dictionary, so ordinary words like EARTH and TREAD always
 validate). The Group Four board is the day number modulo the 14
-built-in puzzles.
+built-in puzzles. Draft Five's category is the day number modulo its
+14 categories; Rare Seven deals seven consecutive prompts starting at
+the day number modulo its 14 prompts, wrapping. All four games use
+the same deterministic scheme, mirrored exactly from the Muse
+testbed (the new games' banks are embedded verbatim from Muse's
+exported bank files).
 Same date → same puzzles, on every device, with no server.
 
 ## Free days & premium
 
 - **Free for 15 days of play.** A free day is a distinct *played board
-  date*: it counts the moment the first accepted guess lands on any
-  board of that date (any Word Trio difficulty, or a Group Four
-  submission), shared across all games. Merely opening the app or
+  date*: it counts the moment the first accepted play lands on any
+  board of that date (any Word Trio difficulty, a Group Four
+  submission, a resolved Rare Seven prompt, an accepted Draft Five
+  pick), shared across all games. Merely opening the app or
   paging around burns nothing, and skipped days burn nothing — play
   today and yesterday in one sitting and the counter reads
-  **"Free days used: 2 of 15 · 13 free days left"** (shown under the
-  pager and in the Account tab's Premium section). Dates already
-  counted stay playable after the allowance ends.
+  **"Free days used: 2 of 15 · 13 free days left"**. The full counter
+  lives **only in the Account tab's Premium section** — game screens
+  show no free-days text during the normal free period. The one
+  exception: once **5 or fewer free days remain**, a countdown
+  warning ("N free days left") appears on the game screens. Dates
+  already counted stay playable after the allowance ends.
 - **Premium is per game.** From the 16th distinct played date, each
   game locks unless its own premium is owned: **Word Trio Premium —
   $3 one-time, lifetime** and **Group Four Premium — $3 one-time,
   lifetime**, sold separately; buying one does not unlock the other.
-  $3 once, yours for life — not a subscription. Account and History
-  stay accessible while a game is locked, and no progress is deleted.
+  $3 once, yours for life — not a subscription. **Draft Five and Rare
+  Seven have no premium yet** — when the free days run out they lock
+  with a generic "premium coming soon" message (no price, no buy
+  button; their premium terms are an open decision). Account and
+  History stay accessible while a game is locked, and no progress is
+  deleted.
 - **Purchases are TEST purchases in this build.** Real StoreKit
   purchasing is deliberately not enabled yet — it gets switched on
   when the app is published to Apple. Until then every Buy button is
@@ -112,7 +127,9 @@ Playing never requires an account — signed-out play is stored as "guest".
 
 **TestFlight Test Information (copy-ready):**
 > No account needed — open app, the Word Trio tab has 3 daily words
-> Easy/Medium/Hard, the Group Four tab is the grouping game. Use the date
+> Easy/Medium/Hard, the Group Four tab is the grouping game, Draft Five
+> is the draft against the House, Rare Seven is the 7-prompt
+> rare-answer game. Use the date
 > pager under the game title to replay yesterday or earlier days (up to
 > 5 days back). Optional:
 > Account tab → Sign in with Apple to keep history under your account
@@ -134,15 +151,22 @@ Playing never requires an account — signed-out play is stored as "guest".
 > arrives at the next of 9:00 AM / 1:00 PM / 7:00 PM naming the
 > unfinished levels; finish all three words and confirm its later
 > reminders stop. Same check for Group Four.
-> 6) Free days & Premium: watch the counter under the pager — paging
-> around changes nothing, but the first accepted guess on a new board
-> date adds a day (play today + yesterday and it reads 2 of 15).
-> Account tab → Premium shows both games' status; the Buy buttons are
-> TEST purchases (no charge) in this build.
+> 6) Draft Five tab: the House takes the first (most obvious) answer
+> before you pick; draft 5 answers — obvious ones score 10, rare ones
+> up to 100 — and check the lineup card at the end. Rare Seven tab:
+> answer 7 prompts against the 25-second timer; rarer answers score
+> more; check the results card at the end.
+> 7) Free days & Premium: game screens show NO free-days counter —
+> the full counter lives in Account tab → Premium. Paging around
+> changes nothing, but the first accepted play on a new board date
+> adds a day (play today + yesterday and it reads 2 of 15). Account
+> tab → Premium shows Word Trio / Group Four status; the Buy buttons
+> are TEST purchases (no charge) in this build. Draft Five and Rare
+> Seven have no Buy button — expected.
 
 ## App Store description (copy-ready)
 
-> **Word Games — Word Trio (3 words a day) + Group Four (daily grouping)**
+> **Word Games — Word Trio (3 words a day) + Group Four (daily grouping) + Draft Five (draft vs the House) + Rare Seven (rare answers)**
 >
 > Why stop at one word a day? Word Trio gives you THREE new five-letter
 > words to guess every day — Easy, Medium and Hard — each with six
@@ -157,6 +181,8 @@ Playing never requires an account — signed-out play is stored as "guest".
 >
 > • Word Trio: 3 five-letter words daily — Easy, Medium, Hard
 > • Group Four: daily grouping puzzle (16 words, 4 groups of 4)
+> • Draft Five: draft a 5-answer lineup against the House — rarer picks score more
+> • Rare Seven: 7 prompts a day, 25 seconds each — rarer answers score more
 > • Replay the last 5 days with the date pager
 > • Free for 15 days of play — then $3 per game, once, for life (no subscription)
 > • Stats, streaks and per-account history
@@ -171,7 +197,8 @@ Playing never requires an account — signed-out play is stored as "guest".
   macos-26) and `.github/workflows/release.yml` (signed archive →
   TestFlight) run on push to `main`. See `docs/PUBLISHING.md`.
 - **Compile status:** structurally validated on Linux
-  (`validation/validate_structure.py`, 22/22); the real compile and
+  (`validation/validate_structure.py`, 32/32 — including exact-token
+  audits of the Rare Seven and Draft Five banks); the real compile and
   tests run in CI.
 - **Push rule (every push, no exceptions):** before pushing, run
   `python3 validation/validate_structure.py` AND
@@ -189,13 +216,21 @@ Playing never requires an account — signed-out play is stored as "guest".
 ```
 SaySplit/
   SaySplitApp.swift         @main entry (name kept); owns AuthManager
-  ContentView.swift         TabView: Word Trio / Group Four / Account, plus the
-                            shared DatePagerView and PremiumLockView
+  ContentView.swift         TabView: Word Trio / Group Four / Draft Five /
+                            Rare Seven / Account, the shared safe-area tab
+                            scaffold, DatePagerView, PremiumLockView,
+                            UnpricedPremiumLockView, FreeDaysCountdownView
   WordGame.swift            word logic, evaluator, daily provider, word lists,
                             stats, GameCalendar (date pager helpers),
                             PremiumAccess (free days + per-game premium)
   WordleView.swift          Word Trio UI: grid + keyboard, per-date progress
   ConnectionsGame.swift     Group Four puzzles, logic, UI, per-date progress
+  AnswerGames.swift         shared typed-answer engine: rarity tiers, banks,
+                            BankParser, AnswerMatcher (aliases + guarded fuzzy)
+  RareSevenGame.swift       Rare Seven: 14 prompts x 36 pre-scored answers,
+                            rotation, 25s timer, UI, per-date progress
+  DraftFiveGame.swift       Draft Five: 14 categories x 25 answers (most
+                            obvious first), draft engine, UI, progress
   AuthManager.swift         AuthProvider protocol (Apple live, Google/Email
                             stubbed), AuthManager, per-account GameHistory
   AccountView.swift         sign-in UI, signed-in state, Premium section,

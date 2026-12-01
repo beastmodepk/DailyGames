@@ -1,7 +1,7 @@
 import SwiftUI
 import AuthenticationServices
 
-/// Account tab: sign in to keep your Word Trio and Group Four history
+/// Account tab: sign in to keep your history across all four games
 /// under your account. Playing is NEVER blocked by sign-in — signed-out
 /// play is stored as guest, on this device.
 struct AccountView: View {
@@ -62,7 +62,7 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Word Games")
                 .font(.largeTitle.bold())
-            Text("Sign in to keep your Word Trio and Group Four history.")
+            Text("Sign in to keep your history across all four games.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
         }
@@ -106,7 +106,7 @@ struct AccountView: View {
             Text(premiumCounter)
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
-            Text("Word Games is free for 15 days of play — a day counts only when you actually play that day's puzzles, so skipped days cost nothing. After that, each game is $3 once, yours for life — not a subscription. The two games are sold separately.")
+            Text("Word Games is free for 15 days of play — a day counts only when you actually play that day's puzzles, so skipped days cost nothing. After that, Word Trio and Group Four are $3 each, once, yours for life — not a subscription, and sold separately. Draft Five and Rare Seven premium is coming soon — for now they simply lock when the free days run out.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
 
@@ -142,7 +142,7 @@ struct AccountView: View {
                 .font(.title3.bold())
 
             if history.isEmpty {
-                Text("No finished games yet for this account. Finish a Word Trio or Group Four board and it will be logged here.")
+                Text("No finished games yet for this account. Finish any game's board and it will be logged here.")
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
             } else {
@@ -206,7 +206,7 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("About")
                 .font(.title3.bold())
-            Text("Word Games — two daily word games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Replay past days, sign in to keep your history.")
+            Text("Word Games — four daily games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Draft Five: draft a five-answer lineup against the House — it keeps taking the obvious answers, so rarer picks score more. Rare Seven: seven prompts a day, 25 seconds each, where rarer correct answers score more. Replay past days, sign in to keep your history.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
         }
