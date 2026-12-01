@@ -456,13 +456,16 @@ final class SaySplitTests: XCTestCase {
     }
 
     /// Defaults: Group Four ON (it predates opt-in — nobody loses a
-    /// game they have); Draft Five and Rare Seven OFF until enabled
-    /// in Profile.
+    /// game they have); every newer game OFF until enabled in
+    /// Profile — Draft Five, Seven Skies (the .rareSeven case),
+    /// Rare Seven (the .rareAnswers case) and Rare Six.
     func testOptionalGameDefaults() {
         resetGameState()
         XCTAssertTrue(GameAccess.isEnabled(.groupFour))
         XCTAssertFalse(GameAccess.isEnabled(.draftFive))
         XCTAssertFalse(GameAccess.isEnabled(.rareSeven))
+        XCTAssertFalse(GameAccess.isEnabled(.rareAnswers))
+        XCTAssertFalse(GameAccess.isEnabled(.rareSix))
         resetGameState()
     }
 
@@ -479,6 +482,55 @@ final class SaySplitTests: XCTestCase {
         XCTAssertTrue(GameAccess.isEnabled(.groupFour))
         resetGameState()
         XCTAssertTrue(GameAccess.isEnabled(.groupFour), "back to defaults after reset")
+    }
+
+    // MARK: - Rare Seven (restored) + Rare Six (new)
+
+    /// Rare Seven rotation anchor: 2026-11-30 is dayNumber 20787,
+    /// 20787 % 14 = 11, so the day deals prompts 11,12,13,0,1,2,3 —
+    /// the same seven the Muse testbed deals.
+    func testRareSevenDailyRotationAnchor() {
+        let date = Date(timeIntervalSince1970: 20787 * 86400 + 3600)
+        let prompts = RareSevenData.dailyPrompts(date: date)
+        XCTAssertEqual(prompts.count, 7)
+        XCTAssertEqual(prompts[0].prompt, RareSevenData.all[11].prompt)
+        XCTAssertEqual(prompts[3].prompt, RareSevenData.all[0].prompt)
+        XCTAssertEqual(prompts[6].prompt, RareSevenData.all[3].prompt)
+    }
+
+    /// The audited bank fixes: Cat is a Common answer for the
+    /// fish-eating-animal prompt (Eagle is gone entirely), Nachos is
+    /// in the corn bank (Arepas gone), Cornflakes matches by alias.
+    func testRareSevenBankFixes() {
+        let fish = RareSevenData.all.first { $0.prompt.contains("eats fish") }!
+        XCTAssertEqual(AnswerMatcher.match("Cat", in: fish.bank)?.tier.points, 10)
+        XCTAssertNil(AnswerMatcher.match("Eagle", in: fish.bank))
+        let corn = RareSevenData.all.first { $0.prompt.contains("made from corn") }!
+        XCTAssertEqual(AnswerMatcher.match("Nachos", in: corn.bank)?.tier.points, 25)
+        XCTAssertEqual(AnswerMatcher.match("Cornflakes", in: corn.bank)?.canonical, "Corn Flakes")
+        XCTAssertNil(AnswerMatcher.match("Arepas", in: corn.bank))
+    }
+
+    /// Rare Six: 14 categories x 30 answers; the daily category for
+    /// 2026-11-30 (dayNumber 20787, % 14 = 11) is Famous painters;
+    /// a hunt state round-trips and totals are the sum of tiers.
+    func testRareSixBasics() {
+        XCTAssertEqual(RareSixData.all.count, 14)
+        for cat in RareSixData.all {
+            XCTAssertEqual(cat.bank.count, 30, cat.name)
+        }
+        let date = Date(timeIntervalSince1970: 20787 * 86400 + 3600)
+        XCTAssertEqual(RareSixData.dailyCategory(date: date).name, "Famous painters")
+        let dogs = RareSixData.all[0]
+        XCTAssertEqual(dogs.name, "Dog breeds")
+        XCTAssertEqual(AnswerMatcher.match("Lab", in: dogs.bank)?.canonical, "Labrador Retriever")
+        var state = RareSixDayState()
+        state.picks.append(RareSixPick(answer: "Labrador Retriever", points: 10))
+        state.picks.append(RareSixPick(answer: "Azawakh", points: 100))
+        XCTAssertEqual(state.total, 110)
+        XCTAssertFalse(state.isFull)
+        RareSixProgress.save(state, date: date)
+        XCTAssertEqual(RareSixProgress.load(date: date), state)
     }
 
     // MARK: - Typed-answer matching (Rare Seven + Draft Five)

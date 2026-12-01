@@ -176,9 +176,10 @@ check("answer banks: every answer is a dictionary token",
 # The banks are embedded verbatim from the Muse testbed's exported
 # bank files (~/workspace/word-games-banks/), so the audit also pins
 # the cross-platform reference points Muse verified live.
-# (Rare Seven's banks are gone with the game — Seven Skies, the
-# flying game that replaced it, has no answer bank; its checks are
-# the seeded-schedule parity fixtures in section 15b below.)
+# (Rare Seven's banks are audited in section 15c below: the game
+# was restored as its own game alongside Seven Skies, which keeps
+# the deepcuts slot and is checked via the seeded-schedule parity
+# fixtures in section 15b.)
 import unicodedata
 def norm_token(s):
     s = s.lower()
@@ -257,16 +258,18 @@ check("new-game banks: cross-platform reference point (index 11 = Board games / 
 # (the same fixtures pin the Muse TS generator — three-way parity).
 skies_path = os.path.join(ROOT, "SaySplit", "SevenSkiesGame.swift")
 skies_src = open(skies_path).read() if os.path.exists(skies_path) else ""
-check("Seven Skies: game file present, Rare Seven game file removed",
-      bool(skies_src) and not os.path.exists(os.path.join(ROOT, "SaySplit", "RareSevenGame.swift")),
+check("Seven Skies: game file present; Rare Seven game file present again (restored as its own game)",
+      bool(skies_src) and os.path.exists(os.path.join(ROOT, "SaySplit", "RareSevenGame.swift")),
       "")
 all_swift = ""
 for fn in os.listdir(os.path.join(ROOT, "SaySplit")):
     if fn.endswith(".swift"):
         all_swift += open(os.path.join(ROOT, "SaySplit", fn)).read()
-check("Seven Skies: no RareSevenData / DEEP_CUTS references remain in app sources",
-      "RareSevenData" not in all_swift and "DEEP_CUTS" not in all_swift
-      and "RareSevenView" not in all_swift and "RareSevenProgress" not in all_swift,
+rs_src_path = os.path.join(ROOT, "SaySplit", "RareSevenGame.swift")
+rs_src = open(rs_src_path).read() if os.path.exists(rs_src_path) else ""
+check("Seven Skies keeps its slot: restored Rare Seven lives under the NEW 'rareanswers' id and never touches the old 'rareseven' progress keys; no DEEP_CUTS references in app sources",
+      "rareanswers" in rs_src and ".rareseven." not in rs_src
+      and "DEEP_CUTS" not in all_swift,
       "")
 check("Seven Skies: seeded generator present (LCG 1664525/1013904223, special multiset, 600 ds flight)",
       "1664525" in skies_src and "1013904223" in skies_src
@@ -445,14 +448,95 @@ check("Pro wiring: Group Four Hard and Word Trio Pro Hard present the in-context
       and 'Text("Normal")' in conn_src and 'Text("Hard")' in conn_src,
       "")
 pro_src = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
-check("Pro perks card: all five real perks listed verbatim (unified model, Seven Skies wording) + upgrade pitch",
+check("Pro perks card: all five real perks listed verbatim (unified model, six games) + upgrade pitch",
       all(s in pro_src for s in [
-          "Unlimited play in all four games after your 15 free days",
+          "Unlimited play in all six games after your 15 free days",
           "Group Four Hard puzzles with decoy words that belong to only one group",
           "Word Trio Pro Hard — every answer has a look-alike twin",
-          "Draft Five and Seven Skies included",
+          "Draft Five, Seven Skies, Rare Seven and Rare Six included",
           "One single fee — $3/month, everything covered",
           "Upgrade to Pro to use it"]),
+      "")
+
+# 15c. Rare Seven (restored) + Rare Six (new): exact-token bank
+# audits against the exported bank files (Muse / iOS / JSON are
+# token-identical), the audited Rare Seven fixes, and the wiring
+# (opt-in cases, tabs, deep links, widget status rows).
+import json as _json
+
+def json_bank_list(path, key=None):
+    data = _json.load(open(path))
+    items = data[key] if key else data
+    out = []
+    for item in items:
+        name = item.get("prompt") or item.get("category")
+        out.append((name, [{"answer": a["answer"], "tier": a["tier"],
+                            "aliases": a.get("aliases", [])}
+                           for a in item["answers"]]))
+    return out
+
+BANKS_DIR = os.path.join(os.path.dirname(ROOT), "word-games-banks")
+
+r7_banks = load_game_banks("RareSevenGame.swift")
+r7_dist = {10: 6, 25: 6, 40: 6, 60: 6, 85: 6, 100: 6}
+r7_ok = len(r7_banks) == 14
+for name, bank in r7_banks:
+    dist = Counter(a["tier"] for a in bank)
+    r7_ok = r7_ok and len(bank) == 36 \
+        and all(dist[t] == n for t, n in r7_dist.items()) \
+        and all(a["tier"] in TIERS and a["answer"] for a in bank)
+check("Rare Seven banks: 14 prompts x 36 answers, exactly 6 per tier",
+      r7_ok, f"counts={[len(b) for _, b in r7_banks]}")
+r7_clean, r7_clean_detail = banks_clean(r7_banks)
+check("Rare Seven banks: no duplicate canonical answers, no alias collisions (normalised)",
+      r7_clean, r7_clean_detail)
+r7_json = json_bank_list(os.path.join(BANKS_DIR, "rare-seven-bank.json"))
+check("Rare Seven banks: Swift == exported JSON, token for token (order, tiers, aliases)",
+      r7_banks == r7_json, "")
+fish = dict(r7_banks).get("Name an animal that eats fish", [])
+corn = dict(r7_banks).get("Name a food that is made from corn", [])
+fish_map = {a["answer"]: a for a in fish}
+corn_map = {a["answer"]: a for a in corn}
+check("Rare Seven audited fixes: Cat @10 in fish-eaters, Eagle absent; Nachos @25 in corn foods, Arepas absent, Corn Flakes carries the Cornflakes alias",
+      fish_map.get("Cat", {}).get("tier") == 10
+      and not any(a["answer"] == "Eagle" or "Eagle" in a["aliases"] for a in fish)
+      and corn_map.get("Nachos", {}).get("tier") == 25
+      and not any(a["answer"] == "Arepas" or "Arepas" in a["aliases"] for a in corn)
+      and "Cornflakes" in corn_map.get("Corn Flakes", {}).get("aliases", []),
+      "")
+
+r6_banks = load_game_banks("RareSixGame.swift")
+r6_dist = {10: 5, 25: 5, 40: 5, 60: 5, 85: 5, 100: 5}
+r6_ok = len(r6_banks) == 14
+for name, bank in r6_banks:
+    dist = Counter(a["tier"] for a in bank)
+    r6_ok = r6_ok and len(bank) == 30 \
+        and all(dist[t] == n for t, n in r6_dist.items()) \
+        and all(a["tier"] in TIERS and a["answer"] for a in bank)
+check("Rare Six banks: 14 categories x 30 answers, exactly 5 per tier",
+      r6_ok, f"counts={[len(b) for _, b in r6_banks]}")
+r6_clean, r6_clean_detail = banks_clean(r6_banks)
+check("Rare Six banks: no duplicate canonical answers, no alias collisions (normalised)",
+      r6_clean, r6_clean_detail)
+r6_json = json_bank_list(os.path.join(BANKS_DIR, "rare-six-bank.json"), key="categories")
+check("Rare Six banks: Swift == exported JSON, token for token (order, tiers, aliases)",
+      r6_banks == r6_json, "")
+check("Rare Six selection anchor: category index 11 = Famous painters (2026-11-30, dayNumber 20787 % 14)",
+      len(r6_banks) == 14 and r6_banks[11][0] == "Famous painters", "")
+
+r6_src = open(os.path.join(ROOT, "SaySplit", "RareSixGame.swift")).read()
+check("Rare Seven + Rare Six wiring: opt-in cases (titles, OFF defaults), tabs, deep links, widget status rows, own progress keys",
+      'case .rareAnswers: return "Rare Seven"' in access_src
+      and 'case .rareSix: return "Rare Six"' in access_src
+      and 'case .draftFive, .rareAnswers, .rareSix, .rareSeven: return false' in access_src
+      and 'Label("Rare Seven", systemImage: "text.badge.star")' in content_src
+      and 'Label("Rare Six", systemImage: "scope")' in content_src
+      and 'case "rareAnswers":' in content_src and 'case "rareSix":' in content_src
+      and 'id: "rareAnswers", title: "Rare Seven"' in daily_src
+      and 'id: "rareSix", title: "Rare Six"' in daily_src
+      and "RareSevenProgress.load" in daily_src and "RareSixProgress.load" in daily_src
+      and "raresix" in r6_src and "slotsPerDay = 6" in r6_src
+      and "maxTotal = 600" in r6_src,
       "")
 
 print()
@@ -467,8 +551,10 @@ if failed:
 #   Group Four  validation/stress_group_four.py  (5,000 submissions)
 #   Draft Five  validation/stress_draft_five.py  (5,000 actions)
 #   Seven Skies validation/stress_seven_skies.py (5,000 schedules)
+#   Rare Seven  validation/stress_rare_seven.py  (5,000 prompt plays)
+#   Rare Six    validation/stress_rare_six.py    (5,000 hunt actions)
 # Default behavior is unchanged: fast structural checks only. The
-# push rule requires validate_structure.py --full (all four beds
+# push rule requires validate_structure.py --full (all six beds
 # green) + both green GitHub workflows before any push counts as done.
 if "--full" in sys.argv:
     import subprocess
@@ -477,6 +563,8 @@ if "--full" in sys.argv:
         ("Group Four", "stress_group_four.py"),
         ("Draft Five", "stress_draft_five.py"),
         ("Seven Skies", "stress_seven_skies.py"),
+        ("Rare Seven", "stress_rare_seven.py"),
+        ("Rare Six", "stress_rare_six.py"),
     ]
     worst = 0
     for game, script in beds:
@@ -490,6 +578,6 @@ if "--full" in sys.argv:
             worst = rc if worst == 0 else worst
     if worst == 0:
         print()
-        print("== --full: all four stress beds PASS (5,000/5,000 each) ==")
+        print("== --full: all six stress beds PASS (5,000/5,000 each) ==")
     sys.exit(worst)
 sys.exit(0)
