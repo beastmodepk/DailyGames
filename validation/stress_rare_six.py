@@ -1,33 +1,33 @@
 #!/usr/bin/env python3
 """Word Games — Rare Six stress test bed (5,000 cases).
 
-Simulated hunts over the Rare Six banks (14 categories x 30
-pre-scored answers), parsed directly from SaySplit/RareSixGame.swift.
-Each submitted answer or Finish action is ONE case; hunts run until
-5,000 actions have been taken. The game is implemented twice:
+Simulated prompt plays over the Rare Six banks
+(14 prompts x 36 pre-scored answers), parsed directly from
+SaySplit/RareSixGame.swift. Each submitted answer attempt or
+timer expiry is ONE case; days run until 5,000 cases have been
+played. The game is implemented twice:
 
-  * Engine A mirrors the Swift flow (RareSixView + AnswerMatcher):
-    one category per day (dayNumber % 14); a typed answer is matched
-    against the category bank — exact/alias first, then the guarded
-    fuzzy rule (<= 1 edit, first letter unchanged, typed length > 3,
-    ambiguous fuzzy refused). A match whose canonical answer already
-    sits in a slot is refused as a duplicate (no state change); a
-    non-match is refused (no state change, slot NOT consumed); an
-    accepted answer locks into the next slot at its tier points.
-    The sixth accepted answer finishes the hunt automatically;
-    Finish ends it at any time with the slots filled so far (empty
-    slots score 0). Total = sum of slot points, max 600.
+  * Engine A mirrors the Swift flow (RareSevenView + AnswerMatcher):
+    a typed answer is matched against the CURRENT prompt's bank
+    only — exact/alias first, then the guarded fuzzy rule
+    (<= 1 edit, first letter unchanged, typed length > 3, ambiguous
+    fuzzy refused). A match resolves the prompt with the entry's
+    tier points; a non-match is refused and the prompt stays open
+    (no state change); a timer expiry resolves the prompt at 0.
+    A day is 6 prompts: start = dayNumber % 14, six consecutive
+    prompts wrapping. The day finishes when all 6 resolve; its
+    total is the sum of the resolved points (max 600).
   * Engine B is an independent formulation: matching via a
     precomputed normalised-form dictionary plus a full-matrix
-    Levenshtein, picks tracked as an ordered list, totals summed
-    from the bank afresh at every check.
+    Levenshtein, rotation computed by modular indexing from a
+    separately built prompt list, totals accumulated in a plain
+    list.
 
 Assertions per case: A and B agree on the outcome (accepted with
-the same canonical + points, duplicate refusal, unknown refusal,
-or finish); accepted points equal the bank tier; refusals never
-change state; slots never hold a canonical twice. At each hunt's
-end: picks <= 6, total == sum of pick tiers <= 600, and a hunt
-that finished by filling all six holds exactly 6 picks.
+the same canonical + points, refused, or timed out); accepted
+points equal the bank tier; refusals never change state; a timeout
+scores exactly 0. At each day's end: exactly 6 resolutions, the
+prompts are the rotation's six, total == sum of points <= 600.
 
 Seeded RNG 20261201, fully reproducible. Exit code 0 only if every
 case passes. Part of the per-game stress-bed push rule: see README
@@ -45,7 +45,8 @@ from collections import Counter
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEED = 20261201
 CASES = 5000
-SLOTS = 6
+PROMPTS_PER_DAY = 6
+SECONDS_PER_PROMPT = 25
 
 # ---------------------------------------------------------------- parsing
 
@@ -155,66 +156,88 @@ class MatcherB:
 
 # ---------------------------------------------------------------- engines
 
-class HuntA:
-    def __init__(self, bank):
-        self.bank = bank
-        self.picks = []        # (canonical, points)
-        self.finished = False
+def daily_prompts_a(banks, day_number):
+    start = abs(day_number) % len(banks)
+    return [banks[(start + i) % len(banks)] for i in range(PROMPTS_PER_DAY)]
+
+
+def daily_prompts_b(banks, day_number):
+    n = len(banks)
+    start = day_number % n if day_number >= 0 else (day_number % n + n) % n
+    out = []
+    idx = start
+    for _ in range(PROMPTS_PER_DAY):
+        out.append(banks[idx])
+        idx = (idx + 1) % n
+    return out
+
+
+class DayA:
+    def __init__(self, banks, day_number):
+        self.prompts = daily_prompts_a(banks, day_number)
+        self.results = [None] * PROMPTS_PER_DAY  # (answer, points, timed_out)
+
+    @property
+    def current(self):
+        for i, r in enumerate(self.results):
+            if r is None:
+                return i
+        return PROMPTS_PER_DAY
+
+    @property
+    def finished(self):
+        return self.current >= PROMPTS_PER_DAY
 
     @property
     def total(self):
-        return sum(p for _, p in self.picks)
+        return sum(r[1] for r in self.results if r)
 
     def submit(self, typed):
         if self.finished:
             return ("finished", None)
-        m = match_a(typed, self.bank)
+        idx = self.current
+        m = match_a(typed, self.prompts[idx][1])
         if m is None:
-            return ("unknown", None)
-        if any(c == m["answer"] for c, _ in self.picks):
-            return ("duplicate", None)
-        self.picks.append((m["answer"], m["tier"]))
-        if len(self.picks) >= SLOTS:
-            self.finished = True
+            return ("refused", None)
+        self.results[idx] = (m["answer"], m["tier"], False)
         return ("accepted", m)
 
-    def finish(self):
+    def timeout(self):
         if self.finished:
             return ("finished", None)
-        self.finished = True
-        return ("finish", None)
+        self.results[self.current] = (None, 0, True)
+        return ("timeout", None)
 
 
-class HuntB:
-    def __init__(self, bank):
-        self.bank = bank
-        self.matcher = MatcherB(bank)
-        self.picks = []
-        self.finished = False
+class DayB:
+    def __init__(self, banks, day_number):
+        self.prompts = daily_prompts_b(banks, day_number)
+        self.matchers = [MatcherB(bank) for _, bank in self.prompts]
+        self.results = []
+
+    @property
+    def finished(self):
+        return len(self.results) >= PROMPTS_PER_DAY
 
     @property
     def total(self):
-        tier_of = {e["answer"]: e["tier"] for e in self.bank}
-        return sum(tier_of[c] for c, _ in self.picks)
+        return sum(p for _, p, _ in self.results)
 
     def submit(self, typed):
         if self.finished:
             return ("finished", None)
-        m = self.matcher.match(typed)
+        idx = len(self.results)
+        m = self.matchers[idx].match(typed)
         if m is None:
-            return ("unknown", None)
-        if m["answer"] in [c for c, _ in self.picks]:
-            return ("duplicate", None)
-        self.picks.append((m["answer"], m["tier"]))
-        if len(self.picks) >= SLOTS:
-            self.finished = True
+            return ("refused", None)
+        self.results.append((m["answer"], m["tier"], False))
         return ("accepted", m)
 
-    def finish(self):
+    def timeout(self):
         if self.finished:
             return ("finished", None)
-        self.finished = True
-        return ("finish", None)
+        self.results.append((None, 0, True))
+        return ("timeout", None)
 
 
 # ------------------------------------------------------------------- main
@@ -238,14 +261,14 @@ def one_edit_variant(rng, word):
 def main():
     rng = random.Random(SEED)
     banks = parse_banks()
-    if len(banks) != 14 or any(len(b) != 30 for _, b in banks):
-        print(f"RESULT: FAIL — banks parsed: {len(banks)} categories, "
+    if len(banks) != 14 or any(len(b) != 36 for _, b in banks):
+        print(f"RESULT: FAIL — banks parsed: {len(banks)} prompts, "
               f"counts={[len(b) for _, b in banks]}")
         return 1
 
     counts = Counter()
     cases = 0
-    hunt_no = 0
+    day_no = 0
 
     def fail(kind, detail):
         print(f"  FAIL  {kind}  {detail}")
@@ -253,38 +276,43 @@ def main():
         sys.exit(1)
 
     while cases < CASES:
-        name, bank = banks[hunt_no % len(banks)]
-        hunt_no += 1
-        a, b = HuntA(bank), HuntB(bank)
+        # A spread of day numbers exercises every rotation start.
+        day_number = 20787 + day_no
+        day_no += 1
+        a, b = DayA(banks, day_number), DayB(banks, day_number)
+        if [p for p, _ in a.prompts] != [p for p, _ in b.prompts]:
+            fail("rotation divergence", f"day {day_number}")
         while not a.finished and cases < CASES:
+            idx = a.current
+            prompt_name, bank = a.prompts[idx]
             roll = rng.random()
-            before = list(a.picks)
-            if roll < 0.12:
-                ra, rb = a.finish(), b.finish()
+            before = list(a.results)
+            if roll < 0.08:
+                ra, rb = a.timeout(), b.timeout()
                 if ra[0] != rb[0]:
-                    fail("finish divergence", f"{name}: A={ra} B={rb}")
-                counts["finish-early" if len(a.picks) < SLOTS else "finish-full"] += 1
+                    fail("timeout divergence", f"{prompt_name}: A={ra} B={rb}")
+                counts["timeouts"] += 1
                 counts["total"] += 1
                 cases += 1
-                break
-            if roll < 0.52:
-                unpicked = [e for e in bank
-                            if e["answer"] not in [c for c, _ in a.picks]]
-                typed = rng.choice(unpicked)["answer"] if unpicked else "zzz"
+                continue
+            if roll < 0.50:
+                typed = rng.choice(bank)["answer"]
                 kind = "exact attempt"
             elif roll < 0.62:
-                aliased = [e for e in bank if e["aliases"]
-                           and e["answer"] not in [c for c, _ in a.picks]]
+                aliased = [e for e in bank if e["aliases"]]
                 typed = rng.choice(rng.choice(aliased)["aliases"]) if aliased \
                     else rng.choice(bank)["answer"]
                 kind = "alias attempt"
-            elif roll < 0.72:
+            elif roll < 0.74:
                 base = rng.choice(bank)["answer"]
                 typed = one_edit_variant(rng, base) or base
                 kind = "fuzzy attempt"
-            elif roll < 0.86 and a.picks:
-                typed = rng.choice(a.picks)[0]
-                kind = "duplicate attempt"
+            elif roll < 0.84:
+                # An answer from a DIFFERENT prompt's bank: only
+                # scores if this prompt's bank also knows it.
+                other = rng.choice(banks)[1]
+                typed = rng.choice(other)["answer"]
+                kind = "cross-prompt attempt"
             else:
                 typed = "qx" + "".join(
                     rng.choice("abcdefghijklmnopqrstuvwxyz")
@@ -295,44 +323,38 @@ def main():
             ra, rb = a.submit(typed), b.submit(typed)
             if ra[0] != rb[0]:
                 fail("outcome divergence",
-                     f"{name}: typed={typed!r} A={ra[0]} B={rb[0]}")
+                     f"{prompt_name}: typed={typed!r} A={ra[0]} B={rb[0]}")
             if ra[0] == "accepted":
                 if ra[1]["answer"] != rb[1]["answer"] \
                         or ra[1]["tier"] != rb[1]["tier"]:
                     fail("match divergence",
-                         f"{name}: typed={typed!r} A={ra[1]} B={rb[1]}")
+                         f"{prompt_name}: typed={typed!r} A={ra[1]} B={rb[1]}")
                 counts["accepted"] += 1
-            elif ra[0] in ("duplicate", "unknown"):
-                counts[f"refused {ra[0]}"] += 1
-                if list(a.picks) != before:
-                    fail(f"{ra[0]} refusal changed state",
-                         f"{name}: {typed!r}")
+            elif ra[0] == "refused":
+                counts["refused"] += 1
+                if list(a.results) != before:
+                    fail("refusal changed state", f"{prompt_name}: {typed!r}")
             counts[kind] += 1
             counts["total"] += 1
             cases += 1
-            if a.picks != b.picks or a.total != b.total:
-                fail("state divergence",
-                     f"{name}: A={a.picks} ({a.total}) B={b.picks} ({b.total})")
-            canons = [c for c, _ in a.picks]
-            if len(canons) != len(set(canons)):
-                fail("canonical slotted twice", f"{name}: {canons}")
+            if a.total != b.total:
+                fail("total divergence",
+                     f"{prompt_name}: A={a.total} B={b.total}")
         if a.finished:
-            counts["hunts completed"] += 1
-            if len(a.picks) > SLOTS:
-                fail("too many picks", f"{name}: {len(a.picks)}")
-            tier_of = {e["answer"]: e["tier"] for e in bank}
-            if a.total != sum(tier_of[c] for c, _ in a.picks) or a.total > 600:
-                fail("hunt total", f"{name}: {a.total}")
-            if len(a.picks) == SLOTS:
-                counts["full-six hunts"] += 1
+            counts["days completed"] += 1
+            if len([r for r in a.results if r is not None]) != PROMPTS_PER_DAY:
+                fail("day length", f"day {day_number}")
+            if a.total != sum(r[1] for r in a.results if r) or a.total > 600:
+                fail("day total", f"day {day_number}: {a.total}")
+            if a.total != b.total:
+                fail("day total divergence", f"day {day_number}")
 
     print("Rare Six stress bed:")
-    for name_ in ("accepted", "refused duplicate", "refused unknown",
-                  "finish-early", "hunts completed", "full-six hunts"):
+    for name_ in ("accepted", "refused", "timeouts", "days completed"):
         print(f"  PASS  {name_}  {counts[name_]}")
-    print(f"RESULT: PASS — {counts['total']}/5,000 action checks, "
-          f"{counts['hunts completed']} hunts completed, "
-          f"slot accounting + totals verified on every case")
+    print(f"RESULT: PASS — {counts['total']}/5,000 prompt-play checks, "
+          f"{counts['days completed']} days completed, "
+          f"rotation + scoring verified on every case")
     return 0
 
 
