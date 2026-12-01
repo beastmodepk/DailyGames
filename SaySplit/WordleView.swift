@@ -44,12 +44,15 @@ struct WordleView: View {
                 FreeDaysCountdownView(freeDaysLeft: access.freeDaysLeft)
             }
 
-            // Board + keyboard sit as ONE group, centred vertically in
-            // the space left under the header — equal spacers above
-            // and below centre it instead of hugging the top with a
-            // dead gap before a bottom-pinned keyboard. Once the free
-            // days are used up, the lock screen takes the board's
-            // place, centred the same way.
+            // Board + keyboard sit as ONE group in the space left
+            // under the header. The spacers split 1:2 (one above, two
+            // below), which biases the group a little above centre —
+            // combined with the slightly smaller board (see grid) the
+            // keyboard sits a touch higher on the screen instead of
+            // the group hugging the vertical middle with dead space
+            // above a bottom-pinned keyboard. Once the free days are
+            // used up, the lock screen takes the board's place, placed
+            // the same way.
             Spacer(minLength: 0)
 
             if access.canPlay {
@@ -63,6 +66,7 @@ struct WordleView: View {
                 .padding(.horizontal)
             }
 
+            Spacer(minLength: 0)
             Spacer(minLength: 0)
         }
         // No top padding here: ContentView's tab scaffold insets the
@@ -126,6 +130,15 @@ struct WordleView: View {
                 cell(row: idx / 5, col: idx % 5)
             }
         }
+        // The board is capped a touch narrower than the full content
+        // width: at a 390pt-wide phone the uncapped board gave
+        // (358 − 4×6) / 5 ≈ 66.8pt tiles; capped at 336 the tiles are
+        // (336 − 24) / 5 = 62.4pt — a tiny bit off each box, ~26pt
+        // off the board's height, which is what lets the keyboard
+        // ride a little higher (see the spacer split in body). The
+        // grid stays centred (the enclosing VStack centres it) and
+        // every tile is still the same cell() at the same size.
+        .frame(maxWidth: 336)
         .frame(maxWidth: .infinity)
     }
 
