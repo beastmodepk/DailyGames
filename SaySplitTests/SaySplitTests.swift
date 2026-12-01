@@ -428,4 +428,180 @@ final class SaySplitTests: XCTestCase {
         XCTAssertFalse(PremiumAccess.snapshot(game: .groupFour, on: sixteenth).isPremium)
         resetPremiumState()
     }
+
+    // MARK: - Typed-answer matching (Rare Seven + Draft Five)
+
+    func testAnswerMatcherExactAndAlias() {
+        let bank = [BankedAnswer("United Kingdom", .common, aliases: ["UK", "Britain"]),
+                    BankedAnswer("Ireland", .common)]
+        XCTAssertEqual(AnswerMatcher.match("United Kingdom", in: bank)?.canonical, "United Kingdom")
+        XCTAssertEqual(AnswerMatcher.match("  united kingdom ", in: bank)?.canonical, "United Kingdom")
+        XCTAssertEqual(AnswerMatcher.match("UK", in: bank)?.canonical, "United Kingdom")
+        XCTAssertEqual(AnswerMatcher.match("britain", in: bank)?.canonical, "United Kingdom")
+        XCTAssertNil(AnswerMatcher.match("France", in: bank))
+        XCTAssertNil(AnswerMatcher.match("", in: bank))
+    }
+
+    func testAnswerMatcherFuzzyGuardrail() {
+        let bank = [BankedAnswer("United Kingdom", .common, aliases: ["UK"]),
+                    BankedAnswer("Ireland", .common)]
+        // One edit, same first letter: accepted.
+        XCTAssertEqual(AnswerMatcher.match("Irelan", in: bank)?.canonical, "Ireland")
+        XCTAssertEqual(AnswerMatcher.match("Irelend", in: bank)?.canonical, "Ireland")
+        // First letter changed: refused even at one edit.
+        XCTAssertNil(AnswerMatcher.match("Xreland", in: bank))
+        // Two edits: refused.
+        XCTAssertNil(AnswerMatcher.match("Irelanndd", in: bank))
+        // Three letters or fewer: never fuzzy-matched.
+        XCTAssertNil(AnswerMatcher.match("UKK", in: bank))
+    }
+
+    func testAnswerMatcherAmbiguousFuzzyRefused() {
+        let bank = [BankedAnswer("Cats", .common), BankedAnswer("Cuts", .common)]
+        XCTAssertNil(AnswerMatcher.match("Cots", in: bank),
+                     "one edit from two different entries must not be guessed")
+        XCTAssertEqual(AnswerMatcher.match("Cats", in: bank)?.canonical, "Cats")
+    }
+
+    func testBankParserFormat() {
+        let bank = BankParser.parse("Apple~10|Dragon Fruit~85~DF,Dragfruit|Fig~40")
+        XCTAssertEqual(bank.count, 3)
+        XCTAssertEqual(bank[0], BankedAnswer("Apple", .common))
+        XCTAssertEqual(bank[1].tier, .buried)
+        XCTAssertEqual(bank[1].aliases, ["DF", "Dragfruit"])
+        XCTAssertEqual(bank[2].tier, .rare)
+    }
+
+    // MARK: - Rare Seven
+
+    func testRareSevenBanksWellFormed() {
+        XCTAssertEqual(RareSevenData.all.count, 14)
+        for prompt in RareSevenData.all {
+            XCTAssertEqual(prompt.bank.count, 36, prompt.prompt)
+            let tiers = Dictionary(grouping: prompt.bank, by: { $0.tier })
+            for tier in RarityTier.allCases {
+                XCTAssertEqual(tiers[tier]?.count, 6, "\(prompt.prompt) tier \(tier)")
+            }
+            let canonicals = prompt.bank.map { AnswerMatcher.normalize($0.canonical) }
+            XCTAssertEqual(Set(canonicals).count, canonicals.count, "duplicates in \(prompt.prompt)")
+        }
+    }
+
+    func testRareSevenDailyRotation() {
+        var comps = DateComponents(); comps.year = 2026; comps.month = 11; comps.day = 30
+        let date = Calendar.current.date(from: comps)!
+        let day = Int(date.timeIntervalSince1970 / 86400)
+        let start = abs(day) % RareSevenData.all.count
+        let prompts = RareSevenData.dailyPrompts(date: date)
+        XCTAssertEqual(prompts.count, 7)
+        XCTAssertEqual(prompts[0], RareSevenData.all[start])
+        XCTAssertEqual(prompts[6], RareSevenData.all[(start + 6) % RareSevenData.all.count])
+        // Bank-order reference points (Muse parity, 2026-11-30 probe).
+        XCTAssertEqual(RareSevenData.all[11].prompt, "Name a colour someone might paint a bedroom wall")
+        XCTAssertEqual(RareSevenData.all[0].bank.first { $0.tier == .oneInAMillion }?.canonical, "Tuvalu")
+        XCTAssertTrue(RareSevenData.all[0].bank.contains { $0.canonical == "Lesotho" && $0.tier == .oneInAMillion })
+    }
+
+    func testRareSevenDayStateFlow() {
+        var state = RareSevenDayState()
+        XCTAssertEqual(state.currentIndex, 0)
+        XCTAssertFalse(state.finished)
+        state.results[0] = RareSevenResult(answer: "Lesotho", points: 100, timedOut: false)
+        state.results[1] = RareSevenResult(answer: nil, points: 0, timedOut: true)
+        XCTAssertEqual(state.total, 100)
+        XCTAssertEqual(state.currentIndex, 2)
+        for i in 2..<7 { state.results[i] = RareSevenResult(answer: "X", points: 10, timedOut: false) }
+        XCTAssertTrue(state.finished)
+        XCTAssertEqual(state.total, 150)
+    }
+
+    // MARK: - Draft Five
+
+    func testDraftFiveBanksWellFormed() {
+        XCTAssertEqual(DraftFiveData.all.count, 14)
+        for category in DraftFiveData.all {
+            XCTAssertEqual(category.bank.count, 25, category.name)
+            let points = category.bank.map { $0.tier.points }
+            XCTAssertEqual(points, points.sorted(), "\(category.name) must be most-obvious first")
+            let canonicals = category.bank.map { AnswerMatcher.normalize($0.canonical) }
+            XCTAssertEqual(Set(canonicals).count, canonicals.count, "duplicates in \(category.name)")
+        }
+        // Bank-order reference points (Muse parity, 2026-11-30 probe).
+        XCTAssertEqual(DraftFiveData.all[11].name, "Board games")
+        XCTAssertEqual(DraftFiveData.all[11].bank[0].canonical, "Monopoly")
+    }
+
+    func testDraftFiveDailyRotation() {
+        var comps = DateComponents(); comps.year = 2026; comps.month = 11; comps.day = 30
+        let date = Calendar.current.date(from: comps)!
+        let day = Int(date.timeIntervalSince1970 / 86400)
+        XCTAssertEqual(DraftFiveData.daily(date: date), DraftFiveData.all[abs(day) % DraftFiveData.all.count])
+    }
+
+    func testDraftFiveHouseTakesMostObviousFirst() {
+        let category = DraftFiveData.all[11] // Board games
+        var state = DraftFiveDayState()
+        // House opens with the single most obvious answer.
+        let opener = DraftFiveEngine.nextHousePick(category: category,
+                                                   taken: DraftFiveEngine.takenCanonicals(state))
+        XCTAssertEqual(opener?.canonical, "Monopoly")
+        state.housePicks.append(DraftPick(canonical: "Monopoly", points: 10))
+        // A taken answer is refused by the taken set, and the House's
+        // next pick is the next most obvious remaining answer.
+        XCTAssertTrue(DraftFiveEngine.takenCanonicals(state).contains(
+            AnswerMatcher.normalize("Monopoly")))
+        let second = DraftFiveEngine.nextHousePick(category: category,
+                                                   taken: DraftFiveEngine.takenCanonicals(state))
+        XCTAssertEqual(second?.canonical, category.bank[1].canonical)
+        // The draft finishes exactly at five player picks.
+        XCTAssertFalse(state.finished)
+        state.playerPicks = (0..<5).map { DraftPick(canonical: "P\($0)", points: 10) }
+        XCTAssertTrue(state.finished)
+        XCTAssertEqual(state.playerTotal, 50)
+    }
+
+    // MARK: - Unpriced games' access (Rare Seven + Draft Five)
+
+    /// The unpriced games share the same played-dates pool: playable
+    /// while free days remain and on counted dates afterwards; locked
+    /// on a new date once the 15 are used up. No purchase exists.
+    func testUnpricedGamesShareThePlayedDatesPool() {
+        resetPremiumState()
+        let today = GameCalendar.today
+        XCTAssertTrue(PremiumAccess.canPlayUnpriced(on: today))
+        for offset in 0..<15 {
+            PremiumAccess.recordPlayed(date: GameCalendar.adding(days: -offset, to: today))
+        }
+        let sixteenth = Calendar.current.date(byAdding: .day, value: -15, to: today)!
+        XCTAssertFalse(PremiumAccess.canPlayUnpriced(on: sixteenth))
+        XCTAssertTrue(PremiumAccess.canPlayUnpriced(on: today),
+                      "an already-counted date stays playable")
+        XCTAssertTrue(PremiumAccess.showUnpricedCountdownWarning,
+                      "0 free days left is inside the last-5 countdown")
+        resetPremiumState()
+        XCTAssertFalse(PremiumAccess.showUnpricedCountdownWarning,
+                       "15 free days left shows no countdown")
+    }
+
+    /// The countdown rule itself: nothing above 5 free days left,
+    /// warning at exactly 5 and below (for a game whose premium is
+    /// not owned); owning the premium silences it.
+    func testCountdownWarningThreshold() {
+        resetPremiumState()
+        let today = GameCalendar.today
+        for offset in 0..<9 {
+            PremiumAccess.recordPlayed(date: GameCalendar.adding(days: -offset, to: today))
+        }
+        XCTAssertEqual(PremiumAccess.freeDaysLeft, 6)
+        XCTAssertFalse(PremiumAccess.snapshot(game: .wordTrio, on: today).showCountdownWarning)
+        PremiumAccess.recordPlayed(date: GameCalendar.adding(days: -9, to: today))
+        XCTAssertEqual(PremiumAccess.freeDaysLeft, 5)
+        let snap = PremiumAccess.snapshot(game: .wordTrio, on: today)
+        XCTAssertTrue(snap.showCountdownWarning)
+        XCTAssertEqual(snap.countdownText, "5 free days left")
+        PremiumAccess.buyTestPurchase(.wordTrio)
+        XCTAssertFalse(PremiumAccess.snapshot(game: .wordTrio, on: today).showCountdownWarning,
+                       "owning the premium silences the countdown")
+        resetPremiumState()
+    }
 }

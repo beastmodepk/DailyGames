@@ -168,6 +168,98 @@ check("answer banks: every answer is a dictionary token",
       all_answers <= dict_set,
       f"missing={sorted(a for a in all_answers if a not in dict_set)[:10]}")
 
+# 15. typed-answer game banks (Rare Seven + Draft Five): EXACT token
+# audit of the compact bank strings embedded in the Swift sources.
+# Format: ("Name", "Canonical~points~alias1,alias2|Canonical~points|...")
+# — parsed field-by-field and compared whole-token, never substring.
+# The banks are embedded verbatim from the Muse testbed's exported
+# bank files (~/workspace/word-games-banks/), so the audit also pins
+# the cross-platform reference points Muse verified live.
+import unicodedata
+def norm_token(s):
+    s = s.lower()
+    s = "".join(ch for ch in s if ch.isalnum() or ch == " ")
+    return " ".join(s.split())
+
+def parse_answer_bank(raw):
+    entries = []
+    for entry in raw.split("|"):
+        parts = entry.split("~")
+        entries.append({
+            "answer": parts[0],
+            "tier": int(parts[1]),
+            "aliases": parts[2].split(",") if len(parts) > 2 else [],
+        })
+    return entries
+
+def load_game_banks(filename):
+    t = open(os.path.join(ROOT, "SaySplit", filename)).read()
+    return [(name, parse_answer_bank(raw)) for name, raw in
+            re.findall(r'^\s+\("(.*?)", "(.*?)"\),$', t, re.M)]
+
+TIERS = {10, 25, 40, 60, 85, 100}
+
+rs_banks = load_game_banks("RareSevenGame.swift")
+rs_ok = len(rs_banks) == 14
+rs_detail = []
+for name, bank in rs_banks:
+    dist = Counter(a["tier"] for a in bank)
+    ok = (len(bank) == 36 and all(dist[t] == 6 for t in TIERS)
+          and all(a["tier"] in TIERS and a["answer"] for a in bank))
+    rs_ok = rs_ok and ok
+    rs_detail.append(f"{len(bank)}")
+check("Rare Seven banks: 14 prompts x 36 answers, exactly 6 per tier, all six tiers",
+      rs_ok, f"counts={rs_detail}")
+
+df_banks = load_game_banks("DraftFiveGame.swift")
+df_expected = {10: 6, 25: 6, 40: 6, 60: 3, 85: 2, 100: 2}
+df_ok = len(df_banks) == 14
+df_detail = []
+for name, bank in df_banks:
+    dist = Counter(a["tier"] for a in bank)
+    tiers_in_order = [a["tier"] for a in bank]
+    ok = (len(bank) == 25 and all(dist[t] == n for t, n in df_expected.items())
+          and tiers_in_order == sorted(tiers_in_order)
+          and all(a["tier"] in TIERS and a["answer"] for a in bank))
+    df_ok = df_ok and ok
+    df_detail.append(f"{len(bank)}")
+check("Draft Five banks: 14 categories x 25 answers, tiers [10x6 25x6 40x6 60x3 85x2 100x2], most-obvious first (tiers non-decreasing)",
+      df_ok, f"counts={df_detail}")
+
+def banks_clean(banks):
+    for name, bank in banks:
+        seen = set()
+        for a in bank:
+            canon = norm_token(a["answer"])
+            if canon in seen: return False, f"{name}: duplicate {a['answer']}"
+            seen.add(canon)
+        for a in bank:
+            for alias in a["aliases"]:
+                na = norm_token(alias)
+                if na in seen and na != norm_token(a["answer"]):
+                    return False, f"{name}: alias collision {alias}"
+                seen.add(na)
+    return True, ""
+
+rs_clean, rs_clean_detail = banks_clean(rs_banks)
+check("Rare Seven banks: no duplicate canonical answers, no alias collisions (normalised)",
+      rs_clean, rs_clean_detail)
+df_clean, df_clean_detail = banks_clean(df_banks)
+check("Draft Five banks: no duplicate canonical answers, no alias collisions (normalised)",
+      df_clean, df_clean_detail)
+
+# Cross-platform reference points (verified live against the Muse
+# testbed for 2026-11-30, dayNumber 20787, 20787 % 14 == 11): the
+# Draft category at index 11 is "Board games" and its most obvious
+# answer — the House's opening pick — is "Monopoly"; Rare Seven's
+# rotation starting at index 11 deals prompt 11 first.
+ref_ok = (len(df_banks) == 14 and df_banks[11][0] == "Board games"
+          and df_banks[11][1][0]["answer"] == "Monopoly"
+          and len(rs_banks) == 14
+          and rs_banks[11][0] == "Name a colour someone might paint a bedroom wall")
+check("new-game banks: cross-platform reference points (index 11 = Board games / Monopoly; Rare Seven prompt 11)",
+      ref_ok, "")
+
 print()
 failed = [r for r in results if not r[1]]
 print(f"TOTAL: {len(results)} checks, {len(results)-len(failed)} passed, {len(failed)} failed")
