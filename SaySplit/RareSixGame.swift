@@ -146,14 +146,22 @@ struct RareSixView: View {
             }
 
             if canPlay {
-                ScrollView {
-                    playContent
-                        .padding(.horizontal)
-                        .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85),
-                                   value: dayState.currentIndex)
-                        .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85),
-                                   value: reveal != nil)
-                }
+                // playContent is NOT wrapped in a ScrollView any
+                // more (2026-12-01 black-screen fix, same defect as
+                // Draft Five): the answer field used to sit inside
+                // the scrolling content, and keyboard focus scrolled
+                // that content — prompt card and all — out of view,
+                // leaving a black void above the keyboard. The prompt
+                // stage now pins its entry panel outside any scroll
+                // view; only the resolved-rows list scrolls, and the
+                // reveal/results keep their own harmless ScrollViews
+                // (no text field in either).
+                playContent
+                    .padding(.horizontal)
+                    .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85),
+                               value: dayState.currentIndex)
+                    .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85),
+                               value: reveal != nil)
             } else {
                 Spacer(minLength: 0)
                 ProLockView(gameTitle: "Rare Six") {
@@ -172,8 +180,10 @@ struct RareSixView: View {
         // area above the keyboard showed through as BLACK). The
         // system background now fills the entire screen — ignoring
         // the safe area, so it also covers the region the tab
-        // scaffold insets — and the prompt card, countdown ring and
-        // progress stay visible above the field while typing.
+        // scaffold insets. (The separate 2026-12-01 black-screen
+        // defect — the whole prompt stage scrolled out of view on
+        // keyboard focus — is fixed by the pinned entry panel; see
+        // the body and promptStage.)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .onAppear {
@@ -196,11 +206,11 @@ struct RareSixView: View {
     @ViewBuilder
     private var playContent: some View {
         if let reveal {
-            revealContent(reveal)
+            ScrollView { revealContent(reveal) }
         } else if dayState.finished {
-            resultsContent
+            ScrollView { resultsContent }
         } else {
-            promptContent
+            promptStage
                 .id(dayState.currentIndex)
                 .transition(.asymmetric(
                     insertion: .move(edge: .trailing).combined(with: .opacity),
@@ -212,60 +222,85 @@ struct RareSixView: View {
     /// one card holding the prompt big and centred, the 25 seconds
     /// as a draining ring around the countdown number, a large
     /// answer field, and one full-width call to action.
-    private var promptContent: some View {
+    /// The answering stage, laid out so the keyboard can never
+    /// hide the game: the prompt card (prompt, countdown ring,
+    /// progress) is fixed at the top, the entry panel is pinned
+    /// directly under it OUTSIDE any scroll view, and only the
+    /// already-resolved rows scroll in whatever space remains.
+    private var promptStage: some View {
         let idx = min(dayState.currentIndex, prompts.count - 1)
-        let prompt = prompts[idx]
-        return VStack(spacing: 14) {
-            VStack(spacing: 14) {
-                HStack {
-                    Text("Prompt \(idx + 1) of \(RareSixData.promptsPerDay)")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    progressDots(current: idx)
-                    Spacer()
-                    Text("Score: \(dayState.total)")
-                        .font(.subheadline.bold())
-                }
+        return VStack(spacing: 12) {
+            promptCard(idx: idx)
 
-                timerRing
+            entryPanel
 
-                Text(prompt.prompt)
-                    .font(.title2.bold())
-                    .multilineTextAlignment(.center)
-
-                TextField("Type your answer", text: $typed)
-                    .font(.title3)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .background(Color(uiColor: .secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .autocorrectionDisabled(false)
-                    .submitLabel(.done)
-                    .onSubmit { submit() }
-
-                Button {
-                    submit()
-                } label: {
-                    Text("Lock In Answer")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                }
-                .buttonStyle(.borderedProminent)
-                .scaleEffect(submitBounce && !reduceMotion ? 0.95 : 1.0)
-                .animation(.spring(response: 0.25, dampingFraction: 0.6), value: submitBounce)
-
-                if !message.isEmpty {
-                    Text(message).font(.subheadline).foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
-                }
+            ScrollView {
+                resolvedList(upTo: idx)
             }
-            .padding(16)
-            .glassSurface(cornerRadius: 16)
-
-            resolvedList(upTo: idx)
         }
         .padding(.vertical, 8)
+    }
+
+    /// The prompt card: which prompt this is, the progress dots,
+    /// the running score, the draining countdown ring and the
+    /// prompt itself — always on screen while answering.
+    private func promptCard(idx: Int) -> some View {
+        let prompt = prompts[idx]
+        return VStack(spacing: 14) {
+            HStack {
+                Text("Prompt \(idx + 1) of \(RareSixData.promptsPerDay)")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                progressDots(current: idx)
+                Spacer()
+                Text("Score: \(dayState.total)")
+                    .font(.subheadline.bold())
+            }
+
+            timerRing
+
+            Text(prompt.prompt)
+                .font(.title2.bold())
+                .multilineTextAlignment(.center)
+        }
+        .padding(16)
+        .glassSurface(cornerRadius: 16)
+    }
+
+    /// The answer entry, pinned under the prompt card (never inside
+    /// a ScrollView — see the body): a large answer field and one
+    /// full-width call to action.
+    private var entryPanel: some View {
+        VStack(spacing: 12) {
+            TextField("Type your answer", text: $typed)
+                .font(.title3)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(Color(uiColor: .secondarySystemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .autocorrectionDisabled(false)
+                .submitLabel(.done)
+                .onSubmit { submit() }
+
+            Button {
+                submit()
+            } label: {
+                Text("Lock In Answer")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            }
+            .buttonStyle(.borderedProminent)
+            .scaleEffect(submitBounce && !reduceMotion ? 0.95 : 1.0)
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: submitBounce)
+
+            if !message.isEmpty {
+                Text(message).font(.subheadline).foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
+            }
+        }
+        .padding(14)
+        .glassSurface(cornerRadius: 16)
     }
 
     /// The countdown as a ring that drains as the 25 seconds run

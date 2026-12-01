@@ -135,9 +135,25 @@ struct DraftFiveView: View {
             }
 
             if canPlay {
+                // The board scrolls; the answer entry does NOT live
+                // in this ScrollView (it is pinned under it, below).
+                // On device (2026-12-01) the field sat inside the
+                // ScrollView: tapping it raised the keyboard and the
+                // system scrolled the ScrollView to the focused
+                // field — with this scaffold's insets the short
+                // content scrolled clean out of view, leaving the
+                // title, the pager and a black void above the
+                // keyboard. A field outside the ScrollView cannot be
+                // scrolled away, so the category and the lineup stay
+                // on screen while typing.
                 ScrollView {
                     draftContent
                         .padding(.horizontal)
+                }
+                if !dayState.finished {
+                    inputSection
+                        .padding(.horizontal)
+                        .padding(.bottom, 4)
                 }
             } else {
                 Spacer(minLength: 0)
@@ -155,9 +171,10 @@ struct DraftFiveView: View {
         // the unpainted area above the keyboard showed through as
         // BLACK instead of the game. The system background now fills
         // the entire screen — ignoring the safe area, so it also
-        // covers the region the tab scaffold insets — and the game
-        // (category, House picks, lineup) stays visible above the
-        // answer field while typing.
+        // covers the region the tab scaffold insets. (The separate
+        // 2026-12-01 black-screen defect — content scrolled out of
+        // view on keyboard focus — is fixed by pinning the answer
+        // entry outside the ScrollView; see the body.)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .onAppear {
@@ -190,8 +207,6 @@ struct DraftFiveView: View {
 
             if dayState.finished {
                 finishedSection
-            } else {
-                inputSection
             }
         }
         .padding(.vertical, 8)
@@ -289,9 +304,11 @@ struct DraftFiveView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        // The answer entry is a glass panel over the live game
-        // screen (Items 4+5): the draft above stays visible through
-        // and around it while typing — never a black void.
+        // The answer entry is a glass panel PINNED under the
+        // scrolling board (see the body): the draft above stays
+        // visible while typing — the field is never inside the
+        // ScrollView, so keyboard focus can never scroll the game
+        // out of view (the 2026-12-01 black-screen defect).
         .padding(12)
         .glassSurface(cornerRadius: 16)
     }

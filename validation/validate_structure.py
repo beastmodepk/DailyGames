@@ -612,6 +612,38 @@ check("Rare Six wiring: opt-in case (title, timed-game summary, OFF default), ta
       and "maxTotal = 600" in r6_src,
       "")
 
+# Answer-entry pinning (2026-12-01 on-device defect, Draft Five +
+# Rare Six): the answer TextField sat INSIDE each game's ScrollView;
+# tapping it raised the keyboard and the system scrolled the
+# ScrollView to the focused field, scrolling the short content
+# clean out of view — title + pager over a black void. The entry is
+# now pinned OUTSIDE the scroll views. These checks slice the named
+# Swift property blocks and assert the field lives only in the
+# pinned panels, never in scrolled content.
+def swift_block(src, start_marker):
+    i = src.index(start_marker)
+    ends = [e for e in (src.find(m, i + len(start_marker))
+                        for m in ("\n    private ", "\n    // MARK:"))
+            if e != -1]
+    return src[i:min(ends) if ends else len(src)]
+
+df_src = open(os.path.join(ROOT, "SaySplit", "DraftFiveGame.swift")).read()
+df_board = swift_block(df_src, "private var draftContent")
+df_input = swift_block(df_src, "private var inputSection")
+check("Draft Five: answer entry pinned OUTSIDE the ScrollView (scrolled board holds no field, no input section)",
+      "TextField(" not in df_board and "inputSection" not in df_board
+      and "TextField(" in df_input
+      and "if !dayState.finished {\n                    inputSection" in df_src,
+      "")
+r6_body = swift_block(r6_src, "var body: some View {")
+r6_card = swift_block(r6_src, "private func promptCard")
+r6_entry = swift_block(r6_src, "private var entryPanel")
+check("Rare Six: answer entry pinned OUTSIDE any ScrollView (body wraps playContent in no ScrollView; card holds no field)",
+      "ScrollView {" not in r6_body
+      and "TextField(" not in r6_card and "Lock In Answer" not in r6_card
+      and "TextField(" in r6_entry and "Lock In Answer" in r6_entry,
+      "")
+
 print()
 failed = [r for r in results if not r[1]]
 print(f"TOTAL: {len(results)} checks, {len(results)-len(failed)} passed, {len(failed)} failed")
