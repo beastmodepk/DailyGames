@@ -79,19 +79,19 @@ struct WordleView: View {
         access = PremiumAccess.snapshot(game: .wordTrio, on: selectedDate)
     }
 
-    /// Title at the very top (where the date used to be), with the
-    /// Easy / Medium / Hard selector in the same header block.
+    /// Header block: the Easy / Medium / Hard selector only. There
+    /// is deliberately NO "Word Trio" title here — the tab bar
+    /// already names the game (the other games keep their titles;
+    /// this removal is Word Trio only). The selector is now the
+    /// topmost element, and the scaffold's top inset in ContentView
+    /// (safe-area + 24) is unchanged, so it keeps exactly the
+    /// clearance the title had.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Word Trio")
-                .font(.largeTitle.bold())
-
-            Picker("Difficulty", selection: $difficulty) {
-                ForEach(WordDifficulty.allCases) { d in Text(d.title).tag(d) }
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: difficulty) { _, _ in loadGame() }
+        Picker("Difficulty", selection: $difficulty) {
+            ForEach(WordDifficulty.allCases) { d in Text(d.title).tag(d) }
         }
+        .pickerStyle(.segmented)
+        .onChange(of: difficulty) { _, _ in loadGame() }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
     }
