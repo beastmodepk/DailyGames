@@ -117,9 +117,7 @@ struct AccountView: View {
                 refreshPremium()
             }
             .padding(.horizontal, 12)
-            .background(Color.gray.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+            .glassSurface(cornerRadius: 16)
         }
     }
 
@@ -157,9 +155,7 @@ struct AccountView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .background(Color.gray.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+            .glassSurface(cornerRadius: 16)
         }
     }
 
@@ -196,8 +192,7 @@ struct AccountView: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .background(Color.gray.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .glassSurface(cornerRadius: 12)
             }
         }
     }
@@ -218,9 +213,7 @@ struct AccountView: View {
                 ReminderToggleRow(label: ReminderGame.groupFour.toggleLabel, isOn: $groupFourReminderOn)
             }
             .padding(.horizontal, 12)
-            .background(Color.gray.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+            .glassSurface(cornerRadius: 16)
         }
     }
 
@@ -313,14 +306,10 @@ private struct SignedInSection: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 54)
             }
-            .background(Color.gray.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+            .glassSurface(cornerRadius: 16)
         }
         .padding(12)
-        .background(Color.gray.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+        .glassSurface(cornerRadius: 16)
     }
 
     private var initials: String {
@@ -345,8 +334,7 @@ private struct SecondarySignInButton: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
         }
-        .background(Color.gray.opacity(0.15))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .glassSurface(cornerRadius: 12)
     }
 }
 

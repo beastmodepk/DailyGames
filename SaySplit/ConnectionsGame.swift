@@ -195,6 +195,7 @@ struct ConnectionsView: View {
     private var header: some View {
         Text("Group Four")
             .font(.largeTitle.bold())
+            .tracking(-0.5)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
     }

@@ -157,6 +157,7 @@ struct RareSevenView: View {
     private var header: some View {
         Text("Rare Seven")
             .font(.largeTitle.bold())
+            .tracking(-0.5)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
     }
@@ -202,7 +203,7 @@ struct RareSevenView: View {
                     .font(.title3)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .background(Color.gray.opacity(0.10))
+                    .background(Color(uiColor: .secondarySystemBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .autocorrectionDisabled(false)
                     .submitLabel(.done)
@@ -223,9 +224,7 @@ struct RareSevenView: View {
                 }
             }
             .padding(16)
-            .background(Color.gray.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+            .glassSurface(cornerRadius: 16)
 
             resolvedList(upTo: idx)
         }
@@ -307,9 +306,7 @@ struct RareSevenView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(24)
-        .background(Color.gray.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+        .glassSurface(cornerRadius: 16)
         .padding(.vertical, 8)
         .transition(.scale(scale: 0.92).combined(with: .opacity))
     }
@@ -351,9 +348,7 @@ struct RareSevenView: View {
                             .foregroundStyle(result.points >= 60 ? .green : .primary)
                     }
                     .padding(10)
-                    .background(Color.gray.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .shadow(color: Color.black.opacity(0.04), radius: 2, x: 0, y: 1)
+                    .glassSurface(cornerRadius: 12)
                 }
             }
         }

@@ -157,6 +157,7 @@ struct DraftFiveView: View {
     private var header: some View {
         Text("Draft Five")
             .font(.largeTitle.bold())
+            .tracking(-0.5)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
     }
@@ -242,9 +243,7 @@ struct DraftFiveView: View {
                 .font(.headline)
         }
         .padding(10)
-        .background(Color.gray.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .shadow(color: Color.black.opacity(0.04), radius: 2, x: 0, y: 1)
+        .glassSurface(cornerRadius: 12)
     }
 
     private var inputSection: some View {
@@ -263,6 +262,11 @@ struct DraftFiveView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        // The answer entry is a glass panel over the live game
+        // screen (Items 4+5): the draft above stays visible through
+        // and around it while typing — never a black void.
+        .padding(12)
+        .glassSurface(cornerRadius: 16)
     }
 
     private var finishedSection: some View {

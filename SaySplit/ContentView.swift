@@ -141,6 +141,7 @@ struct ContentView: View {
             // Enable flags are per account: reload them when the
             // account (and therefore the storage namespace) changes.
             .onChange(of: auth.storageKey) { _, _ in gamePrefs.reload() }
+            .background { AppBackdrop() }
             .background(
                 WindowSafeAreaProbe { top, bottom in
                     windowTopInset = top
@@ -264,9 +265,7 @@ struct DatePagerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(Color.gray.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+        .glassSurface(cornerRadius: 14)
         .padding(.horizontal, 12)
     }
 }
@@ -288,8 +287,7 @@ struct FreeDaysCountdownView: View {
             .foregroundStyle(.orange)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(Color.orange.opacity(0.12))
-            .clipShape(Capsule())
+            .glassSurface(cornerRadius: 999, tint: .orange)
             .frame(maxWidth: .infinity)
     }
 }
@@ -334,8 +332,6 @@ struct ProLockView: View {
                 .multilineTextAlignment(.center)
         }
         .padding(20)
-        .background(Color.gray.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-        .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 3)
+        .glassSurface(cornerRadius: 20)
     }
 }
