@@ -137,6 +137,17 @@ struct DraftFiveView: View {
                 Spacer(minLength: 0)
             }
         }
+        // Explicit full-screen background (Item 4 fix): this screen
+        // previously painted NO background of its own, so when the
+        // keyboard opens for the answer field and the layout shrinks,
+        // the unpainted area above the keyboard showed through as
+        // BLACK instead of the game. The system background now fills
+        // the entire screen — ignoring the safe area, so it also
+        // covers the region the tab scaffold insets — and the game
+        // (category, House picks, lineup) stays visible above the
+        // answer field while typing.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .onAppear {
             loadGame()
             refreshAccess()
