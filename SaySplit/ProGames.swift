@@ -175,13 +175,13 @@ struct ProPerksCard: View {
     let onBuy: () -> Void
 
     /// Every claim is a real perk of the unified model: one Pro fee
-    /// ($3/month) covering unlimited play in all six games plus the
+    /// ($3/month) covering unlimited play in all five games plus the
     /// two Pro variants. Keep this list truthful to PremiumAccess.
     static let perks = [
-        "Unlimited play in all six games after your 15 free days",
+        "Unlimited play in all five games after your 15 free days",
         "Group Four Hard puzzles with decoy words that belong to only one group",
         "Word Trio Pro Hard — every answer has a look-alike twin",
-        "Draft Five, Seven Skies, Rare Seven and Rare Six included",
+        "Draft Five, Rare Six and Seven Skies included",
         "One single fee — $3/month, everything covered",
     ]
 

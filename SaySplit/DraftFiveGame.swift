@@ -4,7 +4,7 @@ import SwiftUI
 // everyone, drafted turn-by-turn against the House. The House picks
 // FIRST and visibly takes the most obvious answer off the board;
 // the player drafts one typed answer (validated with the same
-// matching rules as Rare Seven — see AnswerGames.swift); the House
+// matching rules as Rare Six — see AnswerGames.swift); the House
 // takes the next most obvious remaining answer; and so on —
 // H, P, H, P, H, P, H, P, H, P — until the player's five-answer
 // lineup is complete. Scoring is rarity: the House keeps stealing
