@@ -1,14 +1,13 @@
 # Word Games 🎲
 
-**Six daily games in one app.**
+**Five daily games in one app.**
 
-> **Word Games** — six daily games in one app. **Word Trio**:
+> **Word Games** — five daily games in one app. **Word Trio**:
 > guess the five-letter word — three new words a day (Easy, Medium,
 > Hard). **Group Four**: sort sixteen words into four groups of four.
 > **Draft Five**: draft a five-answer lineup against the House.
-> **Rare Six**: one category a day — hunt six answers, rarer scores
-> more. **Rare Seven**: seven prompts a day, 25 seconds each, where
-> rarer answers score more. **Seven Skies**: a calm 60-second
+> **Rare Six**: six prompts a day, 25 seconds each, where rarer
+> answers score more. **Seven Skies**: a calm 60-second
 > flight — catch rare clouds and storms, rarer catches score more.
 > Replay past days, sign in to keep your history.
 
@@ -55,13 +54,12 @@ since 1970 × 31 + a per-difficulty offset, modulo the bank size —
 guess dictionary, so ordinary words like EARTH and TREAD always
 validate). The Group Four board is the day number modulo the 14
 built-in puzzles. Draft Five's category is the day number modulo its
-14 categories. Rare Seven deals seven consecutive prompts starting
-at the day number modulo its 14 prompts, wrapping; Rare Six's
-category is the day number modulo its 14 categories. Seven Skies' sky is generated from the day number by
+14 categories. Rare Six deals six consecutive prompts starting
+at the day number modulo its 14 prompts, wrapping. Seven Skies' sky is generated from the day number by
 a seeded LCG (1664525 / 1013904223, mod 2^32): a 600-decisecond
 flight with exactly 7 special phenomena (tiers 40, 40, 60, 60, 85,
 85, 100) seeded among the commons — the same sky for everyone that
-day. All six games use deterministic-by-date schemes, mirrored
+day. All five games use deterministic-by-date schemes, mirrored
 exactly from the Muse testbed (the answer games' banks are embedded
 verbatim from Muse's exported bank files, and the Seven Skies
 generator is cross-checked against reference fixtures in the tests).
@@ -73,7 +71,7 @@ Same date → same puzzles, on every device, with no server.
   date*: it counts the moment the first accepted play lands on any
   board of that date (any Word Trio difficulty, a Group Four
   submission, a completed Seven Skies flight, an accepted Draft Five
-  pick, a resolved Rare Seven prompt, an accepted Rare Six answer),
+  pick, a resolved Rare Six prompt),
   shared across all games. Merely opening the app or
   paging around burns nothing, and skipped days burn nothing — play
   today and yesterday in one sitting and the counter reads
@@ -85,7 +83,7 @@ Same date → same puzzles, on every device, with no server.
   already counted stay playable after the allowance ends.
 - **One fee: Pro.** From the 16th distinct played date, every game
   locks unless Pro is owned. **Pro is $3/month and covers
-  everything** — unlimited play in all six games plus the Pro
+  everything** — unlimited play in all five games plus the Pro
   decoy features (Group Four Pro puzzles, Word Trio Pro Hard).
   There are no per-game premiums. (Continuity: a legacy per-game
   test purchase from the earlier model counts as Pro-owned.)
@@ -135,7 +133,7 @@ Playing never requires an account — signed-out play is stored as "guest".
 **TestFlight Test Information (copy-ready):**
 > No account needed — open app, the Word Trio tab has 3 daily words
 > Easy/Medium/Hard, the Group Four tab is the grouping game. Draft
-> Five, Rare Six, Rare Seven and Seven Skies (the flying game) start
+> Five, Rare Six and Seven Skies (the flying game) start
 > OFF — enable them in the Account tab's Games section. Use the date
 > pager under the game title to replay yesterday or earlier days (up to
 > 5 days back). Optional:
@@ -161,11 +159,9 @@ Playing never requires an account — signed-out play is stored as "guest".
 > 6) Draft Five tab (enable it first in Account → Games): the House
 > takes the first (most obvious) answer before you pick; draft 5
 > answers — obvious ones score 10, rare ones up to 100 — and check the
-> lineup card at the end. Rare Six tab (also opt-in): one category,
-> hunt six answers — no timer — and Finish whenever you like. Rare
-> Seven tab (also opt-in): answer 7 prompts against the 25-second
-> timer; rarer answers score more; check the results card. Seven
-> Skies tab (also opt-in): steer the
+> lineup card at the end. Rare Six tab (also opt-in): answer 6
+> prompts against the 25-second timer; rarer answers score more;
+> check the results card. Seven Skies tab (also opt-in): steer the
 > plane for 60 seconds and catch clouds and storms; rarer catches
 > score more; your first completed flight of the day is the recorded
 > one — check the flight card at the end.
@@ -174,13 +170,13 @@ Playing never requires an account — signed-out play is stored as "guest".
 > changes nothing, but the first accepted play on a new board date
 > adds a day (play today + yesterday and it reads 2 of 15). There is
 > ONE Pro fee ($3/month, TEST purchase — no charge — in this build)
-> covering all six games; Group Four's Hard mode and Word Trio's
+> covering all five games; Group Four's Hard mode and Word Trio's
 > Pro Hard show the puzzle blocked with the Pro perks listed on top
 > until Pro is owned.
 
 ## App Store description (copy-ready)
 
-> **Word Games — Word Trio (3 words a day) + Group Four (daily grouping) + Draft Five (draft vs the House) + Rare Six (answer hunt) + Rare Seven (rare answers) + Seven Skies (rare-sky flying)**
+> **Word Games — Word Trio (3 words a day) + Group Four (daily grouping) + Draft Five (draft vs the House) + Rare Six (rare answers) + Seven Skies (rare-sky flying)**
 >
 > Why stop at one word a day? Word Trio gives you THREE new five-letter
 > words to guess every day — Easy, Medium and Hard — each with six
@@ -196,8 +192,7 @@ Playing never requires an account — signed-out play is stored as "guest".
 > • Word Trio: 3 five-letter words daily — Easy, Medium, Hard
 > • Group Four: daily grouping puzzle (16 words, 4 groups of 4)
 > • Draft Five: draft a 5-answer lineup against the House — rarer picks score more
-> • Rare Six: one category a day — hunt 6 answers, rarer scores more, no timer
-> • Rare Seven: 7 prompts a day, 25 seconds each — rarer answers score more
+> • Rare Six: 6 prompts a day, 25 seconds each — rarer answers score more
 > • Seven Skies: a calm 60-second flight — catch rare clouds and storms, rarer catches score more
 > • Replay the last 5 days with the date pager
 > • Free for 15 days of play — then one Pro fee, $3/month, covers everything
@@ -213,11 +208,11 @@ Playing never requires an account — signed-out play is stored as "guest".
   macos-26) and `.github/workflows/release.yml` (signed archive →
   TestFlight) run on push to `main`. See `docs/PUBLISHING.md`.
 - **Compile status:** structurally validated on Linux
-  (`validation/validate_structure.py --full`, 55/55 structural checks
+  (`validation/validate_structure.py --full`, 52/52 structural checks
   — including exact-token audits of the Draft Five banks, the Pro
   content audits, Seven Skies seeded-schedule parity fixtures, and
-  exact-token audits of the Rare Seven and Rare Six banks against
-  their exported JSON — plus all six stress beds at 5,000/5,000
+  exact-token audits of the Rare Six banks against their exported
+  JSON — plus all five stress beds at 5,000/5,000
   each); the real compile and
   tests run in CI.
 - **Push rule (every push, no exceptions):** before pushing, run
@@ -228,10 +223,9 @@ Playing never requires an account — signed-out play is stored as "guest".
   `stress_group_four.py` (Group Four plays, incl. Pro decoy
   refusals), `stress_draft_five.py` (Draft Five drafts),
   `stress_seven_skies.py` (Seven Skies seeded skies + scoring sims),
-  `stress_rare_seven.py` (Rare Seven prompt plays through the real
-  matcher, incl. timer expiries) and `stress_rare_six.py` (Rare Six
-  hunts: slot accounting, duplicate refusals, finish-early).
-  `--full` runs the structural checks and all six beds back to back
+  `stress_rare_six.py` (Rare Six prompt plays through the real
+  matcher, incl. timer expiries).
+  `--full` runs the structural checks and all five beds back to back
   and reports each bed separately. A push is not "done" until the
   full gate passes AND both GitHub workflows (build + release) are
   green after the push. Adding a new game means adding its 5,000-case
@@ -257,13 +251,11 @@ SaySplit/
                             guarded fuzzy)
   ProGames.swift            Pro content: Group Four Pro (decoy) puzzles +
                             Word Trio Pro Hard twin-verified bank (195)
-  RareSevenGame.swift       Rare Seven (restored): 14 prompts x 36
-                            pre-scored answers, rotation, 25s timer,
-                            animated tier reveals, per-date progress
-                            (new internal id: "rareanswers")
-  RareSixGame.swift         Rare Six: 14 categories x 30 answers, six
-                            slots, Finish-anytime hunts, per-date
-                            progress (internal id "rareSix")
+  RareSixGame.swift         Rare Six: the timed prompt game — 14
+                            prompts x 36 pre-scored answers, six
+                            prompts a day, 25s timer, animated tier
+                            reveals, per-date progress (internal id
+                            "rareSix")
   SevenSkiesGame.swift      Seven Skies: seeded-LCG daily sky (600 ds
                             flight, exactly 7 specials), flying/catching UI,
                             first-flight-of-the-day recording, per-date
@@ -272,8 +264,8 @@ SaySplit/
                             obvious first), draft engine + Pass, UI, progress
   GameAccess.swift          opt-in games: per-account enable toggles in
                             Profile (Group Four on by default; Draft Five
-                            Draft Five, Rare Six, Rare Seven and
-                            Seven Skies off until enabled)
+                            Draft Five, Rare Six and Seven Skies
+                            off until enabled)
   DailyStatus.swift         app → widget bridge: daily done/not-done record
                             in the App Group (group.com.parthey.saysplit)
   GlassStyle.swift          Liquid Glass surfaces (+ material fallback)
@@ -291,6 +283,6 @@ WordGamesWidget/            home-screen widget extension (small: N of M done
 SaySplitTests/              evaluator, daily/date, progress, auth/history tests
 docs/PUBLISHING.md          TestFlight pipeline + owner gates
 validation/                 structural validation + one 5,000-case stress
-                            bed per game (six beds), logic trace
+                            bed per game (five beds), logic trace
 .github/workflows/          build.yml + release.yml (names kept)
 ```
