@@ -170,7 +170,11 @@ enum ReminderScheduler {
             center.getNotificationSettings { settings in
                 guard settings.authorizationStatus == .authorized
                         || settings.authorizationStatus == .provisional else { return }
-                let planned = ReminderPlanner.plan(now: Date(), enabled: ReminderSettings.enabledGames)
+                // A game disabled in Profile sends no reminders —
+                // its reminder preference is kept, just not planned.
+                var enabled = ReminderSettings.enabledGames
+                if !GameAccess.isEnabled(.groupFour) { enabled.remove(.groupFour) }
+                let planned = ReminderPlanner.plan(now: Date(), enabled: enabled)
                 for reminder in planned {
                     let content = UNMutableNotificationContent()
                     content.title = "Word Games"

@@ -6,6 +6,7 @@ import AuthenticationServices
 /// play is stored as guest, on this device.
 struct AccountView: View {
     @EnvironmentObject private var auth: AuthManager
+    @EnvironmentObject private var gamePrefs: GamePreferences
     @State private var pendingProvider: String?
     @State private var showPendingAlert = false
     @State private var history: [GameHistoryEntry] = []
@@ -30,6 +31,8 @@ struct AccountView: View {
                     }
 
                     premiumSection
+
+                    gamesSection
 
                     historySection
 
@@ -118,6 +121,53 @@ struct AccountView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
         }
+    }
+
+    // MARK: - Games (opt-in)
+
+    /// Word Trio is always on. The other games are enabled here,
+    /// per account; a disabled game leaves the tab bar entirely and
+    /// its progress waits untouched until it's switched back on.
+    /// Enabling is free — Pro is a separate subscription.
+    private var gamesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Games")
+                .font(.title3.bold())
+            Text("Word Trio is always on. Turn the others on or off here — enabling a game is free; Pro is separate.")
+                .font(.subheadline)
+                .foregroundStyle(Color.secondary)
+
+            VStack(spacing: 0) {
+                ForEach(OptionalGame.allCases) { game in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(game.title).font(.headline)
+                            Text(game.summary)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.secondary)
+                        }
+                        Spacer()
+                        Toggle("", isOn: gameToggleBinding(for: game))
+                            .labelsHidden()
+                    }
+                    .padding(.vertical, 10)
+                    if game != OptionalGame.allCases.last {
+                        Divider()
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .background(Color.gray.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+        }
+    }
+
+    private func gameToggleBinding(for game: OptionalGame) -> Binding<Bool> {
+        Binding(
+            get: { gamePrefs.isEnabled(game) },
+            set: { gamePrefs.setEnabled(game, $0) }
+        )
     }
 
     private func refreshPremium() {

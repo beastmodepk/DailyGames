@@ -445,6 +445,42 @@ final class SaySplitTests: XCTestCase {
         XCTAssertFalse(PremiumAccess.isProOwned)
     }
 
+    // MARK: - Opt-in games (Profile toggles)
+
+    private func resetGameState() {
+        let d = UserDefaults.standard
+        let acct = AuthManager.currentStorageKey
+        for game in OptionalGame.allCases {
+            d.removeObject(forKey: "acct.\(acct).games.enabled.\(game.rawValue)")
+        }
+    }
+
+    /// Defaults: Group Four ON (it predates opt-in — nobody loses a
+    /// game they have); Draft Five and Rare Seven OFF until enabled
+    /// in Profile.
+    func testOptionalGameDefaults() {
+        resetGameState()
+        XCTAssertTrue(GameAccess.isEnabled(.groupFour))
+        XCTAssertFalse(GameAccess.isEnabled(.draftFive))
+        XCTAssertFalse(GameAccess.isEnabled(.rareSeven))
+        resetGameState()
+    }
+
+    /// Toggling persists per account and overrides the default both
+    /// ways.
+    func testOptionalGameTogglesPersist() {
+        resetGameState()
+        GameAccess.setEnabled(.draftFive, true)
+        XCTAssertTrue(GameAccess.isEnabled(.draftFive))
+        GameAccess.setEnabled(.groupFour, false)
+        XCTAssertFalse(GameAccess.isEnabled(.groupFour),
+                       "Group Four can be turned off despite its on-default")
+        GameAccess.setEnabled(.groupFour, true)
+        XCTAssertTrue(GameAccess.isEnabled(.groupFour))
+        resetGameState()
+        XCTAssertTrue(GameAccess.isEnabled(.groupFour), "back to defaults after reset")
+    }
+
     // MARK: - Typed-answer matching (Rare Seven + Draft Five)
 
     func testAnswerMatcherExactAndAlias() {

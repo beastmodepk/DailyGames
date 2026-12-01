@@ -61,10 +61,27 @@ struct ContentView: View {
     }
 
     @EnvironmentObject private var auth: AuthManager
+    @StateObject private var gamePrefs = GamePreferences()
     @State private var selectedTab: Tab = .wordTrio
     @State private var selectedDate: Date = GameCalendar.today
     @State private var windowTopInset: CGFloat = 0
     @State private var windowBottomInset: CGFloat = 0
+
+    /// Maps a tab to its optional game, for the selection guard.
+    private func optionalGame(for tab: Tab) -> OptionalGame? {
+        switch tab {
+        case .groupFour: return .groupFour
+        case .draftFive: return .draftFive
+        case .rareSeven: return .rareSeven
+        case .wordTrio, .account: return nil
+        }
+    }
+
+    private func guardSelectedTab() {
+        if let game = optionalGame(for: selectedTab), !gamePrefs.isEnabled(game) {
+            selectedTab = .wordTrio
+        }
+    }
 
     /// Largest trustworthy top inset; 47pt floor when both the
     /// GeometryReader and the window report 0 (see header comment).
@@ -86,28 +103,44 @@ struct ContentView: View {
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .tag(Tab.wordTrio)
                     .tabItem { Label("Word Trio", systemImage: "square.grid.3x3.fill") }
-                ConnectionsView(selectedDate: $selectedDate)
-                    .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
-                    .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
-                    .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
-                    .tag(Tab.groupFour)
-                    .tabItem { Label("Group Four", systemImage: "square.grid.2x2.fill") }
-                DraftFiveView(selectedDate: $selectedDate)
-                    .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
-                    .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
-                    .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
-                    .tag(Tab.draftFive)
-                    .tabItem { Label("Draft Five", systemImage: "list.number") }
-                RareSevenView(selectedDate: $selectedDate)
-                    .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
-                    .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
-                    .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
-                    .tag(Tab.rareSeven)
-                    .tabItem { Label("Rare Seven", systemImage: "text.badge.star") }
+                // Optional games exist as tabs ONLY while enabled
+                // in Profile (Item 6): a disabled game leaves no
+                // placeholder tab. Word Trio and Account always show.
+                if gamePrefs.isEnabled(.groupFour) {
+                    ConnectionsView(selectedDate: $selectedDate)
+                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                        .tag(Tab.groupFour)
+                        .tabItem { Label("Group Four", systemImage: "square.grid.2x2.fill") }
+                }
+                if gamePrefs.isEnabled(.draftFive) {
+                    DraftFiveView(selectedDate: $selectedDate)
+                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                        .tag(Tab.draftFive)
+                        .tabItem { Label("Draft Five", systemImage: "list.number") }
+                }
+                if gamePrefs.isEnabled(.rareSeven) {
+                    RareSevenView(selectedDate: $selectedDate)
+                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                        .tag(Tab.rareSeven)
+                        .tabItem { Label("Rare Seven", systemImage: "text.badge.star") }
+                }
                 AccountView()
+                    .environmentObject(gamePrefs)
                     .tag(Tab.account)
                     .tabItem { Label("Account", systemImage: "person.circle") }
             }
+            // If the selected tab's game just got disabled in
+            // Profile, fall back to Word Trio (the always-on game).
+            .onChange(of: gamePrefs.enabled) { _, _ in guardSelectedTab() }
+            // Enable flags are per account: reload them when the
+            // account (and therefore the storage namespace) changes.
+            .onChange(of: auth.storageKey) { _, _ in gamePrefs.reload() }
             .background(
                 WindowSafeAreaProbe { top, bottom in
                     windowTopInset = top
