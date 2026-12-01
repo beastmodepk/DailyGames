@@ -286,6 +286,101 @@ check("widget: wordgames URL scheme registered, widget files on disk, scheme bui
       and os.path.exists(os.path.join(ROOT, "WordGamesWidget", "Info.plist"))
       and "WordGamesWidget.appex" in scheme_xml, "")
 
+# 17. Pro content (Item C): Group Four Pro puzzles + decoy table and
+# the Word Trio Pro Hard bank, ported verbatim from the Muse testbed
+# (server/src/progames.ts). Audited exactly, token by token.
+pro_src = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
+
+def swift_string_block(src, marker):
+    s = src.index(marker)
+    e = src.index("\n    ]", s)
+    return re.findall(r'"((?:[^"\\]|\\.)*)"', src[s:e])
+
+pro_raw = swift_string_block(pro_src, "private static let raw: [String]")
+pro_puzzles = []
+for line in pro_raw:
+    groups = []
+    for part in line.split("|"):
+        cat, words = part.split(":", 1)
+        groups.append((cat, words.split(",")))
+    pro_puzzles.append(groups)
+pro_ok = len(pro_puzzles) == 14
+pro_detail = []
+for groups in pro_puzzles:
+    words = [w for _, ws in groups for w in ws]
+    ok = (len(groups) == 4 and all(len(ws) == 4 for _, ws in groups)
+          and len(words) == 16 and len({w.lower() for w in words}) == 16)
+    pro_ok = pro_ok and ok
+    pro_detail.append(f"{len(words)}")
+check("Pro Group Four puzzles: 14 puzzles x 4 groups x 4 words, 16 unique words each",
+      pro_ok, f"counts={pro_detail}")
+
+decoy_raw = swift_string_block(pro_src, "private static let decoyRaw: [String]")
+decoy_ok = len(decoy_raw) == 14 and len(pro_puzzles) == 14
+decoy_detail = ""
+for groups, line in zip(pro_puzzles, decoy_raw):
+    entries = [tuple(e.split("~")) for e in line.split("|")]
+    if len(entries) != 2:
+        decoy_ok = False; decoy_detail = f"expected 2 decoys, got {len(entries)}"; break
+    final_cat, final_words = groups[3]
+    cats = {c: ws for c, ws in groups}
+    for word, home, mimic in entries:
+        if not (word in final_words and home == final_cat
+                and mimic in cats and mimic != final_cat
+                and word not in cats[mimic]):
+            decoy_ok = False
+            decoy_detail = f"decoy {word}: home={home} final={final_cat} mimic={mimic}"
+            break
+check("Pro Group Four decoys: exactly 2 per puzzle, each in the final group, home = final category, mimic present and not containing it",
+      decoy_ok, decoy_detail)
+
+ph_s = pro_src.index("enum ProHardBank")
+ph_e = pro_src.index("static let answers", ph_s)
+ph_lits = re.findall(r'"((?:[^"\\]|\\.)*)"', pro_src[ph_s:ph_e])
+ph_tokens = "".join(ph_lits).split(" ")
+ph_set = set(ph_tokens)
+hard_s = wg_text.index("private static let hardAnswersRaw")
+hard_e = wg_text.index("\n    static let hardAnswers:", hard_s)
+hard_lits = re.findall(r'"((?:[^"\\]|\\.)*)"', wg_text[hard_s:hard_e])
+hard_set = set("".join(hard_lits).split(" "))
+dropped = {"XYLEM", "IVORY", "MYRRH", "VODKA", "AXIAL"}
+check("Pro Hard bank: exactly 195 unique 5-letter words, all dictionary tokens, subset of the standard Hard bank, dropped five absent",
+      len(ph_tokens) == 195 and len(ph_set) == 195
+      and all(len(w) == 5 for w in ph_tokens)
+      and ph_set <= dict_set and ph_set <= hard_set
+      and not (ph_set & dropped),
+      f"tokens={len(ph_tokens)} unique={len(ph_set)}")
+
+def has_twin(word, dictionary):
+    for i in range(5):
+        for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            if ch != word[i] and word[:i] + ch + word[i + 1:] in dictionary:
+                return True
+    return False
+
+twinless = [w for w in ph_tokens if not has_twin(w, dict_set)]
+check("Pro Hard bank: every word has at least one one-letter twin in the dictionary",
+      not twinless, f"twinless={twinless[:10]}")
+
+# Daily-selection parity with the Muse testbed: same bank order and
+# the same formula abs(dayNumber * 31 + 202) % 195. For 2026-11-30
+# (dayNumber 20787) Muse deals MAGNA.
+parity_idx = abs(20787 * 31 + 202) % 195
+check("Pro Hard selection parity: bank order anchors (JAZZY first, AVIAN last); 2026-11-30 deals MAGNA",
+      len(ph_tokens) == 195 and ph_tokens[0] == "JAZZY" and ph_tokens[-1] == "AVIAN"
+      and ph_tokens[parity_idx] == "MAGNA",
+      f"idx={parity_idx} word={ph_tokens[parity_idx] if len(ph_tokens) == 195 else None}")
+
+conn_src = open(os.path.join(ROOT, "SaySplit", "ConnectionsGame.swift")).read()
+wordle_src = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
+check("Pro wiring: Group Four and Word Trio both present the Pro gate (buyPro seam) and deal the Pro boards",
+      'ProGateView(featureLabel: "Pro puzzles")' in conn_src
+      and "ProConnectionsPuzzles.daily" in conn_src
+      and 'ProGateView(featureLabel: "Pro Hard")' in wordle_src
+      and "ProHardBank.dailyWord" in wordle_src
+      and "buyProTestPurchase" in conn_src and "buyProTestPurchase" in wordle_src,
+      "")
+
 print()
 failed = [r for r in results if not r[1]]
 print(f"TOTAL: {len(results)} checks, {len(results)-len(failed)} passed, {len(failed)} failed")

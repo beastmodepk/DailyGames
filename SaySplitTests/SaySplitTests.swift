@@ -699,4 +699,88 @@ final class SaySplitTests: XCTestCase {
                        "owning Pro silences the countdown")
         resetPremiumState()
     }
+
+    // MARK: - Pro content (Group Four Pro puzzles + Word Trio Pro Hard)
+
+    func testProConnectionsPuzzlesWellFormed() {
+        XCTAssertEqual(ProConnectionsPuzzles.all.count, 14)
+        for puzzle in ProConnectionsPuzzles.all {
+            XCTAssertEqual(puzzle.groups.count, 4)
+            XCTAssertEqual(puzzle.groups.map { $0.level }, [0, 1, 2, 3])
+            let words = puzzle.allWords
+            XCTAssertEqual(words.count, 16)
+            XCTAssertEqual(Set(words.map { $0.lowercased() }).count, 16,
+                           "16 unique words per Pro puzzle")
+            for group in puzzle.groups {
+                XCTAssertEqual(group.words.count, 4)
+            }
+        }
+    }
+
+    func testProConnectionsDecoysDocumentedAndPlaced() {
+        XCTAssertEqual(ProConnectionsPuzzles.decoys.count, 14)
+        for (puzzle, decoys) in zip(ProConnectionsPuzzles.all, ProConnectionsPuzzles.decoys) {
+            XCTAssertEqual(decoys.count, 2, "exactly 2 decoys per Pro puzzle")
+            let finalGroup = puzzle.groups[3]
+            for decoy in decoys {
+                XCTAssertTrue(finalGroup.words.contains(decoy.word),
+                              "decoy sits in the final group")
+                XCTAssertEqual(decoy.home, finalGroup.category,
+                               "decoy's home is the final group's category")
+                let mimic = puzzle.groups.first { $0.category == decoy.mimic }
+                XCTAssertNotNil(mimic, "mimic category is in the same puzzle")
+                XCTAssertFalse(mimic?.words.contains(decoy.word) ?? true,
+                               "decoy is not a member of the group it mimics")
+            }
+        }
+    }
+
+    func testProConnectionsDailyMatchesStandardRotationSlot() {
+        // Same index formula as the standard set: same date, same slot.
+        let date = Date(timeIntervalSince1970: 20787 * 86400 + 43200) // 2026-11-30
+        XCTAssertEqual(ProConnectionsPuzzles.daily(date: date).groups.map { $0.category },
+                       ProConnectionsPuzzles.all[11].groups.map { $0.category })
+        XCTAssertEqual(ConnectionsPuzzles.daily(date: date).groups.count, 4)
+    }
+
+    func testProHardBankWellFormed() {
+        let bank = ProHardBank.answers
+        XCTAssertEqual(bank.count, 195)
+        XCTAssertEqual(Set(bank).count, 195)
+        XCTAssertTrue(bank.allSatisfy { $0.count == 5 })
+        XCTAssertTrue(Set(bank).isSubset(of: WordDictionary.guessSet),
+                      "every Pro Hard answer is a dictionary token")
+        XCTAssertTrue(Set(bank).isSubset(of: Set(WordLists.hardAnswers)),
+                      "Pro Hard bank is drawn from the standard Hard bank")
+        for dropped in ["XYLEM", "IVORY", "MYRRH", "VODKA", "AXIAL"] {
+            XCTAssertFalse(bank.contains(dropped), "\(dropped) has no twin and stays out")
+        }
+    }
+
+    func testProHardEveryWordHasATwin() {
+        let dict = WordDictionary.guessSet
+        for word in ProHardBank.answers {
+            let chars = Array(word)
+            var found = false
+            outer: for i in 0..<5 {
+                for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" where letter != chars[i] {
+                    var candidate = chars
+                    candidate[i] = letter
+                    if dict.contains(String(candidate)) { found = true; break outer }
+                }
+            }
+            XCTAssertTrue(found, "\(word) must have a one-letter twin in the dictionary")
+        }
+    }
+
+    func testProHardDailySelectionMirrorsMuse() {
+        // Muse testbed: abs(dayNumber * 31 + 202) % 195 over the same
+        // bank order. 2026-11-30 is dayNumber 20787 and deals MAGNA.
+        let date = Date(timeIntervalSince1970: 20787 * 86400 + 43200)
+        XCTAssertEqual(ProHardBank.dailyWord(date: date), "MAGNA")
+        XCTAssertEqual(ProHardBank.dailyWord(date: date), ProHardBank.dailyWord(date: date),
+                       "deterministic")
+        XCTAssertEqual(ProHardBank.answers.first, "JAZZY")
+        XCTAssertEqual(ProHardBank.answers.last, "AVIAN")
+    }
 }
