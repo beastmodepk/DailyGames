@@ -6,7 +6,8 @@
 > guess the five-letter word — three new words a day (Easy, Medium,
 > Hard). **Group Four**: sort sixteen words into four groups of four.
 > **Draft Five**: draft a five-answer lineup against the House.
-> **Rare Seven**: seven prompts a day where rarer answers score more.
+> **Seven Skies**: a calm 60-second flight — catch rare clouds and
+> storms, rarer catches score more.
 > Replay past days, sign in to keep your history.
 
 This app lives in the shell of a retired app Parthey replaced on
@@ -52,11 +53,14 @@ since 1970 × 31 + a per-difficulty offset, modulo the bank size —
 guess dictionary, so ordinary words like EARTH and TREAD always
 validate). The Group Four board is the day number modulo the 14
 built-in puzzles. Draft Five's category is the day number modulo its
-14 categories; Rare Seven deals seven consecutive prompts starting at
-the day number modulo its 14 prompts, wrapping. All four games use
-the same deterministic scheme, mirrored exactly from the Muse
-testbed (the new games' banks are embedded verbatim from Muse's
-exported bank files).
+14 categories. Seven Skies' sky is generated from the day number by
+a seeded LCG (1664525 / 1013904223, mod 2^32): a 600-decisecond
+flight with exactly 7 special phenomena (tiers 40, 40, 60, 60, 85,
+85, 100) seeded among the commons — the same sky for everyone that
+day. All four games use deterministic-by-date schemes, mirrored
+exactly from the Muse testbed (the answer games' banks are embedded
+verbatim from Muse's exported bank files, and the Seven Skies
+generator is cross-checked against reference fixtures in the tests).
 Same date → same puzzles, on every device, with no server.
 
 ## Free days & premium
@@ -64,7 +68,7 @@ Same date → same puzzles, on every device, with no server.
 - **Free for 15 days of play.** A free day is a distinct *played board
   date*: it counts the moment the first accepted play lands on any
   board of that date (any Word Trio difficulty, a Group Four
-  submission, a resolved Rare Seven prompt, an accepted Draft Five
+  submission, a completed Seven Skies flight, an accepted Draft Five
   pick), shared across all games. Merely opening the app or
   paging around burns nothing, and skipped days burn nothing — play
   today and yesterday in one sitting and the counter reads
@@ -125,9 +129,9 @@ Playing never requires an account — signed-out play is stored as "guest".
 
 **TestFlight Test Information (copy-ready):**
 > No account needed — open app, the Word Trio tab has 3 daily words
-> Easy/Medium/Hard, the Group Four tab is the grouping game, Draft Five
-> is the draft against the House, Rare Seven is the 7-prompt
-> rare-answer game. Use the date
+> Easy/Medium/Hard, the Group Four tab is the grouping game. Draft Five
+> and Seven Skies (the flying game) start OFF — enable them in the
+> Account tab's Games section. Use the date
 > pager under the game title to replay yesterday or earlier days (up to
 > 5 days back). Optional:
 > Account tab → Sign in with Apple to keep history under your account
@@ -149,22 +153,25 @@ Playing never requires an account — signed-out play is stored as "guest".
 > arrives at the next of 9:00 AM / 1:00 PM / 7:00 PM naming the
 > unfinished levels; finish all three words and confirm its later
 > reminders stop. Same check for Group Four.
-> 6) Draft Five tab: the House takes the first (most obvious) answer
-> before you pick; draft 5 answers — obvious ones score 10, rare ones
-> up to 100 — and check the lineup card at the end. Rare Seven tab:
-> answer 7 prompts against the 25-second timer; rarer answers score
-> more; check the results card at the end.
-> 7) Free days & Premium: game screens show NO free-days counter —
-> the full counter lives in Account tab → Premium. Paging around
+> 6) Draft Five tab (enable it first in Account → Games): the House
+> takes the first (most obvious) answer before you pick; draft 5
+> answers — obvious ones score 10, rare ones up to 100 — and check the
+> lineup card at the end. Seven Skies tab (also opt-in): steer the
+> plane for 60 seconds and catch clouds and storms; rarer catches
+> score more; your first completed flight of the day is the recorded
+> one — check the flight card at the end.
+> 7) Free days & Pro: game screens show NO free-days counter —
+> the full counter lives in Account tab → Pro. Paging around
 > changes nothing, but the first accepted play on a new board date
-> adds a day (play today + yesterday and it reads 2 of 15). Account
-> tab → Premium shows Word Trio / Group Four status; the Buy buttons
-> are TEST purchases (no charge) in this build. Draft Five and Rare
-> Seven have no Buy button — expected.
+> adds a day (play today + yesterday and it reads 2 of 15). There is
+> ONE Pro fee ($3/month, TEST purchase — no charge — in this build)
+> covering all four games; Group Four's Hard mode and Word Trio's
+> Pro Hard show the puzzle blocked with the Pro perks listed on top
+> until Pro is owned.
 
 ## App Store description (copy-ready)
 
-> **Word Games — Word Trio (3 words a day) + Group Four (daily grouping) + Draft Five (draft vs the House) + Rare Seven (rare answers)**
+> **Word Games — Word Trio (3 words a day) + Group Four (daily grouping) + Draft Five (draft vs the House) + Seven Skies (rare-sky flying)**
 >
 > Why stop at one word a day? Word Trio gives you THREE new five-letter
 > words to guess every day — Easy, Medium and Hard — each with six
@@ -180,7 +187,7 @@ Playing never requires an account — signed-out play is stored as "guest".
 > • Word Trio: 3 five-letter words daily — Easy, Medium, Hard
 > • Group Four: daily grouping puzzle (16 words, 4 groups of 4)
 > • Draft Five: draft a 5-answer lineup against the House — rarer picks score more
-> • Rare Seven: 7 prompts a day, 25 seconds each — rarer answers score more
+> • Seven Skies: a calm 60-second flight — catch rare clouds and storms, rarer catches score more
 > • Replay the last 5 days with the date pager
 > • Free for 15 days of play — then one Pro fee, $3/month, covers everything
 > • Stats, streaks and per-account history
@@ -195,40 +202,57 @@ Playing never requires an account — signed-out play is stored as "guest".
   macos-26) and `.github/workflows/release.yml` (signed archive →
   TestFlight) run on push to `main`. See `docs/PUBLISHING.md`.
 - **Compile status:** structurally validated on Linux
-  (`validation/validate_structure.py`, 32/32 — including exact-token
-  audits of the Rare Seven and Draft Five banks); the real compile and
+  (`validation/validate_structure.py --full`, 46/46 structural checks
+  — including exact-token audits of the Draft Five banks, the Pro
+  content audits, and Seven Skies seeded-schedule parity fixtures —
+  plus all four stress beds at 5,000/5,000 each); the real compile and
   tests run in CI.
 - **Push rule (every push, no exceptions):** before pushing, run
-  `python3 validation/validate_structure.py` AND
-  `python3 validation/stress_test.py` — the permanent stress test bed
-  (1,000 game fills x 5 guesses = 5,000 checks against the app's own
-  dictionary, answer banks and rules, parsed directly from the Swift
-  sources). A push is not "done" until all three pass:
-  validate_structure.py, the stress test bed (5,000/5,000), and both
-  GitHub workflows (build + release) green after the push.
-  (`python3 validation/validate_structure.py --full` runs the first
-  two back to back.)
+  `python3 validation/validate_structure.py --full`. The permanent
+  standard is **one 5,000-case stress bed per game** — every game in
+  the app has its own bed, and every bed must pass before any push:
+  `stress_test.py` (Word Trio guesses + scoring cross-checks),
+  `stress_group_four.py` (Group Four plays, incl. Pro decoy
+  refusals), `stress_draft_five.py` (Draft Five drafts),
+  `stress_seven_skies.py` (Seven Skies seeded skies + scoring sims).
+  `--full` runs the structural checks and all four beds back to back
+  and reports each bed separately. A push is not "done" until the
+  full gate passes AND both GitHub workflows (build + release) are
+  green after the push. Adding a new game means adding its 5,000-case
+  bed to the gate in the same change — no exceptions.
 
 ## Project layout
 
 ```
 SaySplit/
   SaySplitApp.swift         @main entry (name kept); owns AuthManager
-  ContentView.swift         TabView: Word Trio / Group Four / Draft Five /
-                            Rare Seven / Account, the shared safe-area tab
+  ContentView.swift         TabView: Word Trio (always on) / the enabled
+                            opt-in games / Account, the shared safe-area tab
                             scaffold, DatePagerView, ProLockView,
                             FreeDaysCountdownView
   WordGame.swift            word logic, evaluator, daily provider, word lists,
                             stats, GameCalendar (date pager helpers),
                             PremiumAccess (free days + the single Pro)
   WordleView.swift          Word Trio UI: grid + keyboard, per-date progress
-  ConnectionsGame.swift     Group Four puzzles, logic, UI, per-date progress
-  AnswerGames.swift         shared typed-answer engine: rarity tiers, banks,
-                            BankParser, AnswerMatcher (aliases + guarded fuzzy)
-  RareSevenGame.swift       Rare Seven: 14 prompts x 36 pre-scored answers,
-                            rotation, 25s timer, UI, per-date progress
-  DraftFiveGame.swift       Draft Five: 14 categories x 25 answers (most
-                            obvious first), draft engine, UI, progress
+  ConnectionsGame.swift     Group Four puzzles, logic, UI, per-date progress;
+                            Normal / Hard (Pro decoy) mode choice
+  AnswerGames.swift         Draft Five's typed-answer engine: rarity tiers,
+                            banks, BankParser, AnswerMatcher (aliases +
+                            guarded fuzzy)
+  ProGames.swift            Pro content: Group Four Pro (decoy) puzzles +
+                            Word Trio Pro Hard twin-verified bank (195)
+  SevenSkiesGame.swift      Seven Skies: seeded-LCG daily sky (600 ds
+                            flight, exactly 7 specials), flying/catching UI,
+                            first-flight-of-the-day recording, per-date
+                            progress (internal id stays "rareSeven")
+  DraftFiveGame.swift       Draft Five: 14 categories x 42 answers (most
+                            obvious first), draft engine + Pass, UI, progress
+  GameAccess.swift          opt-in games: per-account enable toggles in
+                            Profile (Group Four on by default; Draft Five
+                            and Seven Skies off until enabled)
+  DailyStatus.swift         app → widget bridge: daily done/not-done record
+                            in the App Group (group.com.parthey.saysplit)
+  GlassStyle.swift          Liquid Glass surfaces (+ material fallback)
   AuthManager.swift         AuthProvider protocol (Apple live, Google/Email
                             stubbed), AuthManager, per-account GameHistory
   AccountView.swift         sign-in UI, signed-in state, Premium section,
@@ -238,8 +262,11 @@ SaySplit/
                             local-notification scheduler
   SaySplit.entitlements     Sign in with Apple entitlement
   Info.plist / Assets       app info + icon (names kept)
+WordGamesWidget/            home-screen widget extension (small: N of M done
+                            today; medium: per-game rows, deep links into tabs)
 SaySplitTests/              evaluator, daily/date, progress, auth/history tests
 docs/PUBLISHING.md          TestFlight pipeline + owner gates
-validation/                 structural validation, 5,000-check stress bed, logic trace
+validation/                 structural validation + one 5,000-case stress
+                            bed per game (four beds), logic trace
 .github/workflows/          build.yml + release.yml (names kept)
 ```
