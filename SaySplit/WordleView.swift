@@ -15,7 +15,7 @@ struct WordleView: View {
     init(selectedDate: Binding<Date>) {
         self._selectedDate = selectedDate
         _answer = State(initialValue: DailyWordProvider.dailyWord(difficulty: .easy, date: selectedDate.wrappedValue))
-        _access = State(initialValue: PremiumAccess.snapshot(game: .wordTrio, on: selectedDate.wrappedValue))
+        _access = State(initialValue: PremiumAccess.snapshot(on: selectedDate.wrappedValue))
     }
 
     private let rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
@@ -59,8 +59,8 @@ struct WordleView: View {
                 gameGroup
                     .padding(.horizontal)
             } else {
-                PremiumLockView(game: .wordTrio) {
-                    PremiumAccess.buyTestPurchase(.wordTrio)
+                ProLockView(gameTitle: "Word Trio") {
+                    PremiumAccess.buyProTestPurchase()
                     refreshAccess()
                 }
                 .padding(.horizontal)
@@ -76,7 +76,7 @@ struct WordleView: View {
     }
 
     private func refreshAccess() {
-        access = PremiumAccess.snapshot(game: .wordTrio, on: selectedDate)
+        access = PremiumAccess.snapshot(on: selectedDate)
     }
 
     /// Header block: the Easy / Medium / Hard selector only. There

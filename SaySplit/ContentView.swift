@@ -261,12 +261,16 @@ struct FreeDaysCountdownView: View {
     }
 }
 
-/// Lock screen for the games that have NO premium product of their
-/// own (Deep Cuts, The Draft). Deliberately generic: no price, no
-/// Buy button — their premium terms are an open decision, not
-/// something to invent in the UI.
-struct UnpricedPremiumLockView: View {
+/// Lock screen shown in place of a game board once the 15 free
+/// played days are used up and Pro isn't owned. THE model is one
+/// fee: Pro is $3/month and unlocks every game (plus the Pro decoy
+/// puzzles) — there are no per-game premiums. The Buy button is a
+/// clearly-labelled TEST purchase in this build (no charge); real
+/// StoreKit purchasing is enabled when the app is published to
+/// Apple (see PremiumAccess.buyProTestPurchase).
+struct ProLockView: View {
     let gameTitle: String
+    let onBuy: () -> Void
 
     var body: some View {
         VStack(spacing: 14) {
@@ -275,47 +279,14 @@ struct UnpricedPremiumLockView: View {
                 .foregroundStyle(.secondary)
             Text("\(gameTitle) is locked")
                 .font(.title3.bold())
-            Text("You've used your 15 free days of play. Premium for this game is coming soon.")
+            Text("You've used your 15 free days of play. Pro unlocks every game — unlimited play, plus the Pro decoy puzzles.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Text("Your progress and history are safe — they're waiting in the Account tab.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(20)
-        .background(Color.gray.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-        .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 3)
-    }
-}
-
-/// Shown in place of a game board once the 15 free played days are
-/// used up and that game's premium isn't owned. Premium is per game:
-/// $3 once, yours for life — not a subscription. The Buy button is a
-/// clearly-labelled TEST purchase in this build (no charge); real
-/// StoreKit purchasing is enabled when the app is published to Apple
-/// (see PremiumAccess.buyTestPurchase).
-struct PremiumLockView: View {
-    let game: PremiumGame
-    let onBuy: () -> Void
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "lock.fill")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
-            Text("\(game.title) is locked")
-                .font(.title3.bold())
-            Text("You've used your 15 free days of play. \(game.title) Premium unlocks this game forever.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Text("$3 once, yours for life — not a subscription.")
+            Text("$3/month — one fee for everything.")
                 .font(.headline)
             Button(action: onBuy) {
-                Text("Buy \(game.title) Premium — $3")
+                Text("Go Pro — $3/month")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)

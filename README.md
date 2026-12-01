@@ -69,21 +69,19 @@ Same date → same puzzles, on every device, with no server.
   paging around burns nothing, and skipped days burn nothing — play
   today and yesterday in one sitting and the counter reads
   **"Free days used: 2 of 15 · 13 free days left"**. The full counter
-  lives **only in the Account tab's Premium section** — game screens
+  lives **only in the Account tab's Pro section** — game screens
   show no free-days text during the normal free period. The one
   exception: once **5 or fewer free days remain**, a countdown
   warning ("N free days left") appears on the game screens. Dates
   already counted stay playable after the allowance ends.
-- **Premium is per game.** From the 16th distinct played date, each
-  game locks unless its own premium is owned: **Word Trio Premium —
-  $3 one-time, lifetime** and **Group Four Premium — $3 one-time,
-  lifetime**, sold separately; buying one does not unlock the other.
-  $3 once, yours for life — not a subscription. **Draft Five and Rare
-  Seven have no premium yet** — when the free days run out they lock
-  with a generic "premium coming soon" message (no price, no buy
-  button; their premium terms are an open decision). Account and
-  History stay accessible while a game is locked, and no progress is
-  deleted.
+- **One fee: Pro.** From the 16th distinct played date, every game
+  locks unless Pro is owned. **Pro is $3/month and covers
+  everything** — unlimited play in all four games plus the Pro
+  decoy features (Group Four Pro puzzles, Word Trio Pro Hard).
+  There are no per-game premiums. (Continuity: a legacy per-game
+  test purchase from the earlier model counts as Pro-owned.)
+  Account and History stay accessible while a game is locked, and
+  no progress is deleted.
 - **Purchases are TEST purchases in this build.** Real StoreKit
   purchasing is deliberately not enabled yet — it gets switched on
   when the app is published to Apple. Until then every Buy button is
@@ -184,7 +182,7 @@ Playing never requires an account — signed-out play is stored as "guest".
 > • Draft Five: draft a 5-answer lineup against the House — rarer picks score more
 > • Rare Seven: 7 prompts a day, 25 seconds each — rarer answers score more
 > • Replay the last 5 days with the date pager
-> • Free for 15 days of play — then $3 per game, once, for life (no subscription)
+> • Free for 15 days of play — then one Pro fee, $3/month, covers everything
 > • Stats, streaks and per-account history
 > • Optional per-game reminders (off by default), 3× a day
 > • No account, no ads, no server — everything on-device
@@ -218,11 +216,11 @@ SaySplit/
   SaySplitApp.swift         @main entry (name kept); owns AuthManager
   ContentView.swift         TabView: Word Trio / Group Four / Draft Five /
                             Rare Seven / Account, the shared safe-area tab
-                            scaffold, DatePagerView, PremiumLockView,
-                            UnpricedPremiumLockView, FreeDaysCountdownView
+                            scaffold, DatePagerView, ProLockView,
+                            FreeDaysCountdownView
   WordGame.swift            word logic, evaluator, daily provider, word lists,
                             stats, GameCalendar (date pager helpers),
-                            PremiumAccess (free days + per-game premium)
+                            PremiumAccess (free days + the single Pro)
   WordleView.swift          Word Trio UI: grid + keyboard, per-date progress
   ConnectionsGame.swift     Group Four puzzles, logic, UI, per-date progress
   AnswerGames.swift         shared typed-answer engine: rarity tiers, banks,

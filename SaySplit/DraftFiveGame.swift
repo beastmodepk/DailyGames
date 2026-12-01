@@ -118,7 +118,7 @@ struct DraftFiveView: View {
 
             // No free-days counter on the game screen — only the
             // last-5-days countdown (full status lives in Account).
-            if canPlay && PremiumAccess.showUnpricedCountdownWarning {
+            if canPlay && PremiumAccess.showCountdownWarning {
                 FreeDaysCountdownView(freeDaysLeft: freeDaysLeft)
             }
 
@@ -129,7 +129,10 @@ struct DraftFiveView: View {
                 }
             } else {
                 Spacer(minLength: 0)
-                UnpricedPremiumLockView(gameTitle: "Draft Five")
+                ProLockView(gameTitle: "Draft Five") {
+                    PremiumAccess.buyProTestPurchase()
+                    refreshAccess()
+                }
                     .padding(.horizontal)
                 Spacer(minLength: 0)
             }
@@ -339,7 +342,7 @@ struct DraftFiveView: View {
     }
 
     private func refreshAccess() {
-        canPlay = PremiumAccess.canPlayUnpriced(on: selectedDate)
+        canPlay = PremiumAccess.canPlay(on: selectedDate)
         freeDaysLeft = PremiumAccess.freeDaysLeft
     }
 }

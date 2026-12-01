@@ -126,7 +126,7 @@ struct RareSevenView: View {
 
             // No free-days counter on the game screen — only the
             // last-5-days countdown (full status lives in Account).
-            if canPlay && PremiumAccess.showUnpricedCountdownWarning {
+            if canPlay && PremiumAccess.showCountdownWarning {
                 FreeDaysCountdownView(freeDaysLeft: freeDaysLeft)
             }
 
@@ -137,7 +137,10 @@ struct RareSevenView: View {
                 }
             } else {
                 Spacer(minLength: 0)
-                UnpricedPremiumLockView(gameTitle: "Rare Seven")
+                ProLockView(gameTitle: "Rare Seven") {
+                    PremiumAccess.buyProTestPurchase()
+                    refreshAccess()
+                }
                     .padding(.horizontal)
                 Spacer(minLength: 0)
             }
@@ -450,7 +453,7 @@ struct RareSevenView: View {
     }
 
     private func refreshAccess() {
-        canPlay = PremiumAccess.canPlayUnpriced(on: selectedDate)
+        canPlay = PremiumAccess.canPlay(on: selectedDate)
         freeDaysLeft = PremiumAccess.freeDaysLeft
     }
 }

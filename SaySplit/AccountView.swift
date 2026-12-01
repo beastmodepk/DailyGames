@@ -12,8 +12,7 @@ struct AccountView: View {
     @State private var wordTrioReminderOn = false
     @State private var groupFourReminderOn = false
     @State private var premiumCounter = ""
-    @State private var wordTrioPremium = false
-    @State private var groupFourPremium = false
+    @State private var proOwned = false
 
     var body: some View {
         NavigationStack {
@@ -101,25 +100,18 @@ struct AccountView: View {
 
     private var premiumSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Premium")
+            Text("Pro")
                 .font(.title3.bold())
             Text(premiumCounter)
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
-            Text("Word Games is free for 15 days of play — a day counts only when you actually play that day's puzzles, so skipped days cost nothing. After that, Word Trio and Group Four are $3 each, once, yours for life — not a subscription, and sold separately. Draft Five and Rare Seven premium is coming soon — for now they simply lock when the free days run out.")
+            Text("Word Games is free for 15 days of play — a day counts only when you actually play that day's puzzles, so skipped days cost nothing. After that, one Pro fee covers everything: unlimited play in all four games, plus the Pro decoy puzzles in Group Four and Word Trio Hard — $3/month.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
 
-            VStack(spacing: 0) {
-                PremiumGameRow(game: .wordTrio, owned: wordTrioPremium) {
-                    PremiumAccess.buyTestPurchase(.wordTrio)
-                    refreshPremium()
-                }
-                Divider()
-                PremiumGameRow(game: .groupFour, owned: groupFourPremium) {
-                    PremiumAccess.buyTestPurchase(.groupFour)
-                    refreshPremium()
-                }
+            ProRow(owned: proOwned) {
+                PremiumAccess.buyProTestPurchase()
+                refreshPremium()
             }
             .padding(.horizontal, 12)
             .background(Color.gray.opacity(0.12))
@@ -130,8 +122,7 @@ struct AccountView: View {
 
     private func refreshPremium() {
         premiumCounter = PremiumAccess.counterText
-        wordTrioPremium = PremiumAccess.isPremium(.wordTrio)
-        groupFourPremium = PremiumAccess.isPremium(.groupFour)
+        proOwned = PremiumAccess.isProOwned
     }
 
     // MARK: - History
@@ -328,19 +319,19 @@ private struct ReminderToggleRow: View {
 
 // MARK: - Premium game row
 
-/// One game's premium status + Buy button. The Buy button performs a
+/// The single Pro status + Buy row. One fee — $3/month — covers
+/// every game and the Pro decoy features. The Buy button performs a
 /// TEST purchase in this build (no charge — labelled as such); real
 /// StoreKit purchasing is enabled when the app is published to Apple.
-private struct PremiumGameRow: View {
-    let game: PremiumGame
+private struct ProRow: View {
     let owned: Bool
     let onBuy: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(game.title) Premium").font(.headline)
-                Text(owned ? "Premium — lifetime, bought for $3" : "$3 once, yours for life — not a subscription")
+                Text("Word Games Pro").font(.headline)
+                Text(owned ? "Pro — active" : "$3/month — every game, unlimited play, Pro decoy puzzles included")
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
             }
@@ -352,7 +343,7 @@ private struct PremiumGameRow: View {
             } else {
                 Button(action: onBuy) {
                     VStack(spacing: 1) {
-                        Text("Buy — $3").font(.headline)
+                        Text("Buy — $3/mo").font(.headline)
                         Text("Test purchase — no charge").font(.caption2)
                     }
                     .padding(.vertical, 2)

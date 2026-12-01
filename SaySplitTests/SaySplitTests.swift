@@ -366,15 +366,15 @@ final class SaySplitTests: XCTestCase {
         XCTAssertTrue(planned.allSatisfy { $0.fireDate > now })
     }
 
-    // MARK: - Free days & per-game premium
+    // MARK: - Free days & Pro
 
     private func resetPremiumState() {
         let d = UserDefaults.standard
         let acct = AuthManager.currentStorageKey
         d.removeObject(forKey: "acct.\(acct).premium.playedDates")
-        for game in PremiumGame.allCases {
-            d.removeObject(forKey: "acct.\(acct).premium.owned.\(game.rawValue)")
-        }
+        d.removeObject(forKey: "acct.\(acct).premium.proOwned")
+        d.removeObject(forKey: "acct.\(acct).premium.owned.wordTrio")
+        d.removeObject(forKey: "acct.\(acct).premium.owned.groupFour")
     }
 
     /// A free day is a distinct PLAYED board date: playing today and
@@ -392,7 +392,7 @@ final class SaySplitTests: XCTestCase {
         PremiumAccess.recordPlayed(date: yesterday)
         XCTAssertEqual(PremiumAccess.usedDays, 2, "today + yesterday played = 2 days used")
         XCTAssertEqual(PremiumAccess.freeDaysLeft, 13)
-        XCTAssertEqual(PremiumAccess.snapshot(game: .wordTrio, on: today).counterText,
+        XCTAssertEqual(PremiumAccess.snapshot(on: today).counterText,
                        "Free days used: 2 of 15 · 13 free days left")
 
         PremiumAccess.recordPlayed(date: today)
@@ -401,10 +401,10 @@ final class SaySplitTests: XCTestCase {
         resetPremiumState()
     }
 
-    /// After 15 distinct played dates, a 16th date locks per game;
-    /// counted dates stay playable; buying one game's premium unlocks
-    /// only that game.
-    func testSixteenthPlayedDateLocksPerGame() {
+    /// After 15 distinct played dates, a 16th date locks for EVERY
+    /// game under the unified model; counted dates stay playable;
+    /// the single Pro purchase unlocks everything.
+    func testSixteenthPlayedDateLocksUntilPro() {
         resetPremiumState()
         let today = GameCalendar.today
         for offset in 0..<15 {
@@ -414,19 +414,35 @@ final class SaySplitTests: XCTestCase {
         XCTAssertEqual(PremiumAccess.freeDaysLeft, 0)
 
         let sixteenth = Calendar.current.date(byAdding: .day, value: -15, to: today)!
-        XCTAssertFalse(PremiumAccess.canPlay(game: .wordTrio, on: sixteenth))
-        XCTAssertFalse(PremiumAccess.canPlay(game: .groupFour, on: sixteenth))
-        XCTAssertTrue(PremiumAccess.canPlay(game: .wordTrio, on: today),
+        XCTAssertFalse(PremiumAccess.canPlay(on: sixteenth))
+        XCTAssertTrue(PremiumAccess.canPlay(on: today),
                       "an already-counted date stays playable")
-        XCTAssertTrue(PremiumAccess.canPlay(game: .groupFour, on: today))
+        XCTAssertFalse(PremiumAccess.snapshot(on: sixteenth).isPro)
 
-        PremiumAccess.buyTestPurchase(.wordTrio)
-        XCTAssertTrue(PremiumAccess.canPlay(game: .wordTrio, on: sixteenth))
-        XCTAssertFalse(PremiumAccess.canPlay(game: .groupFour, on: sixteenth),
-                       "Word Trio premium must not unlock Group Four")
-        XCTAssertTrue(PremiumAccess.snapshot(game: .wordTrio, on: sixteenth).isPremium)
-        XCTAssertFalse(PremiumAccess.snapshot(game: .groupFour, on: sixteenth).isPremium)
+        PremiumAccess.buyProTestPurchase()
+        XCTAssertTrue(PremiumAccess.isProOwned)
+        XCTAssertTrue(PremiumAccess.canPlay(on: sixteenth),
+                      "the one Pro purchase unlocks every game")
+        XCTAssertTrue(PremiumAccess.snapshot(on: sixteenth).isPro)
         resetPremiumState()
+    }
+
+    /// Continuity: a legacy per-game premium flag from the old model
+    /// counts as Pro-owned after unification.
+    func testLegacyPerGamePremiumCountsAsPro() {
+        resetPremiumState()
+        let acct = AuthManager.currentStorageKey
+        UserDefaults.standard.set(true, forKey: "acct.\(acct).premium.owned.wordTrio")
+        XCTAssertTrue(PremiumAccess.isProOwned)
+        let today = GameCalendar.today
+        for offset in 0..<15 {
+            PremiumAccess.recordPlayed(date: GameCalendar.adding(days: -offset, to: today))
+        }
+        let sixteenth = Calendar.current.date(byAdding: .day, value: -15, to: today)!
+        XCTAssertTrue(PremiumAccess.canPlay(on: sixteenth),
+                      "legacy Word Trio premium carries over to Pro")
+        resetPremiumState()
+        XCTAssertFalse(PremiumAccess.isProOwned)
     }
 
     // MARK: - Typed-answer matching (Rare Seven + Draft Five)
@@ -560,32 +576,32 @@ final class SaySplitTests: XCTestCase {
         XCTAssertEqual(state.playerTotal, 50)
     }
 
-    // MARK: - Unpriced games' access (Rare Seven + Draft Five)
+    // MARK: - All games share the one access rule
 
-    /// The unpriced games share the same played-dates pool: playable
-    /// while free days remain and on counted dates afterwards; locked
-    /// on a new date once the 15 are used up. No purchase exists.
-    func testUnpricedGamesShareThePlayedDatesPool() {
+    /// Every game reads the same PremiumAccess.canPlay: playable
+    /// while free days remain and on counted dates afterwards;
+    /// locked on a new date once the 15 are used up, until Pro.
+    func testAllGamesShareThePlayedDatesPool() {
         resetPremiumState()
         let today = GameCalendar.today
-        XCTAssertTrue(PremiumAccess.canPlayUnpriced(on: today))
+        XCTAssertTrue(PremiumAccess.canPlay(on: today))
         for offset in 0..<15 {
             PremiumAccess.recordPlayed(date: GameCalendar.adding(days: -offset, to: today))
         }
         let sixteenth = Calendar.current.date(byAdding: .day, value: -15, to: today)!
-        XCTAssertFalse(PremiumAccess.canPlayUnpriced(on: sixteenth))
-        XCTAssertTrue(PremiumAccess.canPlayUnpriced(on: today),
+        XCTAssertFalse(PremiumAccess.canPlay(on: sixteenth))
+        XCTAssertTrue(PremiumAccess.canPlay(on: today),
                       "an already-counted date stays playable")
-        XCTAssertTrue(PremiumAccess.showUnpricedCountdownWarning,
+        XCTAssertTrue(PremiumAccess.showCountdownWarning,
                       "0 free days left is inside the last-5 countdown")
         resetPremiumState()
-        XCTAssertFalse(PremiumAccess.showUnpricedCountdownWarning,
+        XCTAssertFalse(PremiumAccess.showCountdownWarning,
                        "15 free days left shows no countdown")
     }
 
-    /// The countdown rule itself: nothing above 5 free days left,
-    /// warning at exactly 5 and below (for a game whose premium is
-    /// not owned); owning the premium silences it.
+    /// The countdown rule itself (unified): nothing above 5 free
+    /// days left, warning at exactly 5 and below while Pro is not
+    /// owned; owning Pro silences it.
     func testCountdownWarningThreshold() {
         resetPremiumState()
         let today = GameCalendar.today
@@ -593,15 +609,15 @@ final class SaySplitTests: XCTestCase {
             PremiumAccess.recordPlayed(date: GameCalendar.adding(days: -offset, to: today))
         }
         XCTAssertEqual(PremiumAccess.freeDaysLeft, 6)
-        XCTAssertFalse(PremiumAccess.snapshot(game: .wordTrio, on: today).showCountdownWarning)
+        XCTAssertFalse(PremiumAccess.snapshot(on: today).showCountdownWarning)
         PremiumAccess.recordPlayed(date: GameCalendar.adding(days: -9, to: today))
         XCTAssertEqual(PremiumAccess.freeDaysLeft, 5)
-        let snap = PremiumAccess.snapshot(game: .wordTrio, on: today)
+        let snap = PremiumAccess.snapshot(on: today)
         XCTAssertTrue(snap.showCountdownWarning)
         XCTAssertEqual(snap.countdownText, "5 free days left")
-        PremiumAccess.buyTestPurchase(.wordTrio)
-        XCTAssertFalse(PremiumAccess.snapshot(game: .wordTrio, on: today).showCountdownWarning,
-                       "owning the premium silences the countdown")
+        PremiumAccess.buyProTestPurchase()
+        XCTAssertFalse(PremiumAccess.snapshot(on: today).showCountdownWarning,
+                       "owning Pro silences the countdown")
         resetPremiumState()
     }
 }

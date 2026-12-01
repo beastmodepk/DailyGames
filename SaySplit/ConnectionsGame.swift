@@ -145,7 +145,7 @@ struct ConnectionsView: View {
     init(selectedDate: Binding<Date>) {
         self._selectedDate = selectedDate
         _puzzle = State(initialValue: ConnectionsPuzzles.daily(date: selectedDate.wrappedValue))
-        _access = State(initialValue: PremiumAccess.snapshot(game: .groupFour, on: selectedDate.wrappedValue))
+        _access = State(initialValue: PremiumAccess.snapshot(on: selectedDate.wrappedValue))
     }
 
     var body: some View {
@@ -172,8 +172,8 @@ struct ConnectionsView: View {
                 gameGroup
                     .padding(.horizontal)
             } else {
-                PremiumLockView(game: .groupFour) {
-                    PremiumAccess.buyTestPurchase(.groupFour)
+                ProLockView(gameTitle: "Group Four") {
+                    PremiumAccess.buyProTestPurchase()
                     refreshAccess()
                 }
                 .padding(.horizontal)
@@ -188,7 +188,7 @@ struct ConnectionsView: View {
     }
 
     private func refreshAccess() {
-        access = PremiumAccess.snapshot(game: .groupFour, on: selectedDate)
+        access = PremiumAccess.snapshot(on: selectedDate)
     }
 
     /// Title at the very top (where the date used to be).
