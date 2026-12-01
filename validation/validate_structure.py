@@ -53,7 +53,8 @@ for rid, name, path, tree in refs:
     if tree.strip() == "BUILT_PRODUCTS_DIR":
         continue
     # figure folder from group path: app files under SaySplit/, tests under SaySplitTests/
-    cands = [os.path.join(ROOT, "SaySplit", path), os.path.join(ROOT, "SaySplitTests", path)]
+    cands = [os.path.join(ROOT, "SaySplit", path), os.path.join(ROOT, "SaySplitTests", path),
+             os.path.join(ROOT, "WordGamesWidget", path)]
     if not any(os.path.exists(c) for c in cands):
         missing.append((name, path))
 check("pbxproj: every referenced file exists on disk", not missing, f"{len(refs)} file refs, missing={missing}")
@@ -101,7 +102,7 @@ check("asset catalog Contents.json files parse as JSON", True, f"{len(json_files
 scheme = open(os.path.join(ROOT, "SaySplit.xcodeproj/xcshareddata/xcschemes/SaySplit.xcscheme")).read()
 ET.fromstring(scheme)
 blueprints = set(re.findall(r'BlueprintIdentifier = "([0-9A-F]{24})"', scheme))
-check("scheme XML parses; blueprint ids defined in pbxproj", blueprints <= set(defcount) and len(blueprints) == 2, f"blueprints={blueprints}")
+check("scheme XML parses; blueprint ids defined in pbxproj", blueprints <= set(defcount) and len(blueprints) == 3, f"blueprints={blueprints}")
 check("scheme has Testables for SaySplitTests", "SaySplitTests.xctest" in scheme and "<Testables>" in scheme, "")
 
 # 12. CI workflow sanity
@@ -259,6 +260,31 @@ ref_ok = (len(df_banks) == 14 and df_banks[11][0] == "Board games"
           and rs_banks[11][0] == "Name a colour someone might paint a bedroom wall")
 check("new-game banks: cross-platform reference points (index 11 = Board games / Monopoly; Rare Seven prompt 11)",
       ref_ok, "")
+
+# 16. home-screen widget (Item 7): the extension target exists in
+# the project and is embedded in the app; both sides carry the App
+# Group entitlement; the deep-link scheme is registered; the
+# widget's own files are on disk; the scheme builds the widget.
+pbx = open(os.path.join(ROOT, "SaySplit.xcodeproj", "project.pbxproj")).read()
+check("widget: WordGamesWidget app-extension target exists in the project",
+      "WordGamesWidget" in pbx and "com.apple.product-type.app-extension" in pbx
+      and "com.parthey.saysplit.widget" in pbx, "")
+check("widget: app target embeds the extension (Embed App Extensions phase + dependency)",
+      "Embed App Extensions" in pbx and "dstSubfolderSpec = 13" in pbx
+      and "WordGamesWidget.appex in Embed App Extensions" in pbx, "")
+app_ent = open(os.path.join(ROOT, "SaySplit", "SaySplit.entitlements")).read()
+wgt_ent_path = os.path.join(ROOT, "WordGamesWidget", "WordGamesWidget.entitlements")
+wgt_ent = open(wgt_ent_path).read() if os.path.exists(wgt_ent_path) else ""
+check("widget: App Group group.com.parthey.saysplit in BOTH app and widget entitlements",
+      "group.com.parthey.saysplit" in app_ent and "group.com.parthey.saysplit" in wgt_ent, "")
+info_plist = open(os.path.join(ROOT, "SaySplit", "Info.plist")).read()
+scheme_xml = open(os.path.join(ROOT, "SaySplit.xcodeproj", "xcshareddata",
+                                 "xcschemes", "SaySplit.xcscheme")).read()
+check("widget: wordgames URL scheme registered, widget files on disk, scheme builds the widget",
+      "<string>wordgames</string>" in info_plist
+      and os.path.exists(os.path.join(ROOT, "WordGamesWidget", "WordGamesWidget.swift"))
+      and os.path.exists(os.path.join(ROOT, "WordGamesWidget", "Info.plist"))
+      and "WordGamesWidget.appex" in scheme_xml, "")
 
 print()
 failed = [r for r in results if not r[1]]

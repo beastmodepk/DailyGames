@@ -34,6 +34,8 @@
 		D20000000000000000000019 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000019 /* AccountView.swift */; };
 		D20000000000000000000012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000012 /* Assets.xcassets */; };
 		D40000000000000000000001 /* SaySplitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000001 /* SaySplitTests.swift */; };
+		E20000000000000000000001 /* WordGamesWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = E10000000000000000000001 /* WordGamesWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E20000000000000000000002 /* WordGamesWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000011 /* WordGamesWidget.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -44,7 +46,28 @@
 			remoteGlobalIDString = A20000000000000000000001;
 			remoteInfo = SaySplit;
 		};
+		A50000000000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20000000000000000000003;
+			remoteInfo = WordGamesWidget;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A40000000000000000000010 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				E20000000000000000000001 /* WordGamesWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		D10000000000000000000001 /* SaySplitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaySplitApp.swift; sourceTree = "<group>"; };
@@ -78,6 +101,10 @@
 		D10000000000000000000090 /* SaySplit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SaySplit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D30000000000000000000001 /* SaySplitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaySplitTests.swift; sourceTree = "<group>"; };
 		D30000000000000000000090 /* SaySplitTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SaySplitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E10000000000000000000001 /* WordGamesWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WordGamesWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E10000000000000000000011 /* WordGamesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordGamesWidget.swift; sourceTree = "<group>"; };
+		E10000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		E10000000000000000000013 /* WordGamesWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WordGamesWidget.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -95,6 +122,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A40000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -103,6 +137,7 @@
 			children = (
 				A10000000000000000000004 /* SaySplit */,
 				A10000000000000000000005 /* SaySplitTests */,
+				E10000000000000000000002 /* WordGamesWidget */,
 				A10000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -155,8 +190,19 @@
 			children = (
 				D10000000000000000000090 /* SaySplit.app */,
 				D30000000000000000000090 /* SaySplitTests.xctest */,
+				E10000000000000000000001 /* WordGamesWidget.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		E10000000000000000000002 /* WordGamesWidget */ = {
+			isa = PBXGroup;
+			children = (
+				E10000000000000000000011 /* WordGamesWidget.swift */,
+				E10000000000000000000013 /* WordGamesWidget.entitlements */,
+				E10000000000000000000012 /* Info.plist */,
+			);
+			path = WordGamesWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -169,10 +215,12 @@
 				A40000000000000000000001 /* Sources */,
 				A40000000000000000000002 /* Frameworks */,
 				A40000000000000000000003 /* Resources */,
+				A40000000000000000000010 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A50000000000000000000004 /* PBXTargetDependency */,
 			);
 			name = SaySplit;
 			productName = SaySplit;
@@ -197,6 +245,23 @@
 			productReference = D30000000000000000000090 /* SaySplitTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		A20000000000000000000003 /* WordGamesWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A30000000000000000000004 /* Build configuration list for PBXNativeTarget "WordGamesWidget" */;
+			buildPhases = (
+				A40000000000000000000007 /* Sources */,
+				A40000000000000000000008 /* Frameworks */,
+				A40000000000000000000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WordGamesWidget;
+			productName = WordGamesWidget;
+			productReference = E10000000000000000000001 /* WordGamesWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -213,6 +278,9 @@
 					A20000000000000000000002 = {
 						CreatedOnToolsVersion = 15.0;
 						TestTargetID = A20000000000000000000001;
+					};
+					A20000000000000000000003 = {
+						CreatedOnToolsVersion = 15.0;
 					};
 				};
 			};
@@ -231,6 +299,7 @@
 			targets = (
 				A20000000000000000000001 /* SaySplit */,
 				A20000000000000000000002 /* SaySplitTests */,
+				A20000000000000000000003 /* WordGamesWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -245,6 +314,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A40000000000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A40000000000000000000009 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -294,6 +370,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A40000000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E20000000000000000000002 /* WordGamesWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -301,6 +385,11 @@
 			isa = PBXTargetDependency;
 			target = A20000000000000000000001 /* SaySplit */;
 			targetProxy = A50000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		A50000000000000000000004 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20000000000000000000003 /* WordGamesWidget */;
+			targetProxy = A50000000000000000000003 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -406,6 +495,48 @@
 			};
 			name = Release;
 		};
+		A30000000000000000000041 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = WordGamesWidget/WordGamesWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = WordGamesWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.saysplit.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A30000000000000000000042 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = WordGamesWidget/WordGamesWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = WordGamesWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.saysplit.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -432,6 +563,15 @@
 			buildConfigurations = (
 				A30000000000000000000031 /* Debug */,
 				A30000000000000000000032 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A30000000000000000000004 /* Build configuration list for PBXNativeTarget "WordGamesWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A30000000000000000000041 /* Debug */,
+				A30000000000000000000042 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
