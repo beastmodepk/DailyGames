@@ -212,7 +212,8 @@ struct ConnectionsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(10)
                 .background(group.color)
-                .cornerRadius(8)
+                .cornerRadius(12)
+                .shadow(color: Color.black.opacity(0.06), radius: 3, x: 0, y: 2)
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
@@ -224,7 +225,8 @@ struct ConnectionsView: View {
                         .frame(maxWidth: .infinity, minHeight: 72)
                         .background(selected.contains(word) ? Color.gray.opacity(0.7) : Color.gray.opacity(0.18))
                         .foregroundStyle(selected.contains(word) ? Color.white : Color.primary)
-                        .cornerRadius(8)
+                        .cornerRadius(12)
+                        .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
                 }
             }
 

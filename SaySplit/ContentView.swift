@@ -194,6 +194,9 @@ struct DatePagerView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(Color.gray.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+        .padding(.horizontal, 12)
     }
 }
 
@@ -245,7 +248,8 @@ struct UnpricedPremiumLockView: View {
         }
         .padding(20)
         .background(Color.gray.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 3)
     }
 }
 
@@ -289,6 +293,7 @@ struct PremiumLockView: View {
         }
         .padding(20)
         .background(Color.gray.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 3)
     }
 }

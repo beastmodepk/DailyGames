@@ -233,7 +233,8 @@ struct RareSevenView: View {
                     }
                     .padding(10)
                     .background(Color.gray.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .shadow(color: Color.black.opacity(0.04), radius: 2, x: 0, y: 1)
                 }
             }
         }

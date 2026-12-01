@@ -152,7 +152,8 @@ struct WordleView: View {
             .background(color(for: state))
             .foregroundStyle(state == .unknown ? Color.primary : Color.white)
             .border(Color.secondary.opacity(0.4))
-            .cornerRadius(6)
+            .cornerRadius(10)
+            .shadow(color: Color.black.opacity(state == .unknown ? 0 : 0.08), radius: 2, x: 0, y: 1)
     }
 
     private func color(for state: LetterState) -> Color {
@@ -291,7 +292,8 @@ struct WordleKeyView: View {
                 .frame(maxWidth: .infinity, minHeight: 54)
                 .background(backgroundColor)
                 .foregroundStyle(foregroundColor)
-                .cornerRadius(6)
+                .cornerRadius(8)
+                .shadow(color: Color.black.opacity(0.06), radius: 2, x: 0, y: 1)
                 .font(.title3.bold())
         }
     }
@@ -309,7 +311,8 @@ struct WordleSpecialKeyView: View {
                 .frame(width: 58, height: 54)
                 .background(Color.gray.opacity(0.15))
                 .foregroundStyle(tint)
-                .cornerRadius(6)
+                .cornerRadius(8)
+                .shadow(color: Color.black.opacity(0.06), radius: 2, x: 0, y: 1)
                 .font(.subheadline.bold())
         }
     }
