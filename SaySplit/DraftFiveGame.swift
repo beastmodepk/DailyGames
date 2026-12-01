@@ -64,6 +64,9 @@ enum DraftFiveData {
 struct DraftPick: Codable, Equatable {
     var canonical: String
     var points: Int
+
+    /// A passed round (player picks only — the House never passes).
+    var isPass: Bool { canonical == DraftFiveData.passMarker }
 }
 
 /// A whole day's draft state, persisted per account + date.
@@ -239,16 +242,25 @@ struct DraftFiveView: View {
     private func pickRow(_ pick: DraftPick, tint: Color) -> some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(tint.opacity(0.7))
+                .fill(tint.opacity(pick.isPass ? 0.25 : 0.7))
                 .frame(width: 8, height: 8)
-            Text(pick.canonical)
-                .font(.subheadline.bold())
+            if pick.isPass {
+                Text("Passed")
+                    .font(.subheadline)
+                    .italic()
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(pick.canonical)
+                    .font(.subheadline.bold())
+            }
             Spacer()
-            Text(RarityTier.from(points: pick.points)?.label ?? "")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("\(pick.points)")
-                .font(.headline)
+            if !pick.isPass {
+                Text(RarityTier.from(points: pick.points)?.label ?? "")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("\(pick.points)")
+                    .font(.headline)
+            }
         }
         .padding(10)
         .glassSurface(cornerRadius: 12)
@@ -262,6 +274,12 @@ struct DraftFiveView: View {
                     .onSubmit { submitPick() }
                 Button("Draft") { submitPick() }
                     .buttonStyle(.borderedProminent)
+                // Pass consumes this round's pick — the House still
+                // takes its scheduled pick — and leaves a "Passed"
+                // slot in the lineup. A normal turn action: no
+                // confirmation, no limit on passes.
+                Button("Pass") { passRound() }
+                    .buttonStyle(.bordered)
             }
             if !message.isEmpty {
                 Text(message).font(.subheadline).foregroundStyle(.orange)
@@ -299,8 +317,12 @@ struct DraftFiveView: View {
         var lines = ["Draft Five — \(category.name) — \(GameCalendar.display(for: selectedDate))"]
         lines.append("My lineup (\(dayState.playerTotal) pts):")
         for pick in dayState.playerPicks {
-            let tier = RarityTier.from(points: pick.points)?.label ?? ""
-            lines.append("• \(pick.canonical) — \(pick.points) (\(tier))")
+            if pick.isPass {
+                lines.append("• Passed")
+            } else {
+                let tier = RarityTier.from(points: pick.points)?.label ?? ""
+                lines.append("• \(pick.canonical) — \(pick.points) (\(tier))")
+            }
         }
         lines.append("The House took (\(dayState.houseTotal) pts):")
         for pick in dayState.housePicks {
@@ -324,13 +346,30 @@ struct DraftFiveView: View {
         }
         dayState.playerPicks.append(DraftPick(canonical: matched.canonical, points: matched.tier.points))
         taken.insert(AnswerMatcher.normalize(matched.canonical))
-        // An accepted pick is real play: it counts this board date
+        afterPlayerAction(taken: taken)
+    }
+
+    /// Pass this round: the player's slot for the round is spent
+    /// (recorded as a "Passed" pick, exactly like a real pick in
+    /// persistence), and the House still makes its scheduled pick.
+    /// Passing all five rounds is allowed — an empty lineup, 0 pts.
+    private func passRound() {
+        guard canPlay, !dayState.finished else { return }
+        dayState.playerPicks.append(DraftPick(canonical: DraftFiveData.passMarker, points: 0))
+        afterPlayerAction(taken: DraftFiveEngine.takenCanonicals(dayState))
+    }
+
+    /// Shared tail of a pick or a pass: record the played date, let
+    /// the House answer (it answers every action except the one
+    /// that completes the lineup — the draft ends the moment the
+    /// 5th player slot lands, so a full draft has exactly 5 House
+    /// picks), persist, and log history on completion.
+    private func afterPlayerAction(taken: Set<String>) {
+        // A pick or a pass is real play: it counts this board date
         // toward the shared 15 free played days (idempotent per date).
         PremiumAccess.recordPlayed(date: selectedDate)
         typed = ""
         message = ""
-        // The House answers every pick except the one that completes
-        // the lineup — the draft ends the moment the 5th pick lands.
         if !dayState.finished,
            let house = DraftFiveEngine.nextHousePick(category: category, taken: taken) {
             dayState.housePicks.append(DraftPick(canonical: house.canonical, points: house.tier.points))

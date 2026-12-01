@@ -595,6 +595,37 @@ final class SaySplitTests: XCTestCase {
         XCTAssertEqual(boardGames.first { $0.canonical == "Exploding Kittens" }?.tier, .uncommon)
     }
 
+    /// Pass slots (Item 8): a pass is a pick with the pass marker
+    /// and 0 points. A draft of 3 picks + 2 passes finishes, totals
+    /// only the real picks, and the House still ends with exactly
+    /// 5 picks (opener + one after each non-final player action).
+    func testDraftFivePassSlots() {
+        let category = DraftFiveData.all[11]
+        var state = DraftFiveDayState()
+        func housePick() {
+            if let house = DraftFiveEngine.nextHousePick(
+                category: category, taken: DraftFiveEngine.takenCanonicals(state)) {
+                state.housePicks.append(DraftPick(canonical: house.canonical, points: house.tier.points))
+            }
+        }
+        housePick() // opener
+        let actions: [DraftPick] = [
+            DraftPick(canonical: "Chess", points: 10),
+            DraftPick(canonical: DraftFiveData.passMarker, points: 0),
+            DraftPick(canonical: "Sequence", points: 25),
+            DraftPick(canonical: DraftFiveData.passMarker, points: 0),
+            DraftPick(canonical: "Go", points: 100),
+        ]
+        for action in actions {
+            state.playerPicks.append(action)
+            if !state.finished { housePick() }
+        }
+        XCTAssertTrue(state.finished)
+        XCTAssertEqual(state.playerPicks.filter { $0.isPass }.count, 2)
+        XCTAssertEqual(state.playerTotal, 135, "passes score 0; total sums real picks only")
+        XCTAssertEqual(state.housePicks.count, 5, "the House makes exactly 5 picks, passes included")
+    }
+
     func testDraftFiveDailyRotation() {
         var comps = DateComponents(); comps.year = 2026; comps.month = 11; comps.day = 30
         let date = Calendar.current.date(from: comps)!
