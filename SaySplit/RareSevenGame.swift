@@ -60,6 +60,19 @@ struct RareSevenResult: Codable, Equatable {
     var timedOut: Bool
 }
 
+/// The moment right after a prompt resolves: the matched answer and
+/// the rarity tier it landed in, shown big before the next prompt —
+/// the tier reveal that makes answering feel like a game moment
+/// rather than submitting a form. Also covers timeouts (no answer,
+/// 0 points). Purely presentational: the result itself is recorded
+/// and persisted exactly as before.
+struct RareSevenReveal: Equatable {
+    var answer: String?
+    var tierLabel: String
+    var points: Int
+    var timedOut: Bool
+}
+
 /// A whole day's Rare Seven state, persisted per account + date.
 struct RareSevenDayState: Codable, Equatable {
     var results: [RareSevenResult?] = Array(repeating: nil, count: RareSevenData.promptsPerDay)
@@ -95,6 +108,7 @@ struct RareSevenView: View {
     @State private var dayState = RareSevenDayState()
     @State private var typed = ""
     @State private var message = ""
+    @State private var reveal: RareSevenReveal?
     @State private var secondsLeft = RareSevenData.secondsPerPrompt
     @State private var isActive = false
     @State private var canPlay = true
@@ -146,53 +160,155 @@ struct RareSevenView: View {
 
     @ViewBuilder
     private var playContent: some View {
-        if dayState.finished {
+        if let reveal {
+            revealContent(reveal)
+        } else if dayState.finished {
             resultsContent
         } else {
             promptContent
         }
     }
 
+    /// The answering moment, staged like a game rather than a form:
+    /// one card holding the prompt big and centred, the 25 seconds
+    /// as a draining ring around the countdown number, a large
+    /// answer field, and one full-width call to action.
     private var promptContent: some View {
         let idx = min(dayState.currentIndex, prompts.count - 1)
         let prompt = prompts[idx]
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Prompt \(idx + 1) of \(RareSevenData.promptsPerDay)")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("Score: \(dayState.total)")
-                    .font(.subheadline.bold())
-            }
+        return VStack(spacing: 14) {
+            VStack(spacing: 14) {
+                HStack {
+                    Text("Prompt \(idx + 1) of \(RareSevenData.promptsPerDay)")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    progressDots(current: idx)
+                    Spacer()
+                    Text("Score: \(dayState.total)")
+                        .font(.subheadline.bold())
+                }
 
-            Text(prompt.prompt)
-                .font(.title3.bold())
+                timerRing
 
-            HStack(spacing: 10) {
-                ProgressView(value: Double(secondsLeft), total: Double(RareSevenData.secondsPerPrompt))
-                Text("\(secondsLeft)s")
-                    .font(.headline)
-                    .foregroundStyle(secondsLeft <= 5 ? .red : .primary)
-                    .frame(width: 40, alignment: .trailing)
-            }
+                Text(prompt.prompt)
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
 
-            HStack(spacing: 8) {
-                TextField("Your answer", text: $typed)
-                    .textFieldStyle(.roundedBorder)
+                TextField("Type your answer", text: $typed)
+                    .font(.title3)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(Color.gray.opacity(0.10))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                     .autocorrectionDisabled(false)
+                    .submitLabel(.done)
                     .onSubmit { submit() }
-                Button("Submit") { submit() }
-                    .buttonStyle(.borderedProminent)
-            }
 
-            if !message.isEmpty {
-                Text(message).font(.subheadline).foregroundStyle(.orange)
+                Button {
+                    submit()
+                } label: {
+                    Text("Lock In Answer")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.borderedProminent)
+
+                if !message.isEmpty {
+                    Text(message).font(.subheadline).foregroundStyle(.orange)
+                }
             }
+            .padding(16)
+            .background(Color.gray.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
 
             resolvedList(upTo: idx)
         }
         .padding(.vertical, 8)
+    }
+
+    /// The countdown as a ring that drains as the 25 seconds run
+    /// out, number in the middle; turns red for the last 5 seconds.
+    private var timerRing: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.gray.opacity(0.15), lineWidth: 6)
+            Circle()
+                .trim(from: 0, to: Double(secondsLeft) / Double(RareSevenData.secondsPerPrompt))
+                .stroke(secondsLeft <= 5 ? Color.red : Color.accentColor,
+                        style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text("\(secondsLeft)")
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(secondsLeft <= 5 ? .red : .primary)
+        }
+        .frame(width: 56, height: 56)
+        .animation(.linear(duration: 1), value: secondsLeft)
+    }
+
+    /// One dot per prompt: filled for resolved (green when it
+    /// scored, gray when it didn't), ringed for the current prompt,
+    /// faint for the ones still to come.
+    private func progressDots(current: Int) -> some View {
+        HStack(spacing: 6) {
+            ForEach(0..<RareSevenData.promptsPerDay, id: \.self) { i in
+                Circle()
+                    .fill(dotColor(for: i, current: current))
+                    .frame(width: 8, height: 8)
+                    .overlay {
+                        if i == current {
+                            Circle().stroke(Color.accentColor, lineWidth: 1.5)
+                                .frame(width: 13, height: 13)
+                        }
+                    }
+            }
+        }
+    }
+
+    private func dotColor(for index: Int, current: Int) -> Color {
+        if let result = dayState.results[index] {
+            return result.points > 0 ? .green : .gray
+        }
+        return index == current ? .accentColor : Color.gray.opacity(0.25)
+    }
+
+    /// The tier reveal: the answer, its rarity tier and the points,
+    /// sprung in big before the next prompt appears. The next
+    /// prompt's timer stays paused while this is up (see tick()), so
+    /// the reveal never eats into the player's 25 seconds.
+    private func revealContent(_ reveal: RareSevenReveal) -> some View {
+        VStack(spacing: 10) {
+            if reveal.timedOut {
+                Text("Out of time")
+                    .font(.title.bold())
+                Text("No points for that one — on to the next prompt.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            } else {
+                Text(reveal.answer ?? "")
+                    .font(.title.bold())
+                    .multilineTextAlignment(.center)
+                Text(reveal.tierLabel)
+                    .font(.title3.bold())
+                    .foregroundStyle(reveal.points >= 60 ? .green : .primary)
+                Text("+\(reveal.points)")
+                    .font(.system(size: 44, weight: .heavy, design: .rounded))
+                    .foregroundStyle(reveal.points >= 60 ? .green : .primary)
+            }
+            Text("Score: \(dayState.total)")
+                .font(.subheadline.bold())
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(24)
+        .background(Color.gray.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+        .padding(.vertical, 8)
+        .transition(.scale(scale: 0.92).combined(with: .opacity))
     }
 
     private var resultsContent: some View {
@@ -255,13 +371,15 @@ struct RareSevenView: View {
     // MARK: - Play
 
     private func tick() {
-        guard isActive, canPlay, !dayState.finished else { return }
+        // The countdown pauses while a tier reveal is on screen, so
+        // the reveal never eats into the next prompt's 25 seconds.
+        guard isActive, canPlay, reveal == nil, !dayState.finished else { return }
         if secondsLeft > 0 { secondsLeft -= 1 }
         if secondsLeft == 0 { resolveTimeout() }
     }
 
     private func submit() {
-        guard canPlay, !dayState.finished else { return }
+        guard canPlay, reveal == nil, !dayState.finished else { return }
         let idx = dayState.currentIndex
         guard idx < prompts.count else { return }
         guard let matched = AnswerMatcher.match(typed, in: prompts[idx].bank) else {
@@ -271,6 +389,12 @@ struct RareSevenView: View {
         dayState.results[idx] = RareSevenResult(answer: matched.canonical,
                                                 points: matched.tier.points,
                                                 timedOut: false)
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            reveal = RareSevenReveal(answer: matched.canonical,
+                                     tierLabel: matched.tier.label,
+                                     points: matched.tier.points,
+                                     timedOut: false)
+        }
         afterResolve()
     }
 
@@ -278,13 +402,17 @@ struct RareSevenView: View {
         let idx = dayState.currentIndex
         guard idx < prompts.count else { return }
         dayState.results[idx] = RareSevenResult(answer: nil, points: 0, timedOut: true)
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            reveal = RareSevenReveal(answer: nil, tierLabel: "", points: 0, timedOut: true)
+        }
         afterResolve()
     }
 
     /// A resolved prompt is real play: it counts this board date
     /// toward the shared 15 free played days (once — the store is
     /// idempotent per date), persists the day, and resets the timer
-    /// for the next prompt.
+    /// for the next prompt. The tier reveal stays up briefly, then
+    /// clears to make way for that next prompt (or the results).
     private func afterResolve() {
         PremiumAccess.recordPlayed(date: selectedDate)
         typed = ""
@@ -293,6 +421,14 @@ struct RareSevenView: View {
         RareSevenProgress.save(dayState, date: selectedDate)
         refreshAccess()
         if dayState.finished { recordHistoryIfNeeded() }
+        if reveal != nil {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_800_000_000)
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    reveal = nil
+                }
+            }
+        }
     }
 
     private func recordHistoryIfNeeded() {
@@ -309,6 +445,7 @@ struct RareSevenView: View {
         dayState = RareSevenProgress.load(date: selectedDate)
         typed = ""
         message = ""
+        reveal = nil
         secondsLeft = RareSevenData.secondsPerPrompt
     }
 
