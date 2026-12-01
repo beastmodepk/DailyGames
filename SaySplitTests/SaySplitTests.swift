@@ -572,15 +572,27 @@ final class SaySplitTests: XCTestCase {
     func testDraftFiveBanksWellFormed() {
         XCTAssertEqual(DraftFiveData.all.count, 14)
         for category in DraftFiveData.all {
-            XCTAssertEqual(category.bank.count, 25, category.name)
+            XCTAssertEqual(category.bank.count, 42, category.name)
             let points = category.bank.map { $0.tier.points }
             XCTAssertEqual(points, points.sorted(), "\(category.name) must be most-obvious first")
+            let dist = Dictionary(grouping: category.bank, by: { $0.tier })
+            XCTAssertEqual(dist[.common]?.count, 8, category.name)
+            XCTAssertEqual(dist[.uncommon]?.count, 8, category.name)
+            XCTAssertEqual(dist[.rare]?.count, 8, category.name)
+            XCTAssertEqual(dist[.deepCut]?.count, 7, category.name)
+            XCTAssertEqual(dist[.buried]?.count, 6, category.name)
+            XCTAssertEqual(dist[.oneInAMillion]?.count, 5, category.name)
             let canonicals = category.bank.map { AnswerMatcher.normalize($0.canonical) }
             XCTAssertEqual(Set(canonicals).count, canonicals.count, "duplicates in \(category.name)")
         }
         // Bank-order reference points (Muse parity, 2026-11-30 probe).
         XCTAssertEqual(DraftFiveData.all[11].name, "Board games")
         XCTAssertEqual(DraftFiveData.all[11].bank[0].canonical, "Monopoly")
+        // The user's Item 8 examples: famous board games players
+        // actually type must be in the bank, at LOW tiers.
+        let boardGames = DraftFiveData.all[11].bank
+        XCTAssertEqual(boardGames.first { $0.canonical == "Sequence" }?.tier, .uncommon)
+        XCTAssertEqual(boardGames.first { $0.canonical == "Exploding Kittens" }?.tier, .uncommon)
     }
 
     func testDraftFiveDailyRotation() {

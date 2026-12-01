@@ -212,18 +212,18 @@ check("Rare Seven banks: 14 prompts x 36 answers, exactly 6 per tier, all six ti
       rs_ok, f"counts={rs_detail}")
 
 df_banks = load_game_banks("DraftFiveGame.swift")
-df_expected = {10: 6, 25: 6, 40: 6, 60: 3, 85: 2, 100: 2}
+df_expected = {10: 8, 25: 8, 40: 8, 60: 7, 85: 6, 100: 5}
 df_ok = len(df_banks) == 14
 df_detail = []
 for name, bank in df_banks:
     dist = Counter(a["tier"] for a in bank)
     tiers_in_order = [a["tier"] for a in bank]
-    ok = (len(bank) == 25 and all(dist[t] == n for t, n in df_expected.items())
+    ok = (len(bank) == 42 and all(dist[t] == n for t, n in df_expected.items())
           and tiers_in_order == sorted(tiers_in_order)
           and all(a["tier"] in TIERS and a["answer"] for a in bank))
     df_ok = df_ok and ok
     df_detail.append(f"{len(bank)}")
-check("Draft Five banks: 14 categories x 25 answers, tiers [10x6 25x6 40x6 60x3 85x2 100x2], most-obvious first (tiers non-decreasing)",
+check("Draft Five banks: 14 categories x 42 answers (expanded, Item 8), tiers [10x8 25x8 40x8 60x7 85x6 100x5], most-obvious first (tiers non-decreasing)",
       df_ok, f"counts={df_detail}")
 
 def banks_clean(banks):
