@@ -66,6 +66,11 @@ struct ContentView: View {
                     .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .tabItem { Label("Group Four", systemImage: "square.grid.2x2.fill") }
+                DraftFiveView(selectedDate: $selectedDate)
+                    .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                    .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                    .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .tabItem { Label("Draft Five", systemImage: "list.number") }
                 RareSevenView(selectedDate: $selectedDate)
                     .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                     .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
