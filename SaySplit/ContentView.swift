@@ -13,35 +13,110 @@ import SwiftUI
 /// and floats its tab pill OVER the content, and the game screens are
 /// bare VStacks with no navigation bar — so nothing kept the header
 /// out of the status bar (Build 181: the clock struck through the
-/// "Word Trio" title). The GeometryReader at this root reads the
-/// window's true safe-area insets, and each game tab gets them back
-/// explicitly: header starts at safe-area-top + 24, mirroring the
-/// Muse web app's `padding-top: env(safe-area-inset-top) + 24px`.
-/// Same story at the bottom: the floating tab pill (~64pt) overlays
-/// content instead of reserving space, and in Build 181 it covered
-/// the keyboard's ENTER row — so each game tab also ends at
-/// safe-area-bottom + 96 (the pill plus a clear gap), mirroring
-/// Muse's `padding-bottom: env(safe-area-inset-bottom) + 96px`.
+/// "Word Trio" title).
+///
+/// Build 191 padded each tab by the root GeometryReader's safe-area
+/// insets (+24 top / +96 bottom). The BOTTOM fix held on device, the
+/// TOP one did not: inside this TabView scaffold the GeometryReader
+/// can report a top inset of 0 (the full-bleed tab container consumes
+/// the top safe area before the reader measures it), so the header
+/// still rode up into the clock/date/Wi-Fi row. This scaffold now
+/// resolves the top inset from THREE sources and takes the largest:
+///   1. the GeometryReader's insets,
+///   2. the UIWindow's own safeAreaInsets, read directly from UIKit
+///      by WindowSafeAreaProbe (authoritative — it bypasses whatever
+///      the TabView did to the SwiftUI safe area), and
+///   3. a hard floor of 47pt when both report 0 — every Face-ID
+///      iPhone's status area is at least that tall (notch 47,
+///      Dynamic Island 59), so the title can never collide with the
+///      status bar even if both inset sources fail.
+/// Header = resolved-top + 24; content end = resolved-bottom + 96
+/// (the ~64pt floating pill plus a clear gap), mirroring the Muse
+/// web app's shared container (max() floor + safe-area insets).
 struct ContentView: View {
     @EnvironmentObject private var auth: AuthManager
     @State private var selectedDate: Date = GameCalendar.today
+    @State private var windowTopInset: CGFloat = 0
+    @State private var windowBottomInset: CGFloat = 0
+
+    /// Largest trustworthy top inset; 47pt floor when both the
+    /// GeometryReader and the window report 0 (see header comment).
+    private func resolvedTopInset(geometryTop: CGFloat) -> CGFloat {
+        let measured = max(geometryTop, windowTopInset)
+        return (measured > 0 ? measured : 47) + 24
+    }
+
+    private func resolvedBottomInset(geometryBottom: CGFloat) -> CGFloat {
+        max(geometryBottom, windowBottomInset) + 96
+    }
 
     var body: some View {
         GeometryReader { proxy in
             TabView {
                 WordleView(selectedDate: $selectedDate)
-                    .padding(.top, proxy.safeAreaInsets.top + 24)
-                    .padding(.bottom, proxy.safeAreaInsets.bottom + 96)
+                    .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                    .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .tabItem { Label("Word Trio", systemImage: "square.grid.3x3.fill") }
                 ConnectionsView(selectedDate: $selectedDate)
-                    .padding(.top, proxy.safeAreaInsets.top + 24)
-                    .padding(.bottom, proxy.safeAreaInsets.bottom + 96)
+                    .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                    .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .tabItem { Label("Group Four", systemImage: "square.grid.2x2.fill") }
                 AccountView()
                     .tabItem { Label("Account", systemImage: "person.circle") }
             }
+            .background(
+                WindowSafeAreaProbe { top, bottom in
+                    windowTopInset = top
+                    windowBottomInset = bottom
+                }
+            )
+        }
+    }
+}
+
+/// Reads the key window's safe-area insets straight from UIKit and
+/// reports them whenever they change. A full-screen probe view's own
+/// safe area IS the window's, and UIKit maintains it independently of
+/// the SwiftUI layout above it — so this stays correct in the iOS 26
+/// TabView, where a SwiftUI GeometryReader at the root can be handed
+/// a zeroed top inset.
+private struct WindowSafeAreaProbe: UIViewRepresentable {
+    let onChange: (CGFloat, CGFloat) -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        uiView.onChange = onChange
+        uiView.report()
+    }
+
+    final class ProbeView: UIView {
+        var onChange: ((CGFloat, CGFloat) -> Void)?
+
+        func report() {
+            let insets = window?.safeAreaInsets ?? safeAreaInsets
+            onChange?(insets.top, insets.bottom)
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            report()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
         }
     }
 }
