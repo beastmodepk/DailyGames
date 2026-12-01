@@ -41,6 +41,77 @@ check("pbxproj: no dangling references", not dangling, f"{len(tokens)} distinct 
 check("pbxproj: balanced braces", pbx.count("{") == pbx.count("}"), f"{{={pbx.count('{')} }}={pbx.count('}')}")
 check("pbxproj: balanced parens", pbx.count("(") == pbx.count(")"), f"(={pbx.count('(')} )={pbx.count(')')}")
 
+# 4b. pbxproj: full grammar parse (OpenStep plist). The regex/count checks
+# above cannot see a missing ';' — balanced braces still balance — which is
+# exactly how the 2026-12-01 Release breakage shipped (six object definitions
+# lost their terminating ';' and xcodebuild rejected the project as damaged).
+# This recursive-descent parse enforces the real grammar: every dict entry
+# must end with ';', every array entry with ','.
+def _pbx_tokens(text):
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c in " \t\r\n":
+            i += 1; continue
+        if text.startswith("//", i):
+            j = text.find("\n", i); i = n if j < 0 else j + 1; continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            if j < 0: raise ValueError(f"unterminated comment at offset {i}")
+            i = j + 2; continue
+        if c in "{}()=;,":
+            yield c; i += 1; continue
+        if c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            if j >= n: raise ValueError(f"unterminated string at offset {i}")
+            yield text[i:j + 1]; i = j + 1; continue
+        j = i
+        while j < n and text[j] not in " \t\r\n{}()=;,\"":
+            if text.startswith("/*", j) or text.startswith("//", j): break
+            j += 1
+        if j == i: raise ValueError(f"unexpected character {text[j]!r} at offset {j}")
+        yield text[i:j]; i = j
+
+def _pbx_parse(text):
+    toks = list(_pbx_tokens(text)); pos = [0]
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else None
+    def take():
+        t = peek(); pos[0] += 1; return t
+    def value():
+        t = peek()
+        if t == "{":
+            take()
+            while peek() != "}":
+                if peek() is None: raise ValueError("EOF inside dict")
+                k = take()
+                if k in "{}()=;,": raise ValueError(f"bad dict key {k!r}")
+                if take() != "=": raise ValueError(f"expected '=' after key {k!r}")
+                value()
+                if take() != ";": raise ValueError(f"missing ';' after value for key {k!r}")
+            take()
+        elif t == "(":
+            take()
+            while peek() != ")":
+                if peek() is None: raise ValueError("EOF inside array")
+                value()
+                if take() != ",": raise ValueError("missing ',' in array")
+            take()
+        elif t is None or t in "{}()=;,":
+            raise ValueError(f"unexpected token {t!r}")
+        else:
+            take()
+    value()
+    if pos[0] != len(toks): raise ValueError("trailing tokens after root object")
+
+try:
+    _pbx_parse(pbx)
+    check("pbxproj: full grammar parse (OpenStep plist)", True, "parses clean")
+except Exception as e:
+    check("pbxproj: full grammar parse (OpenStep plist)", False, str(e))
+
 # 5. group children are pure references (no '= {' on a child line)
 child_lines = re.findall(r"^\t\t\t\t([0-9A-F]{24}) /\*[^*]*\*/,", pbx, re.M)
 inline_defs_in_groups = [c for c in child_lines if re.search(rf"^\t\t\t\t{c}[^\n]*= \{{", pbx, re.M)]

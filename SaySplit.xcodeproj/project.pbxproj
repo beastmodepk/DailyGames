@@ -25,9 +25,9 @@
 		D20000000000000000000023 /* AnswerGames.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000023 /* AnswerGames.swift */; };
 		D20000000000000000000030 /* SevenSkiesGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000030 /* SevenSkiesGame.swift */; };
 		D20000000000000000000032 /* RareSixGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000032 /* RareSixGame.swift */; };
-		D20000000000000000000025 /* DraftFiveGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000025 /* DraftFiveGame.swift */; }
-		D20000000000000000000029 /* ProGames.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000029 /* ProGames.swift */; }
-		D20000000000000000000026 /* GameAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000026 /* GameAccess.swift */; }
+		D20000000000000000000025 /* DraftFiveGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000025 /* DraftFiveGame.swift */; };
+		D20000000000000000000029 /* ProGames.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000029 /* ProGames.swift */; };
+		D20000000000000000000026 /* GameAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000026 /* GameAccess.swift */; };
 		D20000000000000000000027 /* GlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000027 /* GlassStyle.swift */; };
 		D20000000000000000000028 /* DailyStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000028 /* DailyStatus.swift */; };
 		D20000000000000000000016 /* WordleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000016 /* WordleView.swift */; };
@@ -90,9 +90,9 @@
 		D10000000000000000000023 /* AnswerGames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnswerGames.swift; sourceTree = "<group>"; };
 		D10000000000000000000030 /* SevenSkiesGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SevenSkiesGame.swift; sourceTree = "<group>"; };
 		D10000000000000000000032 /* RareSixGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RareSixGame.swift; sourceTree = "<group>"; };
-		D10000000000000000000025 /* DraftFiveGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftFiveGame.swift; sourceTree = "<group>"; }
-		D10000000000000000000029 /* ProGames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProGames.swift; sourceTree = "<group>"; }
-		D10000000000000000000026 /* GameAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameAccess.swift; sourceTree = "<group>"; }
+		D10000000000000000000025 /* DraftFiveGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftFiveGame.swift; sourceTree = "<group>"; };
+		D10000000000000000000029 /* ProGames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProGames.swift; sourceTree = "<group>"; };
+		D10000000000000000000026 /* GameAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameAccess.swift; sourceTree = "<group>"; };
 		D10000000000000000000027 /* GlassStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassStyle.swift; sourceTree = "<group>"; };
 		D10000000000000000000028 /* DailyStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyStatus.swift; sourceTree = "<group>"; };
 		D10000000000000000000016 /* WordleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordleView.swift; sourceTree = "<group>"; };
