@@ -524,47 +524,77 @@ final class SaySplitTests: XCTestCase {
         XCTAssertEqual(bank[2].tier, .rare)
     }
 
-    // MARK: - Rare Seven
+    // MARK: - Seven Skies
 
-    func testRareSevenBanksWellFormed() {
-        XCTAssertEqual(RareSevenData.all.count, 14)
-        for prompt in RareSevenData.all {
-            XCTAssertEqual(prompt.bank.count, 36, prompt.prompt)
-            let tiers = Dictionary(grouping: prompt.bank, by: { $0.tier })
-            for tier in RarityTier.allCases {
-                XCTAssertEqual(tiers[tier]?.count, 6, "\(prompt.prompt) tier \(tier)")
+    /// The seeded generator's invariants, checked across a spread of
+    /// dayNumbers: deterministic, exactly 7 specials with the exact
+    /// tier multiset, all spawns inside the 600 ds flight, lanes in
+    /// range, tiers from the allowed set only, output sorted.
+    func testSevenSkiesGeneratorInvariants() {
+        for day in [0, 1, 20787, 20788, 20812, 30000, 45678] {
+            let sched = SevenSkiesGenerator.schedule(dayNumber: day)
+            XCTAssertEqual(sched, SevenSkiesGenerator.schedule(dayNumber: day),
+                           "day \(day) not deterministic")
+            let specials = sched.filter { $0.special }
+            XCTAssertEqual(specials.count, 7, "day \(day)")
+            XCTAssertEqual(specials.map { $0.tier }.sorted(),
+                           SevenSkiesGenerator.specialTiers.sorted(), "day \(day)")
+            for p in sched {
+                XCTAssertTrue((0..<600).contains(p.timeDs), "day \(day) time \(p.timeDs)")
+                XCTAssertTrue((0...4).contains(p.lane), "day \(day) lane \(p.lane)")
+                XCTAssertTrue([10, 25, 40, 60, 85, 100].contains(p.tier), "day \(day) tier \(p.tier)")
+                XCTAssertEqual(p.special, p.tier >= 40, "day \(day)")
             }
-            let canonicals = prompt.bank.map { AnswerMatcher.normalize($0.canonical) }
-            XCTAssertEqual(Set(canonicals).count, canonicals.count, "duplicates in \(prompt.prompt)")
+            let times = sched.map { $0.timeDs }
+            XCTAssertEqual(times, times.sorted(), "day \(day) not sorted")
+            XCTAssertTrue(sched.contains { !$0.special }, "day \(day) has no commons")
         }
     }
 
-    func testRareSevenDailyRotation() {
-        var comps = DateComponents(); comps.year = 2026; comps.month = 11; comps.day = 30
-        let date = Calendar.current.date(from: comps)!
-        let day = Int(date.timeIntervalSince1970 / 86400)
-        let start = abs(day) % RareSevenData.all.count
-        let prompts = RareSevenData.dailyPrompts(date: date)
-        XCTAssertEqual(prompts.count, 7)
-        XCTAssertEqual(prompts[0], RareSevenData.all[start])
-        XCTAssertEqual(prompts[6], RareSevenData.all[(start + 6) % RareSevenData.all.count])
-        // Bank-order reference points (Muse parity, 2026-11-30 probe).
-        XCTAssertEqual(RareSevenData.all[11].prompt, "Name a colour someone might paint a bedroom wall")
-        XCTAssertEqual(RareSevenData.all[0].bank.first { $0.tier == .oneInAMillion }?.canonical, "Tuvalu")
-        XCTAssertTrue(RareSevenData.all[0].bank.contains { $0.canonical == "Lesotho" && $0.tier == .oneInAMillion })
+    /// Parity fixtures: full schedules for three fixed dates, pinned
+    /// to the reference implementation (validation/stress_seven_skies.py
+    /// and the Muse testbed generator produce these exact strings).
+    /// Format per entry: "time-tier-lane-kind" (S = special, C = common).
+    func testSevenSkiesScheduleFixtures() {
+        let fixtures: [Int: String] = [
+            20787: "10-10-2-C,24-10-1-C,36-25-0-C,48-10-4-C,59-10-4-C,72-10-2-C,84-25-3-C,93-10-0-C,105-10-4-C,108-100-2-S,115-10-1-C,126-25-3-C,135-10-2-C,143-10-4-C,156-10-0-C,167-25-4-C,175-10-0-C,185-60-2-S,185-10-4-C,199-10-2-C,211-25-3-C,225-10-1-C,237-10-0-C,242-85-0-S,247-10-3-C,263-25-3-C,275-10-3-C,285-10-1-C,298-10-4-C,306-25-2-C,319-85-1-S,321-10-0-C,330-10-3-C,344-10-1-C,352-25-2-C,362-10-2-C,374-10-2-C,376-60-0-S,390-10-3-C,402-25-2-C,410-10-0-C,419-10-1-C,430-10-4-C,442-25-4-C,450-10-0-C,460-10-0-C,473-10-1-C,485-40-0-S,488-25-2-C,503-10-4-C,519-10-0-C,535-10-0-C,538-40-1-S,550-25-4-C,560-10-4-C,572-10-4-C,588-10-4-C",
+            20788: "10-10-1-C,22-25-4-C,36-10-0-C,49-10-2-C,59-10-1-C,67-25-3-C,79-10-1-C,85-40-0-S,95-10-1-C,105-10-4-C,114-25-2-C,129-10-1-C,140-10-2-C,154-10-2-C,166-60-3-S,170-25-0-C,186-10-3-C,196-10-0-C,212-10-3-C,223-25-2-C,236-10-3-C,243-85-2-S,246-10-1-C,258-10-3-C,268-25-3-C,283-10-0-C,298-10-2-C,312-40-1-S,313-10-4-C,329-25-1-C,339-10-0-C,350-10-1-C,364-10-2-C,380-25-0-C,389-10-0-C,397-85-0-S,399-10-1-C,413-10-0-C,424-25-3-C,435-10-0-C,448-10-0-C,458-100-1-S,461-10-3-C,474-25-2-C,490-10-0-C,506-10-0-C,515-10-2-C,526-25-2-C,541-10-0-C,550-10-1-C,562-10-4-C,567-60-0-S,575-25-4-C,586-10-1-C",
+            20812: "10-10-3-C,24-25-3-C,33-10-1-C,41-10-4-C,56-10-4-C,66-25-1-C,77-85-4-S,79-10-0-C,89-10-1-C,103-10-4-C,111-25-4-C,124-10-2-C,134-10-2-C,144-10-0-C,155-25-4-C,163-10-0-C,177-10-2-C,178-60-0-S,187-10-3-C,197-25-3-C,211-85-2-S,212-10-4-C,223-10-1-C,237-10-3-C,253-25-3-C,266-10-4-C,276-10-4-C,290-10-1-C,305-25-0-C,313-10-3-C,324-40-2-S,324-10-0-C,335-10-2-C,349-25-0-C,358-10-4-C,368-10-4-C,382-10-0-C,395-25-4-C,401-100-4-S,408-10-1-C,423-10-3-C,435-10-4-C,445-25-3-C,460-10-0-C,466-60-0-S,468-10-0-C,478-10-4-C,492-25-0-C,508-10-2-C,517-10-0-C,529-10-3-C,539-25-1-C,548-10-4-C,551-40-4-S,559-10-1-C,569-10-1-C,579-25-3-C",
+        ]
+        for (day, expected) in fixtures {
+            let got = SevenSkiesGenerator.schedule(dayNumber: day)
+                .map { "\($0.timeDs)-\($0.tier)-\($0.lane)-\($0.special ? "S" : "C")" }
+                .joined(separator: ",")
+            XCTAssertEqual(got, expected, "day \(day) schedule drifted from the reference")
+        }
     }
 
-    func testRareSevenDayStateFlow() {
-        var state = RareSevenDayState()
-        XCTAssertEqual(state.currentIndex, 0)
-        XCTAssertFalse(state.finished)
-        state.results[0] = RareSevenResult(answer: "Lesotho", points: 100, timedOut: false)
-        state.results[1] = RareSevenResult(answer: nil, points: 0, timedOut: true)
-        XCTAssertEqual(state.total, 100)
-        XCTAssertEqual(state.currentIndex, 2)
-        for i in 2..<7 { state.results[i] = RareSevenResult(answer: "X", points: 10, timedOut: false) }
-        XCTAssertTrue(state.finished)
-        XCTAssertEqual(state.total, 150)
+    /// Recording rule: the FIRST completed flight of a date is the
+    /// recorded one; a later flight never overwrites it. Scoring is
+    /// recomputed from caught indices against the schedule.
+    func testSevenSkiesRecordingRule() {
+        resetGameState()
+        var comps = DateComponents(); comps.year = 2026; comps.month = 11; comps.day = 30
+        let date = Calendar.current.date(from: comps)!
+        let sched = SevenSkiesGenerator.schedule(for: date)
+        XCTAssertNil(SevenSkiesProgress.load(date: date))
+        XCTAssertFalse(SevenSkiesProgress.hasRecordedFlight(date: date))
+
+        let first = SevenSkiesFlight(caughtIndices: [0, 1])
+        XCTAssertTrue(SevenSkiesProgress.record(first, date: date),
+                      "the first flight must be recorded")
+        XCTAssertTrue(SevenSkiesProgress.hasRecordedFlight(date: date))
+        XCTAssertEqual(SevenSkiesProgress.load(date: date), first)
+        XCTAssertEqual(first.total(schedule: sched),
+                       sched[0].tier + sched[1].tier)
+        XCTAssertEqual(first.bestTier(schedule: sched),
+                       max(sched[0].tier, sched[1].tier))
+
+        let replay = SevenSkiesFlight(caughtIndices: [0, 1, 2, 3])
+        XCTAssertFalse(SevenSkiesProgress.record(replay, date: date),
+                       "a replay must never overwrite the recorded flight")
+        XCTAssertEqual(SevenSkiesProgress.load(date: date), first)
+        resetGameState()
     }
 
     // MARK: - Draft Five

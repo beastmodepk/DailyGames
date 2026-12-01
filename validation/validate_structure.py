@@ -169,13 +169,16 @@ check("answer banks: every answer is a dictionary token",
       all_answers <= dict_set,
       f"missing={sorted(a for a in all_answers if a not in dict_set)[:10]}")
 
-# 15. typed-answer game banks (Rare Seven + Draft Five): EXACT token
+# 15. typed-answer game banks (Draft Five): EXACT token
 # audit of the compact bank strings embedded in the Swift sources.
 # Format: ("Name", "Canonical~points~alias1,alias2|Canonical~points|...")
 # — parsed field-by-field and compared whole-token, never substring.
 # The banks are embedded verbatim from the Muse testbed's exported
 # bank files (~/workspace/word-games-banks/), so the audit also pins
 # the cross-platform reference points Muse verified live.
+# (Rare Seven's banks are gone with the game — Seven Skies, the
+# flying game that replaced it, has no answer bank; its checks are
+# the seeded-schedule parity fixtures in section 15b below.)
 import unicodedata
 def norm_token(s):
     s = s.lower()
@@ -199,18 +202,6 @@ def load_game_banks(filename):
             re.findall(r'^\s+\("(.*?)", "(.*?)"\),$', t, re.M)]
 
 TIERS = {10, 25, 40, 60, 85, 100}
-
-rs_banks = load_game_banks("RareSevenGame.swift")
-rs_ok = len(rs_banks) == 14
-rs_detail = []
-for name, bank in rs_banks:
-    dist = Counter(a["tier"] for a in bank)
-    ok = (len(bank) == 36 and all(dist[t] == 6 for t in TIERS)
-          and all(a["tier"] in TIERS and a["answer"] for a in bank))
-    rs_ok = rs_ok and ok
-    rs_detail.append(f"{len(bank)}")
-check("Rare Seven banks: 14 prompts x 36 answers, exactly 6 per tier, all six tiers",
-      rs_ok, f"counts={rs_detail}")
 
 df_banks = load_game_banks("DraftFiveGame.swift")
 df_expected = {10: 8, 25: 8, 40: 8, 60: 7, 85: 6, 100: 5}
@@ -242,24 +233,96 @@ def banks_clean(banks):
                 seen.add(na)
     return True, ""
 
-rs_clean, rs_clean_detail = banks_clean(rs_banks)
-check("Rare Seven banks: no duplicate canonical answers, no alias collisions (normalised)",
-      rs_clean, rs_clean_detail)
 df_clean, df_clean_detail = banks_clean(df_banks)
 check("Draft Five banks: no duplicate canonical answers, no alias collisions (normalised)",
       df_clean, df_clean_detail)
 
-# Cross-platform reference points (verified live against the Muse
+# Cross-platform reference point (verified live against the Muse
 # testbed for 2026-11-30, dayNumber 20787, 20787 % 14 == 11): the
 # Draft category at index 11 is "Board games" and its most obvious
-# answer — the House's opening pick — is "Monopoly"; Rare Seven's
-# rotation starting at index 11 deals prompt 11 first.
+# answer — the House's opening pick — is "Monopoly".
 ref_ok = (len(df_banks) == 14 and df_banks[11][0] == "Board games"
-          and df_banks[11][1][0]["answer"] == "Monopoly"
-          and len(rs_banks) == 14
-          and rs_banks[11][0] == "Name a colour someone might paint a bedroom wall")
-check("new-game banks: cross-platform reference points (index 11 = Board games / Monopoly; Rare Seven prompt 11)",
+          and df_banks[11][1][0]["answer"] == "Monopoly")
+check("new-game banks: cross-platform reference point (index 11 = Board games / Monopoly)",
       ref_ok, "")
+
+# 15b. Seven Skies (replaces Rare Seven): the question game is fully
+# removed (no RareSevenGame.swift, no RareSevenData / DEEP_CUTS
+# references anywhere in the app sources); the flying game is
+# present with the documented seeded generator (LCG constants +
+# special tier multiset); the internal slot id stays "rareSeven"
+# (OptionalGame case, DailyStatus id) while the display name is
+# "Seven Skies"; and the schedule fixtures embedded in the Swift
+# unit tests match THIS validator's own reference generator exactly
+# (the same fixtures pin the Muse TS generator — three-way parity).
+skies_path = os.path.join(ROOT, "SaySplit", "SevenSkiesGame.swift")
+skies_src = open(skies_path).read() if os.path.exists(skies_path) else ""
+check("Seven Skies: game file present, Rare Seven game file removed",
+      bool(skies_src) and not os.path.exists(os.path.join(ROOT, "SaySplit", "RareSevenGame.swift")),
+      "")
+all_swift = ""
+for fn in os.listdir(os.path.join(ROOT, "SaySplit")):
+    if fn.endswith(".swift"):
+        all_swift += open(os.path.join(ROOT, "SaySplit", fn)).read()
+check("Seven Skies: no RareSevenData / DEEP_CUTS references remain in app sources",
+      "RareSevenData" not in all_swift and "DEEP_CUTS" not in all_swift
+      and "RareSevenView" not in all_swift and "RareSevenProgress" not in all_swift,
+      "")
+check("Seven Skies: seeded generator present (LCG 1664525/1013904223, special multiset, 600 ds flight)",
+      "1664525" in skies_src and "1013904223" in skies_src
+      and "[40, 40, 60, 60, 85, 85, 100]" in skies_src
+      and "flightDs = 600" in skies_src,
+      "")
+content_src = open(os.path.join(ROOT, "SaySplit", "ContentView.swift")).read()
+access_src = open(os.path.join(ROOT, "SaySplit", "GameAccess.swift")).read()
+daily_src = open(os.path.join(ROOT, "SaySplit", "DailyStatus.swift")).read()
+check("Seven Skies: display name updated, internal id 'rareSeven' stable (tab, Profile, widget status)",
+      'Label("Seven Skies", systemImage: "airplane")' in content_src
+      and 'case .rareSeven: return "Seven Skies"' in access_src
+      and 'id: "rareSeven", title: "Seven Skies"' in daily_src
+      and "SevenSkiesProgress.hasRecordedFlight" in daily_src,
+      "")
+
+def skies_generate(day_number):
+    state = day_number & 0xFFFFFFFF
+    def rand_below(n):
+        nonlocal state
+        state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+        return state % n
+    tiers = [40, 40, 60, 60, 85, 85, 100]
+    for i in range(6, 0, -1):
+        j = rand_below(i + 1)
+        tiers[i], tiers[j] = tiers[j], tiers[i]
+    specials = []
+    for k in range(7):
+        specials.append((60 + k * 75 + rand_below(60), tiers[k], rand_below(5), "S"))
+    commons = []
+    t = 10
+    while t < 590:
+        tier = 25 if rand_below(4) == 0 else 10
+        lane = rand_below(5)
+        commons.append((t, tier, lane, "C"))
+        t += 8 + rand_below(9)
+    spec_keys = {(s[0], s[2]) for s in specials}
+    out = list(specials)
+    for (t, tier, lane, k) in commons:
+        if (t, lane) in spec_keys:
+            lane = (lane + 1) % 5
+        out.append((t, tier, lane, k))
+    out.sort(key=lambda e: (e[0], 0 if e[3] == "S" else 1))
+    return ",".join(f"{t}-{tier}-{lane}-{k}" for t, tier, lane, k in out)
+
+tests_src = open(os.path.join(ROOT, "SaySplitTests", "SaySplitTests.swift")).read()
+fixture_days = [20787, 20788, 20812]
+fixtures_ok = True
+for day in fixture_days:
+    expected = skies_generate(day)
+    if expected not in tests_src:
+        fixtures_ok = False
+check("Seven Skies: Swift-test schedule fixtures match the reference generator (3 dates, three-way parity)",
+      fixtures_ok and "testSevenSkiesScheduleFixtures" in tests_src
+      and "testSevenSkiesRecordingRule" in tests_src,
+      "")
 
 # 16. home-screen widget (Item 7): the extension target exists in
 # the project and is embedded in the app; both sides carry the App
@@ -373,12 +436,23 @@ check("Pro Hard selection parity: bank order anchors (JAZZY first, AVIAN last); 
 
 conn_src = open(os.path.join(ROOT, "SaySplit", "ConnectionsGame.swift")).read()
 wordle_src = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
-check("Pro wiring: Group Four and Word Trio both present the Pro gate (buyPro seam) and deal the Pro boards",
-      'ProGateView(featureLabel: "Pro puzzles")' in conn_src
+check("Pro wiring: Group Four Hard and Word Trio Pro Hard present the in-context blocked view (perks card on top + blocked board, buyPro seam) and deal the Pro boards",
+      "ProPerksCard" in conn_src and "blockedBoard" in conn_src
       and "ProConnectionsPuzzles.daily" in conn_src
-      and 'ProGateView(featureLabel: "Pro Hard")' in wordle_src
+      and "ProPerksCard" in wordle_src and "blockedBoard" in wordle_src
       and "ProHardBank.dailyWord" in wordle_src
-      and "buyProTestPurchase" in conn_src and "buyProTestPurchase" in wordle_src,
+      and "buyProTestPurchase" in conn_src and "buyProTestPurchase" in wordle_src
+      and 'Text("Normal")' in conn_src and 'Text("Hard")' in conn_src,
+      "")
+pro_src = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
+check("Pro perks card: all five real perks listed verbatim (unified model, Seven Skies wording) + upgrade pitch",
+      all(s in pro_src for s in [
+          "Unlimited play in all four games after your 15 free days",
+          "Group Four Hard puzzles with decoy words that belong to only one group",
+          "Word Trio Pro Hard — every answer has a look-alike twin",
+          "Draft Five and Seven Skies included",
+          "One single fee — $3/month, everything covered",
+          "Upgrade to Pro to use it"]),
       "")
 
 print()
@@ -386,17 +460,36 @@ failed = [r for r in results if not r[1]]
 print(f"TOTAL: {len(results)} checks, {len(results)-len(failed)} passed, {len(failed)} failed")
 if failed:
     sys.exit(1)
-# Optional: --full also runs the permanent stress test bed
-# (validation/stress_test.py — 1,000 fills x 5 guesses = 5,000 checks
-# against the app's own dictionary, banks and rules). Default behavior
-# is unchanged: fast structural checks only. The push rule in the
-# README requires validate_structure.py + the stress bed + both green
-# GitHub workflows before any push counts as done.
+# Optional: --full also runs the permanent stress test beds — EVERY
+# game has its own dedicated 5,000-case bed (the standing push rule,
+# README "Build & run": no game ships without one):
+#   Word Trio   validation/stress_test.py        (5,000 guess checks)
+#   Group Four  validation/stress_group_four.py  (5,000 submissions)
+#   Draft Five  validation/stress_draft_five.py  (5,000 actions)
+#   Seven Skies validation/stress_seven_skies.py (5,000 schedules)
+# Default behavior is unchanged: fast structural checks only. The
+# push rule requires validate_structure.py --full (all four beds
+# green) + both green GitHub workflows before any push counts as done.
 if "--full" in sys.argv:
     import subprocess
-    print()
-    print("== --full: running stress test bed (5,000 checks) ==")
-    sys.stdout.flush()
-    sys.exit(subprocess.call([sys.executable,
-                              os.path.join(ROOT, "validation", "stress_test.py")]))
+    beds = [
+        ("Word Trio", "stress_test.py"),
+        ("Group Four", "stress_group_four.py"),
+        ("Draft Five", "stress_draft_five.py"),
+        ("Seven Skies", "stress_seven_skies.py"),
+    ]
+    worst = 0
+    for game, script in beds:
+        print()
+        print(f"== --full: running {game} stress bed (5,000 checks) ==")
+        sys.stdout.flush()
+        rc = subprocess.call([sys.executable,
+                              os.path.join(ROOT, "validation", script)])
+        if rc != 0:
+            print(f"== {game} stress bed FAILED (exit {rc}) ==")
+            worst = rc if worst == 0 else worst
+    if worst == 0:
+        print()
+        print("== --full: all four stress beds PASS (5,000/5,000 each) ==")
+    sys.exit(worst)
 sys.exit(0)

@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Word Games — Draft Five stress test bed (5,000 cases).
+
+Simulated drafts over the expanded Draft Five banks (42 answers per
+category), parsed directly from SaySplit/DraftFiveGame.swift. Each
+submitted player action is ONE case; drafts run until 5,000 actions
+have been submitted. The draft engine is implemented twice:
+
+  * Engine A mirrors the Swift flow (DraftFiveView + DraftFiveEngine
+    + AnswerMatcher): the House opens by taking the most obvious
+    answer; a typed pick is matched exact/alias first, then by the
+    guarded fuzzy rule (<= 1 edit, first letter unchanged, typed
+    length > 3, ambiguous fuzzy refused); a matched answer that is
+    already taken is refused with no state change; an unmatched
+    answer is refused with no state change; a pass records the
+    "Passed" sentinel at 0 points; after every player action except
+    the one completing the 5-pick lineup, the House takes the next
+    most obvious remaining answer.
+  * Engine B is an independent formulation: taken tracked as an
+    ordered list, House picks found by index scan, matching via a
+    precomputed normalised-form dictionary plus a full-matrix
+    Levenshtein.
+
+Assertions per case: A and B agree on the outcome (accepted with the
+same canonical + points, or refused with the same reason class);
+accepted points equal the bank tier of the matched entry; refusals
+never change state; every House pick is the most obvious remaining
+answer. At each draft's end: exactly 5 player actions, exactly 5
+House picks, no canonical taken twice, player total == sum of pick
+tiers (passes count 0), house total == sum of its tiers, and the
+game ends exactly at the player's 5th action — never earlier.
+
+Seeded RNG 20261201, fully reproducible. Exit code 0 only if every
+case passes. Part of the per-game stress-bed push rule: see README
+"Build & run" — every game ships its own 5,000-case bed.
+
+Usage: python3 validation/stress_draft_five.py
+"""
+
+import os
+import random
+import re
+import sys
+from collections import Counter
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SEED = 20261201
+CASES = 5000
+PASS_MARKER = "Passed"
+
+# ---------------------------------------------------------------- parsing
+
+def parse_banks():
+    src = open(os.path.join(ROOT, "SaySplit/DraftFiveGame.swift")).read()
+    banks = []
+    for m in re.finditer(r'^\s+\("(.*?)", "(.*?)"\),$', src, re.M):
+        entries = []
+        for ent in m.group(2).split("|"):
+            parts = ent.split("~")
+            aliases = parts[2].split(",") if len(parts) > 2 else []
+            entries.append({"answer": parts[0], "tier": int(parts[1]),
+                            "aliases": aliases})
+        banks.append((m.group(1), entries))
+    return banks
+
+
+# --------------------------------------------------------------- matching
+
+def normalize(text):
+    kept = [c for c in text.lower() if c.isalnum() or c == " "]
+    return " ".join("".join(kept).split())
+
+
+def levenshtein_rows(a, b):
+    """Two-row Levenshtein (mirrors AnswerMatcher.editDistance)."""
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1,
+                         prev[j - 1] + (0 if ca == cb else 1))
+        prev = cur
+    return prev[len(b)]
+
+
+def levenshtein_matrix(a, b):
+    """Full-matrix Levenshtein (independent formulation)."""
+    m = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a) + 1):
+        m[i][0] = i
+    for j in range(len(b) + 1):
+        m[0][j] = j
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            m[i][j] = min(m[i - 1][j] + 1, m[i][j - 1] + 1,
+                          m[i - 1][j - 1] + (0 if a[i - 1] == b[j - 1] else 1))
+    return m[len(a)][len(b)]
+
+
+def match_a(typed, bank):
+    """AnswerMatcher mirror: exact/alias, then guarded fuzzy."""
+    target = normalize(typed)
+    if not target:
+        return None
+    for e in bank:
+        if normalize(e["answer"]) == target:
+            return e
+        if any(normalize(al) == target for al in e["aliases"]):
+            return e
+    if len(target) <= 3:
+        return None
+    found = None
+    for e in bank:
+        for form in [e["answer"]] + e["aliases"]:
+            cand = normalize(form)
+            if not cand or cand[0] != target[0]:
+                continue
+            if levenshtein_rows(target, cand) == 1:
+                if found is not None and found["answer"] != e["answer"]:
+                    return None
+                found = e
+    return found
+
+
+class MatcherB:
+    """Independent matcher: form dictionary + full-matrix distance."""
+
+    def __init__(self, bank):
+        self.bank = bank
+        self.forms = {}
+        for e in bank:
+            for form in [e["answer"]] + e["aliases"]:
+                self.forms.setdefault(normalize(form), e)
+
+    def match(self, typed):
+        target = normalize(typed)
+        if not target:
+            return None
+        if target in self.forms:
+            return self.forms[target]
+        if len(target) <= 3:
+            return None
+        hits = set()
+        for form, e in self.forms.items():
+            if form and form[0] == target[0] \
+                    and levenshtein_matrix(target, form) == 1:
+                hits.add(e["answer"])
+        if len(hits) != 1:
+            return None
+        return next(e for e in self.bank if e["answer"] in hits)
+
+
+# ---------------------------------------------------------------- engines
+
+class EngineA:
+    def __init__(self, bank):
+        self.bank = bank
+        self.player = []   # (canonical, points)
+        self.house = []    # (canonical, points)
+        self._house_open()
+
+    def taken(self):
+        return {normalize(c) for c, _ in self.player + self.house
+                if c != PASS_MARKER}
+
+    def _next_house(self):
+        taken = self.taken()
+        for e in self.bank:
+            if normalize(e["answer"]) not in taken:
+                return e
+        return None
+
+    def _house_open(self):
+        e = self._next_house()
+        if e:
+            self.house.append((e["answer"], e["tier"]))
+
+    def _after_action(self):
+        if len(self.player) < 5:
+            e = self._next_house()
+            if e:
+                self.house.append((e["answer"], e["tier"]))
+
+    @property
+    def finished(self):
+        return len(self.player) >= 5
+
+    def submit(self, typed):
+        if self.finished:
+            return ("finished", None)
+        m = match_a(typed, self.bank)
+        if m is None:
+            return ("unknown", None)
+        if normalize(m["answer"]) in self.taken():
+            return ("taken", None)
+        self.player.append((m["answer"], m["tier"]))
+        self._after_action()
+        return ("accepted", m)
+
+    def pass_round(self):
+        if self.finished:
+            return ("finished", None)
+        self.player.append((PASS_MARKER, 0))
+        self._after_action()
+        return ("pass", None)
+
+
+class EngineB:
+    def __init__(self, bank):
+        self.bank = bank
+        self.matcher = MatcherB(bank)
+        self.player = []
+        self.house = []
+        self._house_open()
+
+    def taken_list(self):
+        return [normalize(c) for c, _ in self.player + self.house
+                if c != PASS_MARKER]
+
+    def _next_house(self):
+        taken = self.taken_list()
+        for idx, e in enumerate(self.bank):
+            if normalize(e["answer"]) not in taken:
+                return e
+        return None
+
+    def _house_open(self):
+        e = self._next_house()
+        if e:
+            self.house.append((e["answer"], e["tier"]))
+
+    def _after_action(self):
+        if len(self.player) < 5:
+            e = self._next_house()
+            if e:
+                self.house.append((e["answer"], e["tier"]))
+
+    @property
+    def finished(self):
+        return len(self.player) >= 5
+
+    def submit(self, typed):
+        if self.finished:
+            return ("finished", None)
+        m = self.matcher.match(typed)
+        if m is None:
+            return ("unknown", None)
+        if normalize(m["answer"]) in self.taken_list():
+            return ("taken", None)
+        self.player.append((m["answer"], m["tier"]))
+        self._after_action()
+        return ("accepted", m)
+
+    def pass_round(self):
+        if self.finished:
+            return ("finished", None)
+        self.player.append((PASS_MARKER, 0))
+        self._after_action()
+        return ("pass", None)
+
+
+# ------------------------------------------------------------------- main
+
+def one_edit_variant(rng, word):
+    """A one-edit variant of `word` keeping its first letter."""
+    w = normalize(word)
+    if len(w) <= 3:
+        return None
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    op = rng.randrange(3)
+    pos = rng.randrange(1, len(w)) if op != 2 else rng.randrange(1, len(w) + 1)
+    if op == 0:      # substitution
+        ch = rng.choice([c for c in letters if c != w[pos]])
+        return w[:pos] + ch + w[pos + 1:]
+    if op == 1:      # deletion
+        return w[:pos] + w[pos + 1:]
+    return w[:pos] + rng.choice(letters) + w[pos:]  # insertion
+
+
+def main():
+    rng = random.Random(SEED)
+    banks = parse_banks()
+    if len(banks) != 14 or any(len(b) != 42 for _, b in banks):
+        print(f"RESULT: FAIL — banks parsed: {len(banks)} categories, "
+              f"counts={[len(b) for _, b in banks]}")
+        return 1
+
+    counts = Counter()
+    cases = 0
+    draft_no = 0
+
+    def fail(kind, detail):
+        print(f"  FAIL  {kind}  {detail}")
+        print(f"RESULT: FAIL — at case {cases}")
+        sys.exit(1)
+
+    while cases < CASES:
+        name, bank = banks[draft_no % len(banks)]
+        draft_no += 1
+        a, b = EngineA(bank), EngineB(bank)
+        if a.house != b.house:
+            fail("house open divergence", f"{name}: A={a.house} B={b.house}")
+        while not a.finished and cases < CASES:
+            taken_norms = a.taken()
+            untaken = [e for e in bank
+                       if normalize(e["answer"]) not in taken_norms]
+            taken_entries = [e for e in bank
+                             if normalize(e["answer"]) in taken_norms]
+            roll = rng.random()
+            before = (list(a.player), list(a.house))
+            if roll < 0.15:
+                ra, rb = a.pass_round(), b.pass_round()
+                kind = "pass"
+                if ra != rb:
+                    fail("pass divergence", f"{name}: A={ra} B={rb}")
+                counts["passes"] += 1
+            else:
+                if roll < 0.55:
+                    typed = rng.choice(untaken)["answer"]
+                    kind = "exact pick"
+                elif roll < 0.65:
+                    aliased = [e for e in untaken if e["aliases"]]
+                    typed = rng.choice(rng.choice(aliased)["aliases"]) if aliased \
+                        else rng.choice(untaken)["answer"]
+                    kind = "alias pick"
+                elif roll < 0.75:
+                    base = rng.choice(untaken)["answer"]
+                    typed = one_edit_variant(rng, base) or base
+                    kind = "fuzzy pick"
+                elif roll < 0.88 and taken_entries:
+                    typed = rng.choice(taken_entries)["answer"]
+                    kind = "taken attempt"
+                else:
+                    typed = "qx" + "".join(
+                        rng.choice("abcdefghijklmnopqrstuvwxyz")
+                        for _ in range(6))
+                    if match_a(typed, bank) is not None:
+                        continue  # regenerate: not actually garbage
+                    kind = "unknown attempt"
+                ra, rb = a.submit(typed), b.submit(typed)
+                if ra[0] != rb[0]:
+                    fail("outcome divergence",
+                         f"{name}: typed={typed!r} A={ra[0]} B={rb[0]}")
+                if ra[0] == "accepted":
+                    if ra[1]["answer"] != rb[1]["answer"] \
+                            or ra[1]["tier"] != rb[1]["tier"]:
+                        fail("match divergence",
+                             f"{name}: typed={typed!r} A={ra[1]} B={rb[1]}")
+                    counts["accepted"] += 1
+                elif ra[0] == "taken":
+                    counts["refused taken"] += 1
+                    if (list(a.player), list(a.house)) != before:
+                        fail("taken refusal changed state", f"{name}: {typed!r}")
+                elif ra[0] == "unknown":
+                    counts["refused unknown"] += 1
+                    if (list(a.player), list(a.house)) != before:
+                        fail("unknown refusal changed state", f"{name}: {typed!r}")
+                counts[kind] += 1
+            cases += 1
+            counts["total"] += 1
+            # State agreement + house-pick correctness after every case.
+            if a.player != b.player or a.house != b.house:
+                fail("state divergence",
+                     f"{name}: A player={a.player} house={a.house} | "
+                     f"B player={b.player} house={b.house}")
+            taken_now = a.taken()
+            expected_house = []
+            sim_taken = set()
+            # Independent replay of the House sequence: the House's
+            # picks are fully determined by the order in which answers
+            # left the board — replay interleaved from both pick lists
+            # is order-sensitive, so instead verify the invariant:
+            # every house pick, at the moment it was made, was the
+            # first untaken entry. Equivalent check: house picks are a
+            # subsequence of the bank in order, and no untaken entry
+            # sits before a house pick unless a player took it.
+            house_norms = [normalize(c) for c, _ in a.house]
+            bank_norms = [normalize(e["answer"]) for e in bank]
+            if house_norms != [x for x in bank_norms if x in set(house_norms)]:
+                fail("house picks out of bank order", f"{name}: {house_norms}")
+            player_norms = {normalize(c) for c, _ in a.player
+                            if c != PASS_MARKER}
+            for hn in house_norms:
+                hi = bank_norms.index(hn)
+                for earlier in bank_norms[:hi]:
+                    if earlier not in taken_now and earlier not in house_norms:
+                        fail("house skipped an obvious answer",
+                             f"{name}: {earlier} was free before {hn}")
+            counts["house sequences verified"] += 1
+        if a.finished:
+            counts["drafts completed"] += 1
+            if len(a.player) != 5 or len(a.house) != 5:
+                fail("draft length",
+                     f"{name}: player={len(a.player)} house={len(a.house)}")
+            all_taken = [normalize(c) for c, _ in a.player + a.house
+                         if c != PASS_MARKER]
+            if len(all_taken) != len(set(all_taken)):
+                fail("canonical taken twice", f"{name}: {all_taken}")
+            ptotal = sum(p for _, p in a.player)
+            htotal = sum(p for _, p in a.house)
+            tier_of = {normalize(e["answer"]): e["tier"] for e in bank}
+            if ptotal != sum(tier_of[normalize(c)] if c != PASS_MARKER else 0
+                             for c, _ in a.player):
+                fail("player total mismatch", f"{name}: {ptotal}")
+            if htotal != sum(tier_of[normalize(c)] for c, _ in a.house):
+                fail("house total mismatch", f"{name}: {htotal}")
+            for c, p in a.player:
+                if c == PASS_MARKER and p != 0:
+                    fail("pass scored", f"{name}: pass worth {p}")
+
+    print("Draft Five stress bed:")
+    for name_ in ("accepted", "refused taken", "refused unknown", "passes",
+                  "drafts completed"):
+        print(f"  PASS  {name_}  {counts[name_]}")
+    print(f"RESULT: PASS — {counts['total']}/5,000 action checks, "
+          f"{counts['drafts completed']} drafts completed, "
+          f"house sequence verified after every action")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
