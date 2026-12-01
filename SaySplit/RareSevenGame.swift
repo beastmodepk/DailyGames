@@ -145,6 +145,18 @@ struct RareSevenView: View {
                 Spacer(minLength: 0)
             }
         }
+        // Explicit full-screen background (Item 4 fix, extended to
+        // Rare Seven at the user's order — same defect as Draft
+        // Five, same shared pattern: both typed-answer games painted
+        // NO background of their own, so when the keyboard opens for
+        // the answer field and the layout shrinks, the unpainted
+        // area above the keyboard showed through as BLACK). The
+        // system background now fills the entire screen — ignoring
+        // the safe area, so it also covers the region the tab
+        // scaffold insets — and the prompt card, countdown ring and
+        // progress stay visible above the field while typing.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .onAppear {
             loadGame()
             refreshAccess()
