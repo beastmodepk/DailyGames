@@ -184,6 +184,58 @@ struct DatePagerView: View {
     }
 }
 
+/// The last-5-days countdown — the ONLY free-days text a game screen
+/// ever shows. During the normal free period game screens show
+/// nothing about the allowance at all; the full counter ("Free days
+/// used: X of 15 · Y free days left") lives on the Account screen
+/// only. Once 5 or fewer free days remain, this warning appears
+/// under the pager on every game screen, driven by the same
+/// PremiumAccess state the Account screen reads, so they never
+/// disagree.
+struct FreeDaysCountdownView: View {
+    let freeDaysLeft: Int
+
+    var body: some View {
+        Text(freeDaysLeft == 1 ? "1 free day left" : "\(freeDaysLeft) free days left")
+            .font(.caption.bold())
+            .foregroundStyle(.orange)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(Color.orange.opacity(0.12))
+            .clipShape(Capsule())
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// Lock screen for the games that have NO premium product of their
+/// own (Deep Cuts, The Draft). Deliberately generic: no price, no
+/// Buy button — their premium terms are an open decision, not
+/// something to invent in the UI.
+struct UnpricedPremiumLockView: View {
+    let gameTitle: String
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "lock.fill")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text("\(gameTitle) is locked")
+                .font(.title3.bold())
+            Text("You've used your 15 free days of play. Premium for this game is coming soon.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Text("Your progress and history are safe — they're waiting in the Account tab.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(20)
+        .background(Color.gray.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+}
+
 /// Shown in place of a game board once the 15 free played days are
 /// used up and that game's premium isn't owned. Premium is per game:
 /// $3 once, yours for life — not a subscription. The Buy button is a

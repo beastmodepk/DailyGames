@@ -37,11 +37,12 @@ struct WordleView: View {
 
             DatePagerView(selectedDate: $selectedDate)
 
-            Text(access.counterText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
+            // No free-days counter on the game screen — the full
+            // status lives on the Account screen. Only the last-5-days
+            // countdown appears here.
+            if access.showCountdownWarning {
+                FreeDaysCountdownView(freeDaysLeft: access.freeDaysLeft)
+            }
 
             // Board + keyboard sit as ONE group, centred vertically in
             // the space left under the header — equal spacers above

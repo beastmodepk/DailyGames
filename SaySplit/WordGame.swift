@@ -220,6 +220,17 @@ struct PremiumSnapshot: Equatable {
     var counterText: String {
         "Free days used: \(usedDays) of \(PremiumAccess.freeDayLimit) · \(freeDaysLeft) free days left"
     }
+    /// Game screens carry NO free-days text during the normal free
+    /// period — the full counter lives on the Account screen only.
+    /// The one exception is the last-5-days countdown: once 5 or
+    /// fewer free days remain (and this game's premium isn't owned),
+    /// game screens show the countdown warning below.
+    var showCountdownWarning: Bool {
+        !isPremium && freeDaysLeft <= PremiumAccess.countdownThreshold
+    }
+    var countdownText: String {
+        freeDaysLeft == 1 ? "1 free day left" : "\(freeDaysLeft) free days left"
+    }
 }
 
 /// Free-days allowance + per-game premium ownership, stored per account
@@ -245,6 +256,9 @@ struct PremiumSnapshot: Equatable {
 /// flow in front of it; nothing else changes.
 enum PremiumAccess {
     static let freeDayLimit = 15
+    /// At or below this many free days left, game screens show the
+    /// countdown warning; above it they show no free-days text at all.
+    static let countdownThreshold = 5
 
     private static func key(_ field: String) -> String {
         "acct.\(AuthManager.currentStorageKey).premium.\(field)"
@@ -283,6 +297,23 @@ enum PremiumAccess {
         if isPremium(game) { return true }
         if playedDateKeys().contains(GameCalendar.key(for: date)) { return true }
         return usedDays < freeDayLimit
+    }
+
+    /// Access for the games with NO premium product of their own
+    /// (Deep Cuts, The Draft): same shared played-dates pool — a date
+    /// already counted stays playable, and new dates are playable
+    /// while free days remain. After that they lock with a generic
+    /// message: no price and no purchase exists for them yet (their
+    /// premium terms are an open decision, deliberately not invented).
+    static func canPlayUnpriced(on date: Date) -> Bool {
+        if playedDateKeys().contains(GameCalendar.key(for: date)) { return true }
+        return usedDays < freeDayLimit
+    }
+
+    /// The last-5-days countdown for an unpriced game (no premium can
+    /// be owned, so the warning runs right down to 0).
+    static var showUnpricedCountdownWarning: Bool {
+        freeDaysLeft <= countdownThreshold
     }
 
     static func snapshot(game: PremiumGame, on date: Date) -> PremiumSnapshot {
