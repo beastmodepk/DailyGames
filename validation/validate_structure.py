@@ -635,7 +635,8 @@ check("Draft Five: answer entry pinned OUTSIDE the ScrollView (scrolled board ho
       and "TextField(" in df_input
       and "if !dayState.finished {\n                    inputSection" in df_src,
       "")
-r6_body = swift_block(r6_src, "var body: some View {")r6_card = swift_block(r6_src, "private func promptCard")
+r6_body = swift_block(r6_src, "var body: some View {")
+r6_card = swift_block(r6_src, "private func promptCard")
 r6_entry = swift_block(r6_src, "private var entryPanel")
 check("Rare Six: answer entry pinned OUTSIDE any ScrollView (body wraps playContent in no ScrollView; card holds no field)",
       "ScrollView {" not in r6_body
