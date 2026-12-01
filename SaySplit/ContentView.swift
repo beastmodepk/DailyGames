@@ -36,8 +36,30 @@ import SwiftUI
 /// Header = resolved-top + 24; content end = resolved-bottom + 96
 /// (the ~64pt floating pill plus a clear gap), mirroring the Muse
 /// web app's shared container (max() floor + safe-area insets).
+///
+/// Tab selection lives in explicit @State (Build 211 fix): the two
+/// typed-answer games (Draft Five, Rare Seven) are the only screens
+/// with a system TextField, and tapping their answer field raises
+/// the keyboard — the window relayout makes WindowSafeAreaProbe
+/// report, which writes the inset @State above and re-renders this
+/// scaffold. A TabView with NO selection binding keeps its selection
+/// as internal view state, and that rebuild dropped it back to the
+/// default first tab: the user was kicked to Word Trio the moment
+/// they went to type an answer. With the selection held in
+/// ContentView's own @State and every tab .tag-ed, the selection is
+/// stable state that survives re-renders, keyboard show/hide, and
+/// in-game state changes. The probe also now reports only when the
+/// insets actually change, so layout churn no longer writes state
+/// (and re-renders this scaffold) on every pass.
 struct ContentView: View {
+    /// The five tabs; selection is explicit state, never TabView's
+    /// internal default (see header comment).
+    private enum Tab: Hashable {
+        case wordTrio, groupFour, draftFive, rareSeven, account
+    }
+
     @EnvironmentObject private var auth: AuthManager
+    @State private var selectedTab: Tab = .wordTrio
     @State private var selectedDate: Date = GameCalendar.today
     @State private var windowTopInset: CGFloat = 0
     @State private var windowBottomInset: CGFloat = 0
@@ -55,28 +77,33 @@ struct ContentView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            TabView {
+            TabView(selection: $selectedTab) {
                 WordleView(selectedDate: $selectedDate)
                     .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                     .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .tag(Tab.wordTrio)
                     .tabItem { Label("Word Trio", systemImage: "square.grid.3x3.fill") }
                 ConnectionsView(selectedDate: $selectedDate)
                     .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                     .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .tag(Tab.groupFour)
                     .tabItem { Label("Group Four", systemImage: "square.grid.2x2.fill") }
                 DraftFiveView(selectedDate: $selectedDate)
                     .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                     .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .tag(Tab.draftFive)
                     .tabItem { Label("Draft Five", systemImage: "list.number") }
                 RareSevenView(selectedDate: $selectedDate)
                     .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                     .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .tag(Tab.rareSeven)
                     .tabItem { Label("Rare Seven", systemImage: "text.badge.star") }
                 AccountView()
+                    .tag(Tab.account)
                     .tabItem { Label("Account", systemImage: "person.circle") }
             }
             .background(
@@ -111,9 +138,18 @@ private struct WindowSafeAreaProbe: UIViewRepresentable {
 
     final class ProbeView: UIView {
         var onChange: ((CGFloat, CGFloat) -> Void)?
+        private var lastReported: (top: CGFloat, bottom: CGFloat)?
 
         func report() {
             let insets = window?.safeAreaInsets ?? safeAreaInsets
+            // Report only real changes: this fires on every layout
+            // pass (including keyboard show/hide), and an unchanged
+            // report would still write @State in ContentView and
+            // re-render the whole tab scaffold for nothing.
+            if let last = lastReported, last.top == insets.top, last.bottom == insets.bottom {
+                return
+            }
+            lastReported = (insets.top, insets.bottom)
             onChange?(insets.top, insets.bottom)
         }
 
