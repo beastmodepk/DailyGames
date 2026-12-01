@@ -4,13 +4,13 @@ struct ConnectionsGroup: Equatable, Identifiable {
     var id: String { category }
     let category: String
     let words: [String]
-    let level: Int // 0 yellow, 1 green, 2 blue, 3 purple
+    let level: Int // 0 butter, 1 sage, 2 powder blue, 3 lavender (calm palette, Item E)
     var color: Color {
         switch level {
-        case 0: return Color.yellow.opacity(0.85)
-        case 1: return Color.green.opacity(0.75)
-        case 2: return Color.blue.opacity(0.65)
-        case 3: return Color.purple.opacity(0.65)
+        case 0: return Color(red: 0.93, green: 0.85, blue: 0.60)
+        case 1: return Color(red: 0.62, green: 0.76, blue: 0.60)
+        case 2: return Color(red: 0.62, green: 0.76, blue: 0.88)
+        case 3: return Color(red: 0.78, green: 0.70, blue: 0.88)
         default: return Color.gray
         }
     }

@@ -211,11 +211,14 @@ struct WordleView: View {
     }
 
     private func color(for state: LetterState) -> Color {
+        // Calm palette (Item E): sage / soft sand / soft grey-blue —
+        // softer than the stock green/yellow/gray, still clearly
+        // distinguishable from each other.
         switch state {
         case .unknown: return Color.clear
-        case .absent: return Color.gray
-        case .present: return Color.yellow.opacity(0.85)
-        case .correct: return Color.green
+        case .absent: return Color(red: 0.62, green: 0.66, blue: 0.70)
+        case .present: return Color(red: 0.85, green: 0.72, blue: 0.45)
+        case .correct: return Color(red: 0.45, green: 0.62, blue: 0.47)
         }
     }
 
@@ -342,10 +345,11 @@ struct WordleKeyView: View {
     let action: () -> Void
 
     private var backgroundColor: Color {
+        // Calm palette (Item E) — same hues as the board tiles.
         switch state {
-        case .correct: return Color.green
-        case .present: return Color.yellow.opacity(0.85)
-        case .absent: return Color.gray
+        case .correct: return Color(red: 0.45, green: 0.62, blue: 0.47)
+        case .present: return Color(red: 0.85, green: 0.72, blue: 0.45)
+        case .absent: return Color(red: 0.62, green: 0.66, blue: 0.70)
         case nil, .unknown: return Color.gray.opacity(0.15)
         }
     }
