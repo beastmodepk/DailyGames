@@ -2,10 +2,11 @@ import SwiftUI
 
 /// Word Games root: four games in one app — Word Trio, Group Four,
 /// Draft Five, Seven Skies — plus Account. Each game screen carries
-/// its own header, then the date pager under it — so the pager lives
-/// with the game it pages. (Word Trio's header is just its
+/// its own header and date pager. (Word Trio's header is just its
 /// Easy/Medium/Hard selector — it has no title; the tab bar names
-/// it. The other three games keep their titles.)
+/// it — and its pager sits ABOVE the selector, per the user's
+/// 2026-12-01 order: date up, levels down. The other games keep
+/// title, then pager.)
 /// TestFlight Test Information: No account needed — open app, the Word Trio
 /// tab has 3 daily words Easy/Medium/Hard, the Group Four tab is the
 /// grouping game, Draft Five is the draft against the House, and

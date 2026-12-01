@@ -635,13 +635,24 @@ check("Draft Five: answer entry pinned OUTSIDE the ScrollView (scrolled board ho
       and "TextField(" in df_input
       and "if !dayState.finished {\n                    inputSection" in df_src,
       "")
-r6_body = swift_block(r6_src, "var body: some View {")
-r6_card = swift_block(r6_src, "private func promptCard")
+r6_body = swift_block(r6_src, "var body: some View {")r6_card = swift_block(r6_src, "private func promptCard")
 r6_entry = swift_block(r6_src, "private var entryPanel")
 check("Rare Six: answer entry pinned OUTSIDE any ScrollView (body wraps playContent in no ScrollView; card holds no field)",
       "ScrollView {" not in r6_body
       and "TextField(" not in r6_card and "Lock In Answer" not in r6_card
       and "TextField(" in r6_entry and "Lock In Answer" in r6_entry,
+      "")
+# Header order (user's order, 2026-12-01): the DATE PAGER sits
+# ABOVE the level selector — Word Trio's Easy/Medium/Hard picker
+# moved under the pager. Group Four's Normal/Hard toggle already
+# sits below its pager (inside the centred game group), and no
+# other game has a level/mode selector, so Word Trio is the only
+# swap; this check pins the pager-first order in its body.
+wt_src = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
+wt_body = swift_block(wt_src, "var body: some View {")
+check("Word Trio: date pager ABOVE the Easy/Medium/Hard selector in the header",
+      wt_body.index("DatePagerView(selectedDate: $selectedDate)")
+      < wt_body.index("\n            header\n"),
       "")
 
 print()

@@ -40,9 +40,9 @@ struct WordleView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            header
-
             DatePagerView(selectedDate: $selectedDate)
+
+            header
 
             // No free-days counter on the game screen — the full
             // status lives on the Account screen. Only the last-5-days
@@ -111,10 +111,11 @@ struct WordleView: View {
     /// Header block: the Easy / Medium / Hard selector only. There
     /// is deliberately NO "Word Trio" title here — the tab bar
     /// already names the game (the other games keep their titles;
-    /// this removal is Word Trio only). The selector is now the
-    /// topmost element, and the scaffold's top inset in ContentView
-    /// (safe-area + 24) is unchanged, so it keeps exactly the
-    /// clearance the title had.
+    /// this removal is Word Trio only). The DATE PAGER sits above
+    /// the selector (user's order, 2026-12-01: "move the date up
+    /// and the levels down") — the pager is the topmost element and
+    /// keeps the scaffold's top clearance (safe-area + 24 in
+    /// ContentView, unchanged); the selector sits directly under it.
     private var header: some View {
         Picker("Difficulty", selection: $difficulty) {
             ForEach(WordDifficulty.allCases) { d in Text(d.title).tag(d) }
