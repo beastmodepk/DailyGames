@@ -68,10 +68,19 @@ struct WordleView: View {
                         hardModeToggle
                     }
                     if proHardActive && !access.isPro {
-                        ProGateView(featureLabel: "Pro Hard") {
-                            PremiumAccess.buyProTestPurchase()
-                            refreshAccess()
-                            loadGame()
+                        // Item D: Pro Hard is visible but BLOCKED for
+                        // non-Pro — perks card ON TOP, the board
+                        // rendered underneath, dimmed and
+                        // non-interactive. Pro owners play normally.
+                        ScrollView {
+                            VStack(spacing: 14) {
+                                ProPerksCard {
+                                    PremiumAccess.buyProTestPurchase()
+                                    refreshAccess()
+                                    loadGame()
+                                }
+                                blockedBoard
+                            }
                         }
                     } else {
                         gameGroup
@@ -117,10 +126,12 @@ struct WordleView: View {
     }
 
     /// Hard / Pro Hard switch, shown only on the Hard difficulty —
-    /// mirrors the Muse testbed's ProModeToggle. Pro Hard answers
-    /// come from the twin-verified Pro bank (ProGames.swift): every
-    /// answer has a look-alike twin one letter off. Pro progress is
-    /// saved separately from the standard Hard board.
+    /// the clearly-labelled "Pro Hard" entry alongside Easy / Medium
+    /// / Hard. Pro Hard answers come from the twin-verified Pro bank
+    /// (ProGames.swift): every answer has a look-alike twin one
+    /// letter off. Pro progress is saved separately from the
+    /// standard Hard board. Non-Pro users can open Pro Hard and see
+    /// the board, blocked (see blockedBoard); Pro owners play it.
     private var hardModeToggle: some View {
         VStack(spacing: 6) {
             Picker("Hard variant", selection: $proHard) {
@@ -135,6 +146,24 @@ struct WordleView: View {
                     .multilineTextAlignment(.center)
             }
         }
+    }
+
+    /// The Pro Hard board as a non-Pro user sees it: rendered
+    /// visible yet non-interactive — input disabled, dimmed and
+    /// softened, with a lock chip over it. The perks card above it
+    /// carries the upgrade pitch and the purchase button.
+    private var blockedBoard: some View {
+        gameGroup
+            .disabled(true)
+            .opacity(0.5)
+            .blur(radius: 1.2)
+            .overlay {
+                Label("Pro only", systemImage: "lock.fill")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .glassSurface(cornerRadius: 999)
+            }
     }
 
     private var gameGroup: some View {

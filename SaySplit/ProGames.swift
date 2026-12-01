@@ -163,35 +163,54 @@ enum ProConnectionsProgress {
 /// testbed's ProGate: what Pro unlocks, the single price, and the
 /// test-purchase button. (The day-16 lock screens keep using
 /// ProLockView; this gate is only for the Pro decoy features.)
-struct ProGateView: View {
-    let featureLabel: String
+/// The in-context Pro pitch shown ON TOP of a blocked Pro board
+/// (Item D): the Pro variants are presented as a visible-but-blocked
+/// Hard mode — a non-Pro user opens Hard / Pro Hard, SEES the puzzle
+/// rendered underneath (dimmed, blurred, non-interactive), and gets
+/// this perks card above it with the purchase button right there.
+/// Pro owners never see it: their boards play normally. (The plain
+/// day-16 lock screen is a different view — ProLockView — and is
+/// unchanged.)
+struct ProPerksCard: View {
     let onBuy: () -> Void
 
+    /// Every claim is a real perk of the unified model: one Pro fee
+    /// ($3/month) covering unlimited play in all four games plus the
+    /// two Pro variants. Keep this list truthful to PremiumAccess.
+    static let perks = [
+        "Unlimited play in all four games after your 15 free days",
+        "Group Four Hard puzzles with decoy words that belong to only one group",
+        "Word Trio Pro Hard — every answer has a look-alike twin",
+        "Draft Five and Seven Skies included",
+        "One single fee — $3/month, everything covered",
+    ]
+
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "lock.fill")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
-            Text("\(featureLabel) is a Pro feature")
-                .font(.title3.bold())
-            Text("Pro unlocks the decoy features — Group Four Pro puzzles and Word Trio Pro Hard — plus unlimited play in all four games once your 15 free days are used up.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Text("Pro — $3/month")
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "lock.fill")
+                    .foregroundStyle(.secondary)
+                Text("Upgrade to Pro to use it")
+                    .font(.headline)
+            }
+            ForEach(Self.perks, id: \.self) { perk in
+                HStack(alignment: .top, spacing: 6) {
+                    Text("•").font(.caption.bold())
+                    Text(perk).font(.caption)
+                }
+            }
             Button(action: onBuy) {
-                Text("Buy Pro — $3/month")
+                Text("Go Pro — $3/month")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 4)
             }
             .buttonStyle(.borderedProminent)
             Text("Test purchase — no charge")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(20)
-        .glassSurface(cornerRadius: 20)
+        .padding(14)
+        .glassSurface(cornerRadius: 16)
     }
 }

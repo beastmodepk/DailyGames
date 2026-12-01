@@ -173,9 +173,20 @@ struct ConnectionsView: View {
                 VStack(spacing: 12) {
                     modeToggle
                     if proMode && !access.isPro {
-                        ProGateView(featureLabel: "Pro puzzles") {
-                            PremiumAccess.buyProTestPurchase()
-                            refreshAccess()
+                        // Item D: Hard is visible but BLOCKED for
+                        // non-Pro — the perks card sits ON TOP of the
+                        // puzzle (above it, same screen) and the
+                        // puzzle itself renders underneath, dimmed
+                        // and non-interactive. A ScrollView keeps
+                        // card + board reachable on smaller phones.
+                        ScrollView {
+                            VStack(spacing: 12) {
+                                ProPerksCard {
+                                    PremiumAccess.buyProTestPurchase()
+                                    refreshAccess()
+                                }
+                                blockedBoard
+                            }
                         }
                     } else {
                         gameGroup
@@ -211,26 +222,45 @@ struct ConnectionsView: View {
             .padding(.horizontal)
     }
 
-    /// Standard / Pro switch — mirrors the Muse testbed's
-    /// ProModeToggle. The Pro set is the decoy set: in every Pro
-    /// puzzle the final group hides 2 words that look like they
-    /// belong to another group in the same puzzle (the audited decoy
-    /// table lives in ProGames.swift). Pro progress is saved
-    /// separately from the standard board.
+    /// Normal / Hard switch (Item D presentation; Hard is the Pro
+    /// decoy set). In every Hard puzzle the final group hides 2 words
+    /// that look like they belong to another group in the same puzzle
+    /// (the audited decoy table lives in ProGames.swift). Hard
+    /// progress is saved separately from the Normal board. Non-Pro
+    /// users can open Hard and see the puzzle, blocked (see
+    /// blockedBoard); Pro owners play it normally.
     private var modeToggle: some View {
         VStack(spacing: 6) {
             Picker("Puzzle set", selection: $proMode) {
-                Text("Standard").tag(false)
-                Text("Pro puzzles").tag(true)
+                Text("Normal").tag(false)
+                Text("Hard").tag(true)
             }
             .pickerStyle(.segmented)
             .onChange(of: proMode) { _, _ in loadGame() }
             if proMode {
-                Text("Pro: the last group hides 2 decoys — words that look like they belong elsewhere.")
+                Text("Hard: the last group hides 2 decoys — words that look like they belong elsewhere.")
                     .font(.footnote).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
         }
+    }
+
+    /// The Hard board as a non-Pro user sees it: the real puzzle,
+    /// rendered visible yet non-interactive — input disabled, dimmed
+    /// and softened, with a lock chip over it. The perks card above
+    /// it (in the body) carries the upgrade pitch and purchase.
+    private var blockedBoard: some View {
+        gameGroup
+            .disabled(true)
+            .opacity(0.5)
+            .blur(radius: 1.2)
+            .overlay {
+                Label("Pro only", systemImage: "lock.fill")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .glassSurface(cornerRadius: 999)
+            }
     }
 
     private var gameGroup: some View {
