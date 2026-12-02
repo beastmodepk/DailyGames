@@ -60,6 +60,28 @@ struct ContentView: View {
     /// internal default (see header comment).
     private enum Tab: Hashable {
         case wordTrio, groupFour, draftFive, rareSix, rareSeven, account
+
+        var title: String {
+            switch self {
+            case .wordTrio: return "Word Trio"
+            case .groupFour: return "Group Four"
+            case .draftFive: return "Draft Five"
+            case .rareSix: return "Rare Six"
+            case .rareSeven: return "Seven Skies"
+            case .account: return "Account"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .wordTrio: return "square.grid.3x3.fill"
+            case .groupFour: return "square.grid.2x2.fill"
+            case .draftFive: return "list.number"
+            case .rareSix: return "text.badge.star"
+            case .rareSeven: return "airplane"
+            case .account: return "person.circle"
+            }
+        }
     }
 
     @EnvironmentObject private var auth: AuthManager
@@ -68,6 +90,29 @@ struct ContentView: View {
     @State private var selectedDate: Date = GameCalendar.today
     @State private var windowTopInset: CGFloat = 0
     @State private var windowBottomInset: CGFloat = 0
+    /// The wheel's centred slot (wheel mode only). It tracks the
+    /// swipe; `selectedTab` follows it once the scroll settles.
+    @State private var wheelPosition: Tab?
+    @State private var wheelSettleTask: Task<Void, Never>?
+
+    /// The navigation items in order: Word Trio, the enabled
+    /// optional games, Account LAST. A disabled game appears in
+    /// neither nav mode (the same rule the tabs always had).
+    private var navItems: [Tab] {
+        var items: [Tab] = [.wordTrio]
+        if gamePrefs.isEnabled(.groupFour) { items.append(.groupFour) }
+        if gamePrefs.isEnabled(.draftFive) { items.append(.draftFive) }
+        if gamePrefs.isEnabled(.rareSix) { items.append(.rareSix) }
+        if gamePrefs.isEnabled(.rareSeven) { items.append(.rareSeven) }
+        items.append(.account)
+        return items
+    }
+
+    /// Overflow rule (user-approved wheel, 2026-12-02): the classic
+    /// tab pill shows while the items fit comfortably — up to 5
+    /// items. At 6 items (all five games + Account) the pill would
+    /// crowd, so the wheel replaces it in the same bottom slot.
+    private var useWheel: Bool { navItems.count > 5 }
 
     /// Maps a tab to its optional game, for the selection guard.
     private func optionalGame(for tab: Tab) -> OptionalGame? {
@@ -126,6 +171,7 @@ struct ContentView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            ZStack(alignment: .bottom) {
             TabView(selection: $selectedTab) {
                 WordleView(selectedDate: $selectedDate)
                     .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
@@ -173,9 +219,21 @@ struct ContentView: View {
                     .tag(Tab.account)
                     .tabItem { Label("Account", systemImage: "person.circle") }
             }
+            // In wheel mode the system tab bar hides and the wheel
+            // (below, same bottom slot) takes its place.
+            .toolbarVisibility(useWheel ? .hidden : .visible, for: .tabBar)
             // Deep links from the home-screen widget
             // (wordgames://game/<id>, wordgames://home).
             .onOpenURL { url in handleDeepLink(url) }
+            // Whatever sets the selection (deep link, the disabled
+            // guard, a tab tap), the wheel follows it — deep links
+            // resolve identically in both nav modes.
+            .onChange(of: selectedTab) { _, new in
+                if useWheel, wheelPosition != new { wheelPosition = new }
+            }
+            .onChange(of: useWheel) { _, wheel in
+                if wheel { wheelPosition = selectedTab }
+            }
             // If the selected tab's game just got disabled in
             // Profile, fall back to Word Trio (the always-on game).
             .onChange(of: gamePrefs.enabled) { _, _ in guardSelectedTab() }
@@ -189,6 +247,86 @@ struct ContentView: View {
                     windowBottomInset = bottom
                 }
             )
+
+            if useWheel {
+                wheelBar
+                    .padding(.bottom, max(proxy.safeAreaInsets.bottom, windowBottomInset) + 4)
+            }
+            }
+        }
+    }
+
+    // MARK: - Overflow wheel (replaces the tab pill when crowded)
+
+    /// The CoD-style weapon wheel: a snap-scrolling strip of
+    /// circular slots in the SAME bottom slot the tab pill occupies.
+    /// The user swipes; the slot in the centre is enlarged/accented
+    /// and becomes the current game when the scroll SETTLES (a
+    /// short quiet period after the last centre change), so passing
+    /// over a game mid-swipe never equips it. Equipping writes the
+    /// very same `selectedTab` state a tab tap writes — there is no
+    /// second selection state. The current game's plain name shows
+    /// above the strip (name only, no extra words). Tapping a slot
+    /// equips it immediately.
+    private var wheelBar: some View {
+        VStack(spacing: 6) {
+            Text((wheelPosition ?? selectedTab).title)
+                .font(.subheadline.bold())
+            GeometryReader { geo in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) {
+                        ForEach(navItems, id: \.self) { tab in
+                            wheelSlot(tab)
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, max(0, geo.size.width / 2 - 28))
+                }
+                .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+                .scrollPosition(id: $wheelPosition)
+            }
+            .frame(height: 64)
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+        .glassSurface(cornerRadius: 24)
+        .padding(.horizontal, 12)
+        .onAppear { if wheelPosition == nil { wheelPosition = selectedTab } }
+        .onChange(of: wheelPosition) { _, new in onWheelPositionChanged(new) }
+    }
+
+    private func wheelSlot(_ tab: Tab) -> some View {
+        let centred = (wheelPosition ?? selectedTab) == tab
+        return Button {
+            wheelPosition = tab
+            selectedTab = tab
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(centred ? Color.accentColor : Color.secondary.opacity(0.25))
+                    .frame(width: 56, height: 56)
+                Image(systemName: tab.icon)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(centred ? Color.white : Color.primary)
+            }
+            .scaleEffect(centred ? 1.18 : 0.92)
+            .opacity(centred ? 1 : 0.75)
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: centred)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+    }
+
+    /// Equip-on-settle: a centre change starts a short quiet timer;
+    /// only if the wheel is still centred on the same slot when it
+    /// fires does that slot become the current game.
+    private func onWheelPositionChanged(_ tab: Tab?) {
+        guard useWheel, let tab else { return }
+        wheelSettleTask?.cancel()
+        wheelSettleTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 220_000_000)
+            guard !Task.isCancelled else { return }
+            if selectedTab != tab { selectedTab = tab }
         }
     }
 }
