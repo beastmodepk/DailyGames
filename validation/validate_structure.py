@@ -540,14 +540,14 @@ check("Pro wiring: Group Four Hard and Word Trio Pro Hard present the in-context
       and 'Text("Normal")' in conn_src and 'Text("Hard")' in conn_src,
       "")
 pro_src = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
-check("Pro perks card: all five real perks listed verbatim (unified model, five games) + upgrade pitch",
+check("Pro perks card: real perks listed verbatim (decoy advertising bullets REMOVED 2026-12-02 — copy only, variants stay playable) + upgrade pitch",
       all(s in pro_src for s in [
           "Unlimited play in all games after your 20 free games",
-          "Group Four Hard puzzles with decoy words that belong to only one group",
-          "Word Trio Pro Hard — every answer has a look-alike twin",
           "Draft Five, Rare Six and Seven Skies included",
           "One single fee — $3/month, everything covered",
-          "Upgrade to Pro to use it"]),
+          "Upgrade to Pro to use it"])
+      and "Group Four Hard puzzles with decoy words" not in pro_src.split("static let perks = [")[1].split("]")[0]
+      and "look-alike twin" not in pro_src.split("static let perks = [")[1].split("]")[0],
       "")
 
 # 15c. Rare Six (the timed prompt game): exact-token bank audit
@@ -783,6 +783,43 @@ check("Free games: user-facing copy updated (Account paragraph, lock screen, blo
       and "free for 15 days" not in all_src
       and "You've used your 15 free days" not in all_src
       and "after your 15 free days" not in all_src,
+      "")
+
+# Rename + decoy-copy removal (user's changes, 2026-12-02): the
+# display name is "Daily Games" everywhere user-facing; technical
+# identifiers (bundle id, scheme, slug, URL scheme, type names)
+# are untouched. No Pro SALES copy mentions decoys; the in-game
+# Hard-mode description is gameplay text, not sales copy, and the
+# Pro Hard variants stay built and playable.
+plist_src = open(os.path.join(ROOT, "SaySplit", "Info.plist")).read()
+widget_plist_src = open(os.path.join(ROOT, "WordGamesWidget", "Info.plist")).read()
+widget_src = open(os.path.join(ROOT, "WordGamesWidget", "WordGamesWidget.swift")).read()
+reminders_src = open(os.path.join(ROOT, "SaySplit", "Reminders.swift")).read()
+readme_src = open(os.path.join(ROOT, "README.md")).read()
+publishing_src = open(os.path.join(ROOT, "docs", "PUBLISHING.md")).read()
+check("Rename: display name 'Daily Games' in both plists, Account header/About/Pro card, widget strings, reminder title, README + PUBLISHING titles",
+      "<string>Daily Games</string>" in plist_src
+      and "<string>Daily Games</string>" in widget_plist_src
+      and 'Text("Daily Games")' in acct_src and "Daily Games — five daily games" in acct_src
+      and 'Text("Daily Games Pro")' in acct_src
+      and 'Text("Daily Games")' in widget_src and "Daily Games — Today" in widget_src
+      and 'content.title = "Daily Games"' in reminders_src
+      and "# Daily Games" in readme_src and "# Daily Games" in publishing_src
+      and 'Text("Word Games")' not in all_src and '"Word Games Pro"' not in all_src,
+      "")
+check("Decoy copy: no Pro SALES copy mentions decoys — final Account paragraph + Pro card subtext + lock screen verbatim",
+      "Daily Games is free for your first 20 games" in acct_src
+      and "unlimited play in every game — $3/month" in acct_src
+      and '"$3/month — every game, unlimited play"' in acct_src
+      and "Pro decoy puzzles included" not in acct_src
+      and "plus the Pro decoy puzzles" not in acct_src
+      and "plus the Pro decoy puzzles" not in content_src
+      and "Pro unlocks every game — unlimited play." in content_src,
+      "")
+check("Pro progress bar: slim bar under the Account counter, filled to usedGames / freeGameLimit, no extra text",
+      "premiumFraction" in acct_src
+      and "Double(PremiumAccess.usedGames) / Double(PremiumAccess.freeGameLimit)" in acct_src
+      and ".frame(height: 6)" in acct_src,
       "")
 
 # Header order (user's order, 2026-12-01): the DATE PAGER sits
