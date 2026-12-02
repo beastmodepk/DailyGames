@@ -669,7 +669,7 @@ struct OnboardingView: View {
             Text("What games are you interested in?")
                 .font(.title2.bold())
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Pick as many as you like — they'll be waiting on your home screen. Change them anytime in Profile.")
+            Text("Opt into as many as you like — a game that's on also gets its daily reminders (9 AM · 1 PM · 7 PM). Change them anytime in Profile.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -782,6 +782,14 @@ struct OnboardingView: View {
     /// name, and the once-only gate is set. ContentView is created
     /// fresh after this (the app root swaps to it), so its
     /// GamePreferences reads these flags on first load.
+    ///
+    /// Picking a game opts into the game AND its daily reminders
+    /// together (the reminders merge — there is no separate
+    /// reminders switch anywhere), so tapping Continue with at
+    /// least one game on is a permission-prime moment: permission
+    /// is requested here, and the scheduler syncs with the final
+    /// picks once the user answers. With nothing picked, no
+    /// request happens — it waits for the first in-app toggle-on.
     private func finishFlow() {
         for row in gameRows {
             if let game = row.game {
@@ -790,6 +798,11 @@ struct OnboardingView: View {
         }
         auth.setDisplayName(name)
         OnboardingGate.markCompleted()
+        if wordTrioPicked || picks.values.contains(true) {
+            ReminderScheduler.requestPermissionThenSync()
+        } else {
+            ReminderScheduler.sync()
+        }
         step = 3
     }
 }
