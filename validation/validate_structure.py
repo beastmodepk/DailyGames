@@ -542,7 +542,7 @@ check("Pro wiring: Group Four Hard and Word Trio Pro Hard present the in-context
 pro_src = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
 check("Pro perks card: all five real perks listed verbatim (unified model, five games) + upgrade pitch",
       all(s in pro_src for s in [
-          "Unlimited play in all five games after your 15 free days",
+          "Unlimited play in all games after your 20 free games",
           "Group Four Hard puzzles with decoy words that belong to only one group",
           "Word Trio Pro Hard — every answer has a look-alike twin",
           "Draft Five, Rare Six and Seven Skies included",
@@ -731,6 +731,60 @@ check("Onboarding picker (iOS): only the five iOS games in the approved order, W
       and "auth.setDisplayName(name)" in ob_src and "func setDisplayName" in auth_src,
       "")
 
+# Free-games model (user's change, 2026-12-02): the cap is 20 free
+# GAMES counted per (game, date) — never days. These checks pin the
+# constant, the counting entry points in all five games, the
+# migration sources, and the user-facing copy; the synthetic-
+# history proof lives in validation/stress_free_games.py (--full)
+# and in SaySplitTests (migration + cap unit tests).
+wg_src = open(os.path.join(ROOT, "SaySplit", "WordGame.swift")).read()
+rs_src = open(os.path.join(ROOT, "SaySplit", "RareSixGame.swift")).read()
+acct_src = open(os.path.join(ROOT, "SaySplit", "AccountView.swift")).read()
+all_src = "\n".join(
+    open(os.path.join(ROOT, "SaySplit", f)).read()
+    for f in sorted(os.listdir(os.path.join(ROOT, "SaySplit")))
+    if f.endswith(".swift"))
+check("Free games: cap constant is 20 GAMES and the day-based cap is gone",
+      "static let freeGameLimit = 20" in wg_src
+      and "freeDayLimit" not in wg_src and "usedDays" not in wg_src
+      and "static var usedGames" in wg_src and "static var freeGamesLeft" in wg_src,
+      "")
+check("Free games: counter + countdown copy in games (Account counter format, 'N free games left' pill)",
+      '"Free games used: \\(usedGames) of \\(PremiumAccess.freeGameLimit) · \\(freeGamesLeft) free games left"' in wg_src
+      and '"\\(freeGamesLeft) free games left"' in wg_src
+      and "struct FreeGamesCountdownView" in content_src
+      and "FreeDaysCountdownView" not in all_src,
+      "")
+check("Free games: refusal keyed on the games count — canPlay(game:on:) consults the (game, date) pool, and every game threads its id through record + snapshot/canPlay",
+      "static func canPlay(game: PlayedGame, on date: Date)" in wg_src
+      and "return usedGames < freeGameLimit" in wg_src
+      and "PremiumAccess.recordPlayed(game: .wordTrio, date:" in wordle_src
+      and "PremiumAccess.snapshot(game: .wordTrio, on:" in wordle_src
+      and "PremiumAccess.recordPlayed(game: .groupFour, date:" in conn_src
+      and "PremiumAccess.snapshot(game: .groupFour, on:" in conn_src
+      and "PremiumAccess.recordPlayed(game: .draftFive, date:" in df_src
+      and "PremiumAccess.canPlay(game: .draftFive, on:" in df_src
+      and "PremiumAccess.recordPlayed(game: .rareSix, date:" in rs_src
+      and "PremiumAccess.canPlay(game: .rareSix, on:" in rs_src
+      and "PremiumAccess.recordPlayed(game: .rareSeven, date:" in skies_src
+      and "PremiumAccess.canPlay(game: .rareSeven, on:" in skies_src,
+      "")
+check("Free games: migration derives the pool from proven per-game records (recorded flags, Group Four progress dates, finished-game history) behind a one-time flag",
+      "migratePlayedGamesIfNeeded" in wg_src
+      and '"wordle.recorded."' in wg_src and '"draftfive.recorded."' in wg_src
+      and '"raresix.recorded."' in wg_src and '"sevenskies.recorded."' in wg_src
+      and '"connections."' in wg_src and "GameHistory.entries()" in wg_src
+      and "playedGamesMigrated" in wg_src,
+      "")
+check("Free games: user-facing copy updated (Account paragraph, lock screen, blocked-Hard perks bullet)",
+      "free for your first 20 games" in acct_src
+      and "You've used your 20 free games" in content_src
+      and "Unlimited play in all games after your 20 free games" in pro_src
+      and "free for 15 days" not in all_src
+      and "You've used your 15 free days" not in all_src
+      and "after your 15 free days" not in all_src,
+      "")
+
 # Header order (user's order, 2026-12-01): the DATE PAGER sits
 # ABOVE the level selector — Word Trio's Easy/Medium/Hard picker
 # moved under the pager. Group Four's Normal/Hard toggle already
@@ -768,6 +822,7 @@ if "--full" in sys.argv:
         ("Draft Five", "stress_draft_five.py"),
         ("Seven Skies", "stress_seven_skies.py"),
         ("Rare Six", "stress_rare_six.py"),
+        ("Free games model", "stress_free_games.py"),
     ]
     worst = 0
     for game, script in beds:
