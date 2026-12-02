@@ -1,8 +1,8 @@
-# Word Games 🎲
+# Daily Games 🎲
 
 **Five daily games in one app.**
 
-> **Word Games** — five daily games in one app. **Word Trio**:
+> **Daily Games** — five daily games in one app. **Word Trio**:
 > guess the five-letter word — three new words a day (Easy, Medium,
 > Hard). **Group Four**: sort sixteen words into four groups of four.
 > **Draft Five**: draft a five-answer lineup against the House.
@@ -176,7 +176,7 @@ Playing never requires an account — signed-out play is stored as "guest".
 
 ## App Store description (copy-ready)
 
-> **Word Games — Word Trio (3 words a day) + Group Four (daily grouping) + Draft Five (draft vs the House) + Rare Six (rare answers) + Seven Skies (rare-sky flying)**
+> **Daily Games — Word Trio (3 words a day) + Group Four (daily grouping) + Draft Five (draft vs the House) + Rare Six (rare answers) + Seven Skies (rare-sky flying)**
 >
 > Why stop at one word a day? Word Trio gives you THREE new five-letter
 > words to guess every day — Easy, Medium and Hard — each with six

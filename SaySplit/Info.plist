@@ -7,7 +7,7 @@
 	<key>CFBundleIconName</key>
 	<string>AppIcon</string>
 	<key>CFBundleDisplayName</key>
-	<string>SaySplit</string>
+	<string>Daily Games</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -38,9 +38,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Word Games does not use the microphone for gameplay. This permission string is retained from the app shell so the app's privacy declarations stay complete.</string>
+	<string>Daily Games does not use the microphone for gameplay. This permission string is retained from the app shell so the app's privacy declarations stay complete.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Word Games does not use speech recognition for gameplay. This permission string is retained from the app shell so the app's privacy declarations stay complete.</string>
+	<string>Daily Games does not use speech recognition for gameplay. This permission string is retained from the app shell so the app's privacy declarations stay complete.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

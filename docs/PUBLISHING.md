@@ -1,6 +1,6 @@
-# Word Games — TestFlight publishing
+# Daily Games — TestFlight publishing
 
-The app is **Word Games** — Word Trio (three five-letter words a day —
+The app is **Daily Games** — Word Trio (three five-letter words a day —
 Easy/Medium/Hard) plus Group Four (a daily grouping puzzle: sixteen
 words, four groups of four), a date pager for past days, and optional
 Sign in with Apple for per-account history. It ships through

@@ -177,7 +177,7 @@ enum ReminderScheduler {
                 let planned = ReminderPlanner.plan(now: Date(), enabled: enabled)
                 for reminder in planned {
                     let content = UNMutableNotificationContent()
-                    content.title = "Word Games"
+                    content.title = "Daily Games"
                     content.body = reminder.body
                     content.sound = .default
                     let comps = Calendar.current.dateComponents(

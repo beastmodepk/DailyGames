@@ -109,7 +109,7 @@ private struct SmallView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Word Games")
+            Text("Daily Games")
                 .font(.headline)
             Text("\(snapshot.doneCount) of \(snapshot.games.count) done today")
                 .font(.title3.bold())
@@ -139,7 +139,7 @@ private struct MediumView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text("Word Games — today")
+                Text("Daily Games — today")
                     .font(.headline)
                 Spacer()
                 Text("\(snapshot.doneCount)/\(snapshot.games.count)")
@@ -173,7 +173,7 @@ struct WordGamesWidget: Widget {
             WidgetRootView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
-        .configurationDisplayName("Word Games — Today")
+        .configurationDisplayName("Daily Games — Today")
         .description("Which of today's games you've finished — tap to jump straight in.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
