@@ -195,45 +195,66 @@ enum WordStats {
 
 // MARK: - Free days & Pro
 
-/// A point-in-time view of the free-days / Pro state on one date,
-/// so SwiftUI can render from it and refresh it after a guess lands
-/// or a purchase completes.
+/// A point-in-time view of the free-games / Pro state for one game
+/// on one date, so SwiftUI can render from it and refresh it after
+/// a guess lands or a purchase completes.
 struct PremiumSnapshot: Equatable {
-    let usedDays: Int
-    let freeDaysLeft: Int
+    let usedGames: Int
+    let freeGamesLeft: Int
     let isPro: Bool
     let canPlay: Bool
     var counterText: String {
-        "Free days used: \(usedDays) of \(PremiumAccess.freeDayLimit) · \(freeDaysLeft) free days left"
+        "Free games used: \(usedGames) of \(PremiumAccess.freeGameLimit) · \(freeGamesLeft) free games left"
     }
-    /// Game screens carry NO free-days text during the normal free
+    /// Game screens carry NO free-games text during the normal free
     /// period — the full counter lives on the Account screen only.
-    /// The one exception is the last-5-days countdown: once 5 or
-    /// fewer free days remain (and Pro isn't owned), game screens
+    /// The one exception is the last-5-games countdown: once 5 or
+    /// fewer free games remain (and Pro isn't owned), game screens
     /// show the countdown warning below.
     var showCountdownWarning: Bool {
-        !isPro && freeDaysLeft <= PremiumAccess.countdownThreshold
+        !isPro && freeGamesLeft <= PremiumAccess.countdownThreshold
     }
     var countdownText: String {
-        freeDaysLeft == 1 ? "1 free day left" : "\(freeDaysLeft) free days left"
+        freeGamesLeft == 1 ? "1 free game left" : "\(freeGamesLeft) free games left"
     }
 }
 
-/// Free-days allowance + the single Pro subscription, stored per
+/// Stable ids for the five games in the free-games pool. The four
+/// optional games deliberately reuse OptionalGame's raw values;
+/// Seven Skies keeps its historical `rareSeven` slot.
+enum PlayedGame: String, CaseIterable {
+    case wordTrio, groupFour, draftFive, rareSix, rareSeven
+}
+
+/// Free-games allowance + the single Pro subscription, stored per
 /// account in UserDefaults ("acct.<account>.premium.*").
 ///
-/// THE MODEL (unified — the user's pricing decision, 2026-12-01):
-/// one fee covers everything. FREE DAYS = 15 DISTINCT PLAYED BOARD
-/// DATES, shared across all five games. A board date counts once —
-/// the moment the first accepted guess on any board of that date
-/// lands. Merely opening the app or paging across dates burns
-/// nothing, and skipped days burn nothing: only the set of played
-/// dates is stored, never a first-launch date. A date already
-/// counted stays playable after the allowance ends; from the 16th
-/// distinct played board date, EVERY game locks unless Pro is
+/// THE MODEL (unified — the user's pricing decision, 2026-12-01;
+/// the free unit changed from days to GAMES on 2026-12-02): one
+/// fee covers everything. FREE GAMES = 20 RECORDED PLAYS, counted
+/// PER GAME: one free game is the first recorded play of one game
+/// on one date — the moment that game's first accepted guess /
+/// submission / flight of the date lands. Playing five different
+/// games in one day uses five; the same game on three days uses
+/// three; replays of the same game+date never recount. Merely
+/// opening the app or paging across dates burns nothing. A counted
+/// (game, date) stays playable after the allowance ends; from the
+/// 21st distinct (game, date), every NEW play locks unless Pro is
 /// owned. Pro is $3/month and also unlocks the Pro decoy features
 /// (Group Four Pro puzzles, Word Trio Pro Hard) when those ship.
 /// There are no per-game premiums anymore.
+///
+/// The older playedDates set is KEPT as an internal record (the
+/// onboarding gate reads it, and per-game "date counted once"
+/// mechanics build on it) — but the CAP reads only the games
+/// count, never the dates.
+///
+/// MIGRATION: accounts created under the 15-free-days model get
+/// their played-games pool derived ONCE from what their history
+/// proves — each game's own `.recorded.<date>` flags, Group
+/// Four's saved progress dates, and finished-game history entries
+/// (see migratePlayedGamesIfNeeded). Nothing is mapped blindly
+/// 1 day = 1 game.
 ///
 /// CONTINUITY: accounts that test-bought a legacy per-game premium
 /// (the "owned.wordTrio" / "owned.groupFour" flags of the old
@@ -249,9 +270,9 @@ struct PremiumSnapshot: Equatable {
 /// that one function's body and putting the real purchase flow in
 /// front of it; nothing else changes.
 enum PremiumAccess {
-    static let freeDayLimit = 15
-    /// At or below this many free days left, game screens show the
-    /// countdown warning; above it they show no free-days text at all.
+    static let freeGameLimit = 20
+    /// At or below this many free games left, game screens show the
+    /// countdown warning; above it they show no free-games text at all.
     static let countdownThreshold = 5
 
     private static func key(_ field: String) -> String {
@@ -263,8 +284,21 @@ enum PremiumAccess {
         return raw.isEmpty ? [] : raw.components(separatedBy: ",")
     }
 
-    static var usedDays: Int { playedDateKeys().count }
-    static var freeDaysLeft: Int { max(0, freeDayLimit - usedDays) }
+    /// The played-games pool: "gameId|yyyy-MM-dd" entries, one per
+    /// counted free game. Reading it runs the one-time migration
+    /// for pre-games-model accounts first.
+    static func playedGameKeys() -> [String] {
+        migratePlayedGamesIfNeeded()
+        let raw = UserDefaults.standard.string(forKey: key("playedGames")) ?? ""
+        return raw.isEmpty ? [] : raw.components(separatedBy: ",")
+    }
+
+    static var usedGames: Int { playedGameKeys().count }
+    static var freeGamesLeft: Int { max(0, freeGameLimit - usedGames) }
+
+    static func hasPlayed(_ game: PlayedGame, on date: Date) -> Bool {
+        playedGameKeys().contains("\(game.rawValue)|\(GameCalendar.key(for: date))")
+    }
 
     /// The one Pro flag — see the continuity note above for the
     /// legacy per-game flags folded into it.
@@ -281,8 +315,10 @@ enum PremiumAccess {
         UserDefaults.standard.set(true, forKey: key("proOwned"))
     }
 
-    /// Records a board date as played. Idempotent: a date counts once,
-    /// however many boards of that date get played.
+    /// Records a board date as played in the internal playedDates
+    /// record. Idempotent: a date counts once, however many boards
+    /// of that date get played. This record no longer drives the
+    /// cap — recordPlayed(game:date:) is the counting entry point.
     static func recordPlayed(date: Date) {
         let dateKey = GameCalendar.key(for: date)
         var dates = playedDateKeys()
@@ -292,29 +328,100 @@ enum PremiumAccess {
         UserDefaults.standard.set(dates.joined(separator: ","), forKey: key("playedDates"))
     }
 
-    /// One access rule for every game: Pro plays anything; a counted
-    /// date stays playable; a new date is playable while free days
-    /// remain.
-    static func canPlay(on date: Date) -> Bool {
-        if isProOwned { return true }
-        if playedDateKeys().contains(GameCalendar.key(for: date)) { return true }
-        return usedDays < freeDayLimit
+    /// Records one free game: the first play of `game` on `date`.
+    /// Idempotent per (game, date) — replays never recount. Also
+    /// keeps the internal playedDates record up to date.
+    static func recordPlayed(game: PlayedGame, date: Date) {
+        recordPlayed(date: date)
+        let entry = "\(game.rawValue)|\(GameCalendar.key(for: date))"
+        var games = playedGameKeys()
+        guard !games.contains(entry) else { return }
+        games.append(entry)
+        games.sort()
+        UserDefaults.standard.set(games.joined(separator: ","), forKey: key("playedGames"))
     }
 
-    /// The last-5-days countdown, unified rule: at or below the
+    /// One access rule for every game: Pro plays anything; a counted
+    /// (game, date) stays playable; a new (game, date) is playable
+    /// while free games remain.
+    static func canPlay(game: PlayedGame, on date: Date) -> Bool {
+        if isProOwned { return true }
+        if hasPlayed(game, on: date) { return true }
+        return usedGames < freeGameLimit
+    }
+
+    /// The last-5-games countdown, unified rule: at or below the
     /// threshold and Pro not owned.
     static var showCountdownWarning: Bool {
-        !isProOwned && freeDaysLeft <= countdownThreshold
+        !isProOwned && freeGamesLeft <= countdownThreshold
     }
 
-    static func snapshot(on date: Date) -> PremiumSnapshot {
-        PremiumSnapshot(usedDays: usedDays,
-                        freeDaysLeft: freeDaysLeft,
+    static func snapshot(game: PlayedGame, on date: Date) -> PremiumSnapshot {
+        PremiumSnapshot(usedGames: usedGames,
+                        freeGamesLeft: freeGamesLeft,
                         isPro: isProOwned,
-                        canPlay: canPlay(on: date))
+                        canPlay: canPlay(game: game, on: date))
     }
 
     static var counterText: String {
-        "Free days used: \(usedDays) of \(freeDayLimit) · \(freeDaysLeft) free days left"
+        "Free games used: \(usedGames) of \(freeGameLimit) · \(freeGamesLeft) free games left"
+    }
+
+    // MARK: - Migration (15 free days → 20 free games)
+
+    private static func isDateKey(_ s: String) -> Bool {
+        let parts = s.split(separator: "-")
+        return s.count == 10 && parts.count == 3
+            && parts[0].count == 4 && parts[1].count == 2 && parts[2].count == 2
+    }
+
+    /// One-time derivation of the played-games pool for accounts
+    /// created under the days model, from what their stored records
+    /// PROVE per game per date:
+    ///   * each game's own recorded-play flags
+    ///     ("<ns>wordle.recorded.<date>.<difficulty>" — Word Trio
+    ///     counts once per date however many difficulties were
+    ///     played — draftfive / raresix / sevenskies likewise);
+    ///   * Group Four's saved progress dates
+    ///     ("<ns>connections.<date>.<field>");
+    ///   * finished-game history entries (GameHistory).
+    /// Runs at most once per account (flag-guarded); afterwards the
+    /// pool is maintained by recordPlayed(game:date:) alone.
+    private static func migratePlayedGamesIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: key("playedGamesMigrated")) == nil else { return }
+        var entries = Set<String>()
+        let ns = "acct.\(AuthManager.currentStorageKey)."
+        let recorded: [(prefix: String, game: PlayedGame)] = [
+            ("wordle.recorded.", .wordTrio),
+            ("draftfive.recorded.", .draftFive),
+            ("raresix.recorded.", .rareSix),
+            ("sevenskies.recorded.", .rareSeven),
+        ]
+        for storedKey in defaults.dictionaryRepresentation().keys where storedKey.hasPrefix(ns) {
+            let rest = String(storedKey.dropFirst(ns.count))
+            for source in recorded where rest.hasPrefix(source.prefix) {
+                let date = String(rest.dropFirst(source.prefix.count).prefix(10))
+                if isDateKey(date) { entries.insert("\(source.game.rawValue)|\(date)") }
+            }
+            if rest.hasPrefix("connections.") {
+                let date = String(rest.dropFirst("connections.".count).prefix(10))
+                if isDateKey(date) { entries.insert("\(PlayedGame.groupFour.rawValue)|\(date)") }
+            }
+        }
+        for entry in GameHistory.entries() {
+            let game: PlayedGame?
+            if entry.game.hasPrefix("Word Trio") { game = .wordTrio }
+            else if entry.game.hasPrefix("Group Four") { game = .groupFour }
+            else if entry.game == "Draft Five" { game = .draftFive }
+            else if entry.game == "Rare Six" { game = .rareSix }
+            else if entry.game == "Seven Skies" { game = .rareSeven }
+            else { game = nil }
+            if let game, isDateKey(entry.dateKey) {
+                entries.insert("\(game.rawValue)|\(entry.dateKey)")
+            }
+        }
+        defaults.set(entries.sorted().joined(separator: ","), forKey: key("playedGames"))
+        defaults.set(true, forKey: key("playedGamesMigrated"))
     }
 }
