@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // Shared engine for the typed-answer games (Draft Five and
 // Rare Six): pre-scored rarity banks + the matching rules they
@@ -145,5 +146,120 @@ enum AnswerMatcher {
             swap(&previous, &current)
         }
         return previous[ys.count]
+    }
+}
+
+// MARK: - Custom answer keyboard (no system keyboard, ever)
+
+/// The in-app answer keyboard shared by Draft Five and Rare Six —
+/// the Word Trio treatment applied to free-text answers, at the
+/// user's own suggestion (2026-12-02: "add the keyboard on the
+/// bottom like Word Trio"). There is NO system TextField anywhere
+/// in these two games any more, so there is no first responder, no
+/// keyboard avoidance and no focus scrolling: the layout's height
+/// budget is fully deterministic, which is what finally kills the
+/// recurring black/void answer screens (the system keyboard's
+/// avoidance shrink used to squeeze the board's ScrollView — the
+/// only flexible element in the column — down to zero height,
+/// leaving the fixed chrome over a void).
+///
+/// The keys ARE Word Trio's key views (WordleKeyView /
+/// WordleSpecialKeyView, state nil), so the keyboards are visually
+/// identical: three letter rows, the submit key and ⌫ flanking the
+/// bottom letter row (where Word Trio puts ENTER and ⌫), and a
+/// wide SPACE row underneath — answers here are free text and often
+/// multi-word ("Fennec Fox", board-game titles). Letters append
+/// uppercase, exactly as Word Trio displays them; AnswerMatcher is
+/// case-insensitive, so this is purely cosmetic. No autocorrect or
+/// predictive bar exists on a custom keyboard — fine, and
+/// consistent with Word Trio.
+struct AnswerKeyboardView: View {
+    @Binding var text: String
+    /// Submit key label: "DRAFT" in Draft Five, "✓" in Rare Six.
+    let submitTitle: String
+    let onSubmit: () -> Void
+
+    private let rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
+    /// Answers are short phrases; the cap keeps the display bar
+    /// (and any accidental key-mashing) bounded.
+    private let maxLength = 40
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(rows, id: \.self) { row in
+                HStack(spacing: 5) {
+                    if row == "ZXCVBNM" {
+                        WordleSpecialKeyView(title: submitTitle, tint: Color.green) { onSubmit() }
+                    }
+                    ForEach(Array(row), id: \.self) { ch in
+                        WordleKeyView(letter: ch, state: nil) { tap(ch) }
+                    }
+                    if row == "ZXCVBNM" {
+                        WordleSpecialKeyView(title: "⌫", tint: Color.green) { deleteLast() }
+                    }
+                }
+            }
+            AnswerSpaceKeyView { tapSpace() }
+        }
+    }
+
+    private func tap(_ ch: Character) {
+        guard text.count < maxLength else { return }
+        text.append(ch)
+    }
+
+    private func tapSpace() {
+        guard !text.isEmpty, !text.hasSuffix(" "), text.count < maxLength else { return }
+        text.append(" ")
+    }
+
+    private func deleteLast() {
+        guard !text.isEmpty else { return }
+        text.removeLast()
+    }
+}
+
+/// The wide SPACE bar under the letter rows — same fill, radius
+/// and shadow as Word Trio's keys, full width, a touch shorter.
+struct AnswerSpaceKeyView: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("SPACE")
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Color.gray.opacity(0.15))
+                .foregroundStyle(Color.primary)
+                .cornerRadius(8)
+                .shadow(color: Color.black.opacity(0.06), radius: 2, x: 0, y: 1)
+                .font(.subheadline.bold())
+        }
+    }
+}
+
+/// The typed-answer display bar that sits directly above the
+/// custom keyboard: the answer as typed so far (long answers
+/// truncate at the head, so the freshest letters stay visible),
+/// a placeholder when empty, and a slim cursor bar at the end.
+struct AnswerDisplayBar: View {
+    let text: String
+    let placeholder: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(text.isEmpty ? placeholder : text)
+                .font(.title3)
+                .foregroundStyle(text.isEmpty ? Color.secondary : Color.primary)
+                .lineLimit(1)
+                .truncationMode(.head)
+            Rectangle()
+                .fill(Color.accentColor)
+                .frame(width: 2, height: 22)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .background(Color(uiColor: .secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }

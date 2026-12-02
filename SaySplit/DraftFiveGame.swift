@@ -135,23 +135,38 @@ struct DraftFiveView: View {
             }
 
             if canPlay {
-                // The board scrolls; the answer entry does NOT live
-                // in this ScrollView (it is pinned under it, below).
-                // On device (2026-12-01) the field sat inside the
-                // ScrollView: tapping it raised the keyboard and the
-                // system scrolled the ScrollView to the focused
-                // field — with this scaffold's insets the short
-                // content scrolled clean out of view, leaving the
-                // title, the pager and a black void above the
-                // keyboard. A field outside the ScrollView cannot be
-                // scrolled away, so the category and the lineup stay
-                // on screen while typing.
+                // One fixed column (2026-12-02 rebuild — the third
+                // and final answer to the black/void screens):
+                // category card pinned at the top and ALWAYS
+                // visible, the board (House picks + your lineup) in
+                // the middle with an explicit greedy height, and the
+                // answer entry — display bar + the in-app custom
+                // keyboard — pinned at the bottom. There is no
+                // system TextField anywhere in this game any more,
+                // so no keyboard avoidance can shrink the column:
+                // the previous build pinned the entry panel outside
+                // the ScrollView but left the board as the column's
+                // ONLY flexible element, and when the system
+                // keyboard opened, its avoidance inset (stacked on
+                // the scaffold's own +96 bottom padding) squeezed
+                // that ScrollView to zero height — the category,
+                // House picks and lineup were clipped to nothing
+                // between the surviving entry panel and the
+                // keyboard (the user's Build 291 screenshot). The
+                // .frame(maxHeight: .infinity) below makes the
+                // board claim every leftover point by construction,
+                // and the validator pins this structure.
+                categoryCard
+                    .padding(.horizontal)
+
                 ScrollView {
-                    draftContent
+                    boardContent
                         .padding(.horizontal)
                 }
+                .frame(maxHeight: .infinity)
+
                 if !dayState.finished {
-                    inputSection
+                    entrySection
                         .padding(.horizontal)
                         .padding(.bottom, 4)
                 }
@@ -167,14 +182,15 @@ struct DraftFiveView: View {
         }
         // Explicit full-screen background (Item 4 fix): this screen
         // previously painted NO background of its own, so when the
-        // keyboard opens for the answer field and the layout shrinks,
-        // the unpainted area above the keyboard showed through as
-        // BLACK instead of the game. The system background now fills
-        // the entire screen — ignoring the safe area, so it also
-        // covers the region the tab scaffold insets. (The separate
-        // 2026-12-01 black-screen defect — content scrolled out of
-        // view on keyboard focus — is fixed by pinning the answer
-        // entry outside the ScrollView; see the body.)
+        // layout shrank, the unpainted area showed through as BLACK
+        // instead of the game. The system background now fills the
+        // entire screen — ignoring the safe area, so it also covers
+        // the region the tab scaffold insets. (The later black/void
+        // defects were layout collapses, not paint: focus scrolling
+        // in 2026-12-01's first report, then the board ScrollView
+        // squeezed to zero height by the system keyboard's
+        // avoidance — both are gone with the fixed column + custom
+        // keyboard rebuild; see the body.)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .onAppear {
@@ -191,16 +207,46 @@ struct DraftFiveView: View {
             .padding(.horizontal)
     }
 
-    private var draftContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Today's category")
-                    .font(.caption.bold())
-                    .foregroundStyle(.secondary)
-                Text(category.name)
-                    .font(.title3.bold())
-            }
+    /// The category card: pinned at the top of the column, OUTSIDE
+    /// the board's ScrollView, so the player can always see what
+    /// they are drafting and whose pick it is — the Build 291
+    /// screenshot showed a player asked to "Draft an answer" with
+    /// the category nowhere on screen.
+    private var categoryCard: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Today's category")
+                .font(.caption.bold())
+                .foregroundStyle(.secondary)
+            Text(category.name)
+                .font(.title3.bold())
+            Text(turnText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .glassSurface(cornerRadius: 16)
+    }
 
+    /// Whose turn it is, in words: turns resolve instantly (the
+    /// House answers the moment you pick), so during play it is
+    /// always the player's pick; the line also carries the
+    /// how-scoring-works note that used to sit under the entry
+    /// field.
+    private var turnText: String {
+        if dayState.finished {
+            return "Draft complete — the final lineups are below."
+        }
+        let left = DraftFiveData.lineupSize - dayState.playerPicks.count
+        return "Your pick — \(left) to go. The House takes the most obvious answer after every pick; rarer picks score more."
+    }
+
+    /// The board: House picks + your lineup (+ the results/share
+    /// block once the draft completes). This is the only scrolling
+    /// region during play, and it carries the column's explicit
+    /// greedy height (see the body) so it always renders.
+    private var boardContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
             houseSection
 
             lineupSection
@@ -282,35 +328,26 @@ struct DraftFiveView: View {
         .glassSurface(cornerRadius: 12)
     }
 
-    private var inputSection: some View {
+    /// The answer entry, pinned at the bottom of the column: the
+    /// typed answer in a display bar (Pass beside it — it consumes
+    /// this round's pick while the House still takes its scheduled
+    /// pick, leaves a "Passed" slot in the lineup, and has no
+    /// limit), any refusal message, and the in-app custom keyboard
+    /// (AnswerKeyboardView — its submit key is labelled DRAFT).
+    /// No system TextField, no focus, no system keyboard: nothing
+    /// here can shrink or scroll the game away (see the body).
+    private var entrySection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                TextField("Draft an answer", text: $typed)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { submitPick() }
-                Button("Draft") { submitPick() }
-                    .buttonStyle(.borderedProminent)
-                // Pass consumes this round's pick — the House still
-                // takes its scheduled pick — and leaves a "Passed"
-                // slot in the lineup. A normal turn action: no
-                // confirmation, no limit on passes.
-                Button("Pass") { passRound() }
-                    .buttonStyle(.bordered)
-            }
             if !message.isEmpty {
                 Text(message).font(.subheadline).foregroundStyle(.orange)
             }
-            Text("The House takes the most obvious answer after every pick — rarer picks score more.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                AnswerDisplayBar(text: typed, placeholder: "Draft an answer")
+                Button("Pass") { passRound() }
+                    .buttonStyle(.bordered)
+            }
+            AnswerKeyboardView(text: $typed, submitTitle: "DRAFT") { submitPick() }
         }
-        // The answer entry is a glass panel PINNED under the
-        // scrolling board (see the body): the draft above stays
-        // visible while typing — the field is never inside the
-        // ScrollView, so keyboard focus can never scroll the game
-        // out of view (the 2026-12-01 black-screen defect).
-        .padding(12)
-        .glassSurface(cornerRadius: 16)
     }
 
     private var finishedSection: some View {
