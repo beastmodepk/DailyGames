@@ -3,17 +3,22 @@ import UserNotifications
 
 // MARK: - Reminder games
 
-/// The two remindable games. One simple on/off switch per game:
-/// Word Trio covers all three of today's words (Easy / Medium / Hard)
-/// under a single toggle; Group Four has its own.
+/// Every game is remindable since the reminders merge
+/// (2026-12-02): there is no separate reminders switch — a game
+/// that is ON in the Profile games list gets its daily reminders,
+/// a game that is OFF gets none. Word Trio is always on, so its
+/// reminders always ride along.
 enum ReminderGame: String, CaseIterable, Identifiable {
-    case wordTrio, groupFour
+    case wordTrio, groupFour, draftFive, rareSix, rareSeven
     var id: String { rawValue }
 
     var toggleLabel: String {
         switch self {
         case .wordTrio: return "Word Trio"
         case .groupFour: return "Group Four"
+        case .draftFive: return "Draft Five"
+        case .rareSix: return "Rare Six"
+        case .rareSeven: return "Seven Skies"
         }
     }
 
@@ -31,14 +36,21 @@ enum ReminderGame: String, CaseIterable, Identifiable {
     }
 
     static let groupFourBody = "Group Four is still unfinished today — sixteen words, four groups of four. 🧩"
+    static let draftFiveBody = "Draft Five is ready — draft today's lineup against the House. 🏆"
+    static let rareSixBody = "Rare Six is ready — 6 new prompts. 💎"
+    static let sevenSkiesBody = "Seven Skies is ready — a calm 60-second flight. ✈️"
 }
 
-// MARK: - Settings (opt-in, BOTH OFF by default)
+// MARK: - Settings (LEGACY — kept, no longer consulted)
 
 /// One UserDefaults bool per game: "reminders.enabled.<game>".
-/// A missing key reads as false, so on a fresh install both reminders
-/// are OFF, nothing is scheduled, and no permission is ever requested
-/// until the user deliberately turns a toggle on.
+/// These were the pre-merge standalone reminder toggles. Since
+/// the reminders merge (2026-12-02) the scheduler derives
+/// enablement from the games list (GameAccess) and never reads
+/// these: a game the user had reminders ON for but the game
+/// disabled stays silent (game off wins), and enabled games gain
+/// reminders automatically. The type stays so the stored values
+/// and their defaults remain readable; nothing writes it anymore.
 enum ReminderSettings {
     private static func key(_ game: ReminderGame) -> String {
         "reminders.enabled.\(game.rawValue)"
@@ -86,6 +98,18 @@ enum ReminderCompletion {
         let puzzle = ConnectionsPuzzles.daily(date: date)
         return ConnectionsProgress.load(date: date, puzzle: puzzle)?.finished ?? false
     }
+
+    static func isDraftFiveFinished(on date: Date) -> Bool {
+        DraftFiveProgress.load(date: date).finished
+    }
+
+    static func isRareSixFinished(on date: Date) -> Bool {
+        RareSixProgress.load(date: date).finished
+    }
+
+    static func isSevenSkiesFinished(on date: Date) -> Bool {
+        SevenSkiesProgress.hasRecordedFlight(date: date)
+    }
 }
 
 // MARK: - Planner (pure, unit-tested)
@@ -109,7 +133,10 @@ enum ReminderPlanner {
                      calendar: Calendar = .current,
                      enabled: Set<ReminderGame>,
                      wordTrioUnfinished: (Date) -> [WordDifficulty],
-                     isGroupFourFinished: (Date) -> Bool) -> [PlannedReminder] {
+                     isGroupFourFinished: (Date) -> Bool,
+                     isDraftFiveFinished: (Date) -> Bool = { _ in true },
+                     isRareSixFinished: (Date) -> Bool = { _ in true },
+                     isSevenSkiesFinished: (Date) -> Bool = { _ in true }) -> [PlannedReminder] {
         guard !enabled.isEmpty else { return [] }
         var planned: [PlannedReminder] = []
         let start = calendar.startOfDay(for: now)
@@ -124,6 +151,15 @@ enum ReminderPlanner {
             }
             if enabled.contains(.groupFour), !isGroupFourFinished(day) {
                 bodies.append((.groupFour, ReminderGame.groupFourBody))
+            }
+            if enabled.contains(.draftFive), !isDraftFiveFinished(day) {
+                bodies.append((.draftFive, ReminderGame.draftFiveBody))
+            }
+            if enabled.contains(.rareSix), !isRareSixFinished(day) {
+                bodies.append((.rareSix, ReminderGame.rareSixBody))
+            }
+            if enabled.contains(.rareSeven), !isSevenSkiesFinished(day) {
+                bodies.append((.rareSeven, ReminderGame.sevenSkiesBody))
             }
             for (game, body) in bodies {
                 for hour in hours {
@@ -143,7 +179,10 @@ enum ReminderPlanner {
         plan(now: now,
              enabled: enabled,
              wordTrioUnfinished: ReminderCompletion.unfinishedWordTrioLevels(on:),
-             isGroupFourFinished: ReminderCompletion.isGroupFourFinished(on:))
+             isGroupFourFinished: ReminderCompletion.isGroupFourFinished(on:),
+             isDraftFiveFinished: ReminderCompletion.isDraftFiveFinished(on:),
+             isRareSixFinished: ReminderCompletion.isRareSixFinished(on:),
+             isSevenSkiesFinished: ReminderCompletion.isSevenSkiesFinished(on:))
     }
 
     static func identifier(game: ReminderGame, fireDate: Date, calendar: Calendar = .current) -> String {
@@ -155,26 +194,39 @@ enum ReminderPlanner {
 // MARK: - Scheduler (UNUserNotificationCenter)
 
 /// Re-syncs the pending notifications with the planner: clears our old
-/// ones, then — only if at least one toggle is on AND the user has
-/// authorized notifications — schedules the rolling 7-day plan.
-/// Permission is requested ONLY from the settings toggle flow, never here.
+/// ones, then — only if the user has authorized notifications —
+/// schedules the rolling 7-day plan for the ENABLED games.
+/// Permission is requested ONLY from the game-toggle flow (turning a
+/// game on, or the onboarding picker Continue), never here.
 enum ReminderScheduler {
     static let identifierPrefix = "reminder."
+
+    /// The reminders merge (2026-12-02): reminders follow game
+    /// enablement exactly. Word Trio is always enabled; each
+    /// optional game contributes its reminders iff it is enabled
+    /// in the Profile games list. The legacy standalone reminder
+    /// preferences are not consulted — game off wins over an old
+    /// reminders-on, and enabled games gain reminders.
+    static var enabledReminderGames: Set<ReminderGame> {
+        var games: Set<ReminderGame> = [.wordTrio]
+        if GameAccess.isEnabled(.groupFour) { games.insert(.groupFour) }
+        if GameAccess.isEnabled(.draftFive) { games.insert(.draftFive) }
+        if GameAccess.isEnabled(.rareSix) { games.insert(.rareSix) }
+        if GameAccess.isEnabled(.rareSeven) { games.insert(.rareSeven) }
+        return games
+    }
 
     static func sync() {
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
             let ours = requests.map(\.identifier).filter { $0.hasPrefix(identifierPrefix) }
             center.removePendingNotificationRequests(withIdentifiers: ours)
-            guard ReminderSettings.anyEnabled else { return }
             center.getNotificationSettings { settings in
                 guard settings.authorizationStatus == .authorized
                         || settings.authorizationStatus == .provisional else { return }
-                // A game disabled in Profile sends no reminders —
-                // its reminder preference is kept, just not planned.
-                var enabled = ReminderSettings.enabledGames
-                if !GameAccess.isEnabled(.groupFour) { enabled.remove(.groupFour) }
-                let planned = ReminderPlanner.plan(now: Date(), enabled: enabled)
+                // Clear-and-replan above is what cancels a disabled
+                // game's pending reminders: it is simply not planned.
+                let planned = ReminderPlanner.plan(now: Date(), enabled: enabledReminderGames)
                 for reminder in planned {
                     let content = UNMutableNotificationContent()
                     content.title = "Daily Games"
@@ -203,8 +255,9 @@ enum ReminderScheduler {
         }
     }
 
-    /// Asks for authorization (only ever called when the user turns a
-    /// toggle ON), then syncs whatever the user decided.
+    /// Asks for authorization (only ever called when the user turns
+    /// a game ON — in Profile or the onboarding picker), then syncs
+    /// whatever the user decided.
     static func requestPermissionThenSync() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
             DispatchQueue.main.async { sync() }
