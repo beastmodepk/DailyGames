@@ -13,6 +13,7 @@ struct AccountView: View {
     @State private var wordTrioReminderOn = false
     @State private var groupFourReminderOn = false
     @State private var premiumCounter = ""
+    @State private var premiumFraction: Double = 0
     @State private var proOwned = false
 
     var body: some View {
@@ -62,7 +63,7 @@ struct AccountView: View {
 
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Word Games")
+            Text("Daily Games")
                 .font(.largeTitle.bold())
             Text("Sign in to keep your history across all five games.")
                 .font(.subheadline)
@@ -108,7 +109,18 @@ struct AccountView: View {
             Text(premiumCounter)
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
-            Text("Word Games is free for your first 20 games — any game counts, whenever you play it, and replaying the same day's game is always free. After that, one Pro fee covers everything: unlimited play in every game, plus the Pro decoy puzzles in Group Four and Word Trio Hard — $3/month.")
+            // Slim free-games progress bar under the counter
+            // (approved mockup, 2026-12-02): filled to
+            // freeGamesUsed / 20, no extra text.
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.25))
+                    Capsule().fill(Color.accentColor)
+                        .frame(width: geo.size.width * premiumFraction)
+                }
+            }
+            .frame(height: 6)
+            Text("Daily Games is free for your first 20 games — any game counts, whenever you play it, and replaying the same day's game is always free. After that, one Pro fee covers everything: unlimited play in every game — $3/month.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
 
@@ -168,6 +180,7 @@ struct AccountView: View {
 
     private func refreshPremium() {
         premiumCounter = PremiumAccess.counterText
+        premiumFraction = Double(PremiumAccess.usedGames) / Double(PremiumAccess.freeGameLimit)
         proOwned = PremiumAccess.isProOwned
     }
 
@@ -240,7 +253,7 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("About")
                 .font(.title3.bold())
-            Text("Word Games — five daily games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Draft Five: draft a five-answer lineup against the House — it keeps taking the obvious answers, so rarer picks score more. Rare Six: six prompts a day, 25 seconds each, where rarer correct answers score more. Seven Skies: a calm 60-second flight — steer the plane into clouds and storms to catch them, with seven special skies hidden in every flight. Replay past days, sign in to keep your history.")
+            Text("Daily Games — five daily games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Draft Five: draft a five-answer lineup against the House — it keeps taking the obvious answers, so rarer picks score more. Rare Six: six prompts a day, 25 seconds each, where rarer correct answers score more. Seven Skies: a calm 60-second flight — steer the plane into clouds and storms to catch them, with seven special skies hidden in every flight. Replay past days, sign in to keep your history.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
         }
@@ -368,8 +381,8 @@ private struct ProRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Word Games Pro").font(.headline)
-                Text(owned ? "Pro — active" : "$3/month — every game, unlimited play, Pro decoy puzzles included")
+                Text("Daily Games Pro").font(.headline)
+                Text(owned ? "Pro — active" : "$3/month — every game, unlimited play")
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
             }

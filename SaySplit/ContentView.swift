@@ -351,7 +351,7 @@ struct ProLockView: View {
                 .foregroundStyle(.secondary)
             Text("\(gameTitle) is locked")
                 .font(.title3.bold())
-            Text("You've used your 20 free games. Pro unlocks every game — unlimited play, plus the Pro decoy puzzles.")
+            Text("You've used your 20 free games. Pro unlocks every game — unlimited play.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
