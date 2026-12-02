@@ -4,15 +4,26 @@ import SwiftUI
 struct SaySplitApp: App {
     @StateObject private var auth = AuthManager()
     @Environment(\.scenePhase) private var scenePhase
+    /// First-run onboarding gate (see OnboardingGate): true only
+    /// for a genuinely new player — upgraders with any recorded
+    /// played dates get the flag set silently and never see it.
+    @State private var showOnboarding = OnboardingGate.shouldShow()
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(auth)
-                .onAppear {
-                    ReminderScheduler.sync()
-                    DailyStatusStore.refresh()
+            Group {
+                if showOnboarding {
+                    OnboardingView { showOnboarding = false }
+                        .environmentObject(auth)
+                } else {
+                    ContentView()
+                        .environmentObject(auth)
                 }
+            }
+            .onAppear {
+                ReminderScheduler.sync()
+                DailyStatusStore.refresh()
+            }
         }
         .onChange(of: scenePhase) { _, newPhase in
             // Re-sync reminders whenever the app becomes active, so

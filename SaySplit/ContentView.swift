@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 
 /// Word Games root: four games in one app — Word Trio, Group Four,
 /// Draft Five, Seven Skies — plus Account. Each game screen carries
@@ -373,5 +374,422 @@ struct ProLockView: View {
         }
         .padding(20)
         .glassSurface(cornerRadius: 20)
+    }
+}
+
+// MARK: - Onboarding (shown once)
+
+/// The once-only gate for the first-run onboarding flow.
+/// Persisted flag: "onboarding.completed.v1". UPGRADER RULE: an
+/// install where ANY account namespace on this device already
+/// holds recorded played dates is an existing player, not a new
+/// one — the flag is set silently for them and the flow never
+/// appears on update. The flow itself calls markCompleted() when
+/// it finishes (including the guest skip path).
+enum OnboardingGate {
+    private static let flagKey = "onboarding.completed.v1"
+
+    static var hasCompleted: Bool {
+        UserDefaults.standard.bool(forKey: flagKey)
+    }
+
+    static func shouldShow() -> Bool {
+        if hasCompleted { return false }
+        if hasAnyPlayedDates() {
+            markCompleted()
+            return false
+        }
+        return true
+    }
+
+    static func markCompleted() {
+        UserDefaults.standard.set(true, forKey: flagKey)
+    }
+
+    /// Any account's played-dates pool ("acct.<id>.premium
+    /// .playedDates", guest included) holding at least one date.
+    private static func hasAnyPlayedDates() -> Bool {
+        let defaults = UserDefaults.standard
+        return defaults.dictionaryRepresentation().keys.contains { key in
+            key.hasSuffix(".premium.playedDates")
+                && !(defaults.string(forKey: key) ?? "").isEmpty
+        }
+    }
+}
+
+/// First-run onboarding — four screens, one question at a time,
+/// in the suite's calm palette + glass, exactly as approved in
+/// the wireframe (2026-12-02):
+///   1. Welcome + name (empty name allowed).
+///   2. Sign in with Apple (the live flow) with its two benefit
+///      bullets, or "Skip for now" to continue as guest. There is
+///      NO email field anywhere in this flow — email login was
+///      removed from the design.
+///   3. Games picker — only the games that exist on iOS, in the
+///      approved order (Odd One and Twin Two are Muse-only
+///      prototypes and are NOT listed here). Word Trio pre-ticked;
+///      picks write into the same per-account enable settings the
+///      Profile toggles use.
+///   4. All set — the chosen lineup, then Start playing.
+/// Finishing (applying picks, saving the name, setting the gate)
+/// happens on the way INTO screen 4, so the choices are durable
+/// even if the app is closed on the last screen.
+struct OnboardingView: View {
+    @EnvironmentObject private var auth: AuthManager
+    let onFinish: () -> Void
+
+    @State private var step = 0
+    @State private var name = ""
+    @State private var wordTrioPicked = true
+    @State private var picks: [OptionalGame: Bool] = [
+        .groupFour: false, .draftFive: false, .rareSix: false, .rareSeven: false,
+    ]
+
+    /// Slate-teal, the suite's calm accent (#4E8098).
+    private let accent = Color(red: 0.306, green: 0.502, blue: 0.596)
+
+    var body: some View {
+        VStack(spacing: 0) {
+            dots
+                .padding(.top, 10)
+                .padding(.bottom, 18)
+
+            switch step {
+            case 0: welcomeScreen
+            case 1: appleScreen
+            case 2: gamesScreen
+            default: allSetScreen
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { AppBackdrop() }
+    }
+
+    // MARK: Chrome
+
+    private var dots: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<4, id: \.self) { i in
+                Capsule()
+                    .fill(i == step ? accent : (i < step ? accent.opacity(0.45) : Color.secondary.opacity(0.3)))
+                    .frame(width: i == step ? 20 : 7, height: 7)
+            }
+        }
+    }
+
+    private func backButton() -> some View {
+        Button("‹ Back") { step -= 1 }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 8)
+    }
+
+    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+        }
+        .background(accent)
+        .foregroundStyle(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    // MARK: Screen 1 — welcome + name
+
+    private var welcomeScreen: some View {
+        VStack(spacing: 0) {
+            Text("👋")
+                .font(.system(size: 52))
+                .padding(.top, 18)
+                .padding(.bottom, 8)
+            Text("Hey, welcome to Daily Games!")
+                .font(.title.bold())
+                .multilineTextAlignment(.center)
+            Text("A few quick questions before you jump in — takes about 20 seconds.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.top, 6)
+
+            Text("What is your name?")
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 26)
+                .padding(.bottom, 8)
+            TextField("Your name", text: $name)
+                .font(.title3)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 13)
+                .background(Color(uiColor: .secondarySystemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+
+            Spacer(minLength: 20)
+            primaryButton("Let's go") { step = 1 }
+        }
+    }
+
+    // MARK: Screen 2 — Sign in with Apple
+
+    private var appleScreen: some View {
+        VStack(spacing: 0) {
+            backButton()
+
+            Text(greeting)
+                .font(.title2.bold())
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("Sign in so your games follow you — or keep playing as a guest; you can sign in anytime from the Account tab.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
+                .padding(.bottom, 20)
+
+            if auth.isSignedIn {
+                Label("You're signed in with Apple", systemImage: "checkmark.circle.fill")
+                    .font(.headline)
+                    .foregroundStyle(Color(red: 0.45, green: 0.62, blue: 0.47))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 16)
+                primaryButton("Continue") { step = 2 }
+            } else {
+                SignInWithAppleButton(.signIn) { request in
+                    request.requestedScopes = [.fullName, .email]
+                } onCompletion: { result in
+                    handleApple(result)
+                }
+                .signInWithAppleButtonStyle(.black)
+                .frame(height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+
+            VStack(alignment: .leading, spacing: 14) {
+                benefitRow(icon: "📚", title: "Keep your history",
+                           text: "Every score, streak and played day is saved to your account — never lost.")
+                benefitRow(icon: "👥", title: "Share with other players",
+                           text: "Send your daily results to friends and compare how everyone did.")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 22)
+
+            Spacer(minLength: 20)
+
+            if !auth.isSignedIn {
+                Button("Skip for now") { step = 2 }
+                    .font(.headline)
+                    .foregroundStyle(accent)
+            }
+        }
+    }
+
+    private var greeting: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Hello, nice to meet you." : "Hello, \(trimmed) — nice to meet you."
+    }
+
+    private func benefitRow(icon: String, title: String, text: String) -> some View {
+        HStack(alignment: .top, spacing: 11) {
+            Text(icon).font(.title3)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.subheadline.bold())
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// The existing live Apple flow (same credential handling as
+    /// the Account tab): success signs in and advances to the
+    /// games picker; failure or cancellation stays on this screen,
+    /// where the skip path remains available.
+    private func handleApple(_ result: Result<ASAuthorization, Error>) {
+        guard case .success(let authorization) = result,
+              let credential = authorization.credential as? ASAuthorizationAppleIDCredential
+        else { return }
+        var appleName: String?
+        if let fullName = credential.fullName {
+            let formatted = PersonNameComponentsFormatter().string(from: fullName)
+            if !formatted.isEmpty { appleName = formatted }
+        }
+        auth.signInWithApple(userId: credential.user, name: appleName, email: credential.email)
+        step = 2
+    }
+
+    // MARK: Screen 3 — games picker
+
+    private struct GameRow: Identifiable {
+        let id: String
+        let emoji: String
+        let title: String
+        let blurb: String
+        let game: OptionalGame?   // nil = Word Trio (always on underneath)
+    }
+
+    /// iOS lists only its five games, in the approved order.
+    private let gameRows: [GameRow] = [
+        GameRow(id: "wordTrio", emoji: "🔤", title: "Word Trio",
+                blurb: "Three words a day — Easy, Medium and Hard. Six guesses for each.",
+                game: nil),
+        GameRow(id: "groupFour", emoji: "🧩", title: "Group Four",
+                blurb: "Sixteen words hide four secret groups of four. Sort them out.",
+                game: .groupFour),
+        GameRow(id: "draftFive", emoji: "🏆", title: "Draft Five",
+                blurb: "Go pick-for-pick against the House and draft the rarest lineup of five.",
+                game: .draftFive),
+        GameRow(id: "rareSix", emoji: "💎", title: "Rare Six",
+                blurb: "Six prompts, 25 seconds each. The rarer your answer, the bigger the score.",
+                game: .rareSix),
+        GameRow(id: "rareSeven", emoji: "✈️", title: "Seven Skies",
+                blurb: "A calm 60-second flight. Steer the plane and catch the rarest skies.",
+                game: .rareSeven),
+    ]
+
+    private func isPicked(_ row: GameRow) -> Bool {
+        if let game = row.game { return picks[game] ?? false }
+        return wordTrioPicked
+    }
+
+    private func toggle(_ row: GameRow) {
+        if let game = row.game {
+            picks[game] = !(picks[game] ?? false)
+        } else {
+            wordTrioPicked.toggle()
+        }
+    }
+
+    private var gamesScreen: some View {
+        VStack(spacing: 0) {
+            backButton()
+
+            Text("What games are you interested in?")
+                .font(.title2.bold())
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("Pick as many as you like — they'll be waiting on your home screen. Change them anytime in Profile.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
+                .padding(.bottom, 16)
+
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(gameRows) { row in
+                        gameRowButton(row)
+                    }
+                }
+            }
+
+            primaryButton("Continue") { finishFlow() }
+                .padding(.top, 12)
+        }
+    }
+
+    private func gameRowButton(_ row: GameRow) -> some View {
+        let picked = isPicked(row)
+        return Button { toggle(row) } label: {
+            HStack(alignment: .top, spacing: 11) {
+                Text(row.emoji).font(.title3)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.title).font(.subheadline.bold())
+                    Text(row.blurb)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7)
+                        .fill(picked ? accent : Color.clear)
+                        .frame(width: 22, height: 22)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 7)
+                                .strokeBorder(Color.secondary.opacity(0.5), lineWidth: picked ? 0 : 1.5)
+                        }
+                    if picked {
+                        Text("✓")
+                            .font(.caption.bold())
+                            .foregroundStyle(Color.white)
+                    }
+                }
+                .padding(.top, 2)
+            }
+            .padding(12)
+            .glassSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.primary)
+    }
+
+    // MARK: Screen 4 — all set
+
+    /// The lineup as displayed: picked games in picker order.
+    /// Word Trio is always enabled underneath, so it is listed
+    /// whenever it was picked — and stands in alone if nothing at
+    /// all was picked, because it genuinely is on.
+    private var lineupTitles: [String] {
+        var titles: [String] = []
+        for row in gameRows where isPicked(row) {
+            titles.append("\(row.emoji) \(row.title)")
+        }
+        if titles.isEmpty { titles.append("🔤 Word Trio") }
+        return titles
+    }
+
+    private var allSetScreen: some View {
+        VStack(spacing: 0) {
+            Text("🎉")
+                .font(.system(size: 52))
+                .padding(.top, 18)
+                .padding(.bottom, 8)
+            Text(allSetTitle)
+                .font(.title.bold())
+                .multilineTextAlignment(.center)
+            Text("Here's your starting lineup:")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.top, 6)
+                .padding(.bottom, 16)
+
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(lineupTitles, id: \.self) { title in
+                    Text(title).font(.body)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .glassSurface(cornerRadius: 16)
+
+            Spacer(minLength: 20)
+            primaryButton("Start playing") { onFinish() }
+        }
+    }
+
+    private var allSetTitle: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "You're all set!" : "You're all set, \(trimmed)!"
+    }
+
+    // MARK: Finish
+
+    /// Applies the flow: the picker choices become the account's
+    /// game-enable settings (the same store the Profile toggles
+    /// write), the typed name becomes the active account's display
+    /// name, and the once-only gate is set. ContentView is created
+    /// fresh after this (the app root swaps to it), so its
+    /// GamePreferences reads these flags on first load.
+    private func finishFlow() {
+        for row in gameRows {
+            if let game = row.game {
+                GameAccess.setEnabled(game, picks[game] ?? false)
+            }
+        }
+        auth.setDisplayName(name)
+        OnboardingGate.markCompleted()
+        step = 3
     }
 }

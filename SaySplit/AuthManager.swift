@@ -85,6 +85,18 @@ final class AuthManager: ObservableObject {
         }
     }
 
+    /// Saves a display name for the ACTIVE account (guest included).
+    /// Onboarding asks the player's name before sign-in is decided
+    /// and calls this when the flow finishes; an Apple sign-in name
+    /// stored earlier is only replaced by a name the user actually
+    /// typed (empty input never reaches here — the guard refuses).
+    func setDisplayName(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        displayName = trimmed
+        UserDefaults.standard.set(trimmed, forKey: "auth.displayName")
+    }
+
     func signOut() {
         let d = UserDefaults.standard
         accountId = nil
