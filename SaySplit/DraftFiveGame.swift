@@ -118,7 +118,7 @@ struct DraftFiveView: View {
     @State private var typed = ""
     @State private var message = ""
     @State private var canPlay = true
-    @State private var freeDaysLeft = PremiumAccess.freeDaysLeft
+    @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
 
     private var category: DraftFiveCategory { DraftFiveData.daily(date: selectedDate) }
 
@@ -128,10 +128,10 @@ struct DraftFiveView: View {
 
             DatePagerView(selectedDate: $selectedDate)
 
-            // No free-days counter on the game screen — only the
-            // last-5-days countdown (full status lives in Account).
+            // No free-games counter on the game screen — only the
+            // last-5-games countdown (full status lives in Account).
             if canPlay && PremiumAccess.showCountdownWarning {
-                FreeDaysCountdownView(freeDaysLeft: freeDaysLeft)
+                FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
             }
 
             if canPlay {
@@ -420,9 +420,9 @@ struct DraftFiveView: View {
     /// 5th player slot lands, so a full draft has exactly 5 House
     /// picks), persist, and log history on completion.
     private func afterPlayerAction(taken: Set<String>) {
-        // A pick or a pass is real play: it counts this board date
-        // toward the shared 15 free played days (idempotent per date).
-        PremiumAccess.recordPlayed(date: selectedDate)
+        // A pick or a pass is real play: it counts this game+date
+        // toward the shared 20 free games (idempotent per game+date).
+        PremiumAccess.recordPlayed(game: .draftFive, date: selectedDate)
         typed = ""
         message = ""
         if !dayState.finished,
@@ -459,7 +459,7 @@ struct DraftFiveView: View {
     }
 
     private func refreshAccess() {
-        canPlay = PremiumAccess.canPlay(on: selectedDate)
-        freeDaysLeft = PremiumAccess.freeDaysLeft
+        canPlay = PremiumAccess.canPlay(game: .draftFive, on: selectedDate)
+        freeGamesLeft = PremiumAccess.freeGamesLeft
     }
 }

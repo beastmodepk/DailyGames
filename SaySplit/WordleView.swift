@@ -22,7 +22,7 @@ struct WordleView: View {
     init(selectedDate: Binding<Date>) {
         self._selectedDate = selectedDate
         _answer = State(initialValue: DailyWordProvider.dailyWord(difficulty: .easy, date: selectedDate.wrappedValue))
-        _access = State(initialValue: PremiumAccess.snapshot(on: selectedDate.wrappedValue))
+        _access = State(initialValue: PremiumAccess.snapshot(game: .wordTrio, on: selectedDate.wrappedValue))
     }
 
     private let rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
@@ -45,10 +45,10 @@ struct WordleView: View {
             header
 
             // No free-days counter on the game screen — the full
-            // status lives on the Account screen. Only the last-5-days
+            // status lives on the Account screen. Only the last-5-games
             // countdown appears here.
             if access.showCountdownWarning {
-                FreeDaysCountdownView(freeDaysLeft: access.freeDaysLeft)
+                FreeGamesCountdownView(freeGamesLeft: access.freeGamesLeft)
             }
 
             // Board + keyboard sit as ONE group in the space left
@@ -57,7 +57,7 @@ struct WordleView: View {
             // combined with the slightly smaller board (see grid) the
             // keyboard sits a touch higher on the screen instead of
             // the group hugging the vertical middle with dead space
-            // above a bottom-pinned keyboard. Once the free days are
+            // above a bottom-pinned keyboard. Once the free games are
             // used up, the lock screen takes the board's place, placed
             // the same way.
             Spacer(minLength: 0)
@@ -105,7 +105,7 @@ struct WordleView: View {
     }
 
     private func refreshAccess() {
-        access = PremiumAccess.snapshot(on: selectedDate)
+        access = PremiumAccess.snapshot(game: .wordTrio, on: selectedDate)
     }
 
     /// Header block: the Easy / Medium / Hard selector only. There
@@ -286,11 +286,11 @@ struct WordleView: View {
         // Duplicate on this board: refuse without scoring it or consuming
         // a row; the typed word stays in place so it can be edited.
         guard !WordLists.alreadyGuessed(current, guesses: guesses) else { message = "Already guessed"; return }
-        // An accepted guess is what counts this board date toward the
-        // 15 free played days — record it the moment the guess lands
+        // An accepted guess is what counts this game+date toward the
+        // 20 free games — record it the moment the guess lands
         // and refresh the counter immediately.
         guard access.canPlay else { message = "Premium required"; return }
-        PremiumAccess.recordPlayed(date: selectedDate)
+        PremiumAccess.recordPlayed(game: .wordTrio, date: selectedDate)
         refreshAccess()
         let guess = current
         guesses.append(guess)

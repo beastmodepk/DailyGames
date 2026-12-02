@@ -311,19 +311,19 @@ struct DatePagerView: View {
     }
 }
 
-/// The last-5-days countdown — the ONLY free-days text a game screen
+/// The last-5-games countdown — the ONLY free-games text a game screen
 /// ever shows. During the normal free period game screens show
-/// nothing about the allowance at all; the full counter ("Free days
-/// used: X of 15 · Y free days left") lives on the Account screen
-/// only. Once 5 or fewer free days remain, this warning appears
+/// nothing about the allowance at all; the full counter ("Free games
+/// used: X of 20 · Y free games left") lives on the Account screen
+/// only. Once 5 or fewer free games remain, this warning appears
 /// under the pager on every game screen, driven by the same
 /// PremiumAccess state the Account screen reads, so they never
 /// disagree.
-struct FreeDaysCountdownView: View {
-    let freeDaysLeft: Int
+struct FreeGamesCountdownView: View {
+    let freeGamesLeft: Int
 
     var body: some View {
-        Text(freeDaysLeft == 1 ? "1 free day left" : "\(freeDaysLeft) free days left")
+        Text(freeGamesLeft == 1 ? "1 free game left" : "\(freeGamesLeft) free games left")
             .font(.caption.bold())
             .foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
             .padding(.horizontal, 10)
@@ -333,8 +333,8 @@ struct FreeDaysCountdownView: View {
     }
 }
 
-/// Lock screen shown in place of a game board once the 15 free
-/// played days are used up and Pro isn't owned. THE model is one
+/// Lock screen shown in place of a game board once the 20 free
+/// games are used up and Pro isn't owned. THE model is one
 /// fee: Pro is $3/month and unlocks every game (plus the Pro decoy
 /// puzzles) — there are no per-game premiums. The Buy button is a
 /// clearly-labelled TEST purchase in this build (no charge); real
@@ -351,7 +351,7 @@ struct ProLockView: View {
                 .foregroundStyle(.secondary)
             Text("\(gameTitle) is locked")
                 .font(.title3.bold())
-            Text("You've used your 15 free days of play. Pro unlocks every game — unlimited play, plus the Pro decoy puzzles.")
+            Text("You've used your 20 free games. Pro unlocks every game — unlimited play, plus the Pro decoy puzzles.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

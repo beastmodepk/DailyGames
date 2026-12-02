@@ -39,9 +39,9 @@ import SwiftUI
 //
 // SCORING & RECORDING: score = sum of caught tiers. The FIRST
 // completed flight of a date is the recorded one — it counts the
-// date once in the shared played-days pool via PremiumAccess, and
-// replays never overwrite it. Past dates in the pager window show
-// the recorded flight.
+// game+date once in the shared 20-free-games pool via
+// PremiumAccess, and replays never overwrite it. Past dates in
+// the pager window show the recorded flight.
 
 struct SkyPhenomenon: Equatable {
     let timeDs: Int
@@ -255,7 +255,7 @@ struct SevenSkiesView: View {
     @State private var lastFlightWasRecorded = false
     @State private var engine: SevenSkiesEngine? = nil
     @State private var canPlay = true
-    @State private var freeDaysLeft = PremiumAccess.freeDaysLeft
+    @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
 
     private var schedule: [SkyPhenomenon] { SevenSkiesGenerator.schedule(for: selectedDate) }
     private var flying: Bool { engine != nil && !(engine?.finished ?? true) }
@@ -266,7 +266,7 @@ struct SevenSkiesView: View {
             DatePagerView(selectedDate: $selectedDate)
 
             if canPlay && PremiumAccess.showCountdownWarning {
-                FreeDaysCountdownView(freeDaysLeft: freeDaysLeft)
+                FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
             }
 
             if canPlay {
@@ -461,9 +461,9 @@ struct SevenSkiesView: View {
         let wasRecorded = SevenSkiesProgress.record(flight, date: selectedDate)
         if wasRecorded {
             // A completed first flight is real play: it counts this
-            // board date toward the shared 15 free played days
-            // (idempotent per date).
-            PremiumAccess.recordPlayed(date: selectedDate)
+            // game+date toward the shared 20 free games
+            // (idempotent per game+date).
+            PremiumAccess.recordPlayed(game: .rareSeven, date: selectedDate)
             recorded = flight
             recordHistoryIfNeeded(flight)
         }
@@ -486,8 +486,8 @@ struct SevenSkiesView: View {
     }
 
     private func refreshAccess() {
-        canPlay = PremiumAccess.canPlay(on: selectedDate)
-        freeDaysLeft = PremiumAccess.freeDaysLeft
+        canPlay = PremiumAccess.canPlay(game: .rareSeven, on: selectedDate)
+        freeGamesLeft = PremiumAccess.freeGamesLeft
     }
 }
 

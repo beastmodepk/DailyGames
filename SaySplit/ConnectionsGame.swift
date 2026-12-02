@@ -146,7 +146,7 @@ struct ConnectionsView: View {
     init(selectedDate: Binding<Date>) {
         self._selectedDate = selectedDate
         _puzzle = State(initialValue: ConnectionsPuzzles.daily(date: selectedDate.wrappedValue))
-        _access = State(initialValue: PremiumAccess.snapshot(on: selectedDate.wrappedValue))
+        _access = State(initialValue: PremiumAccess.snapshot(game: .groupFour, on: selectedDate.wrappedValue))
     }
 
     var body: some View {
@@ -159,13 +159,13 @@ struct ConnectionsView: View {
             // status lives on the Account screen. Only the last-5-days
             // countdown appears here.
             if access.showCountdownWarning {
-                FreeDaysCountdownView(freeDaysLeft: access.freeDaysLeft)
+                FreeGamesCountdownView(freeGamesLeft: access.freeGamesLeft)
             }
 
             // Tile grid + controls sit as ONE group, centred vertically
             // in the space left under the header (same arrangement as
             // Word Trio) — equal spacers above and below centre it.
-            // Once the free days are used up, the lock screen takes
+            // Once the free games are used up, the lock screen takes
             // the board's place, centred the same way.
             Spacer(minLength: 0)
 
@@ -210,7 +210,7 @@ struct ConnectionsView: View {
     }
 
     private func refreshAccess() {
-        access = PremiumAccess.snapshot(on: selectedDate)
+        access = PremiumAccess.snapshot(game: .groupFour, on: selectedDate)
     }
 
     /// Title at the very top (where the date used to be).
@@ -319,9 +319,9 @@ struct ConnectionsView: View {
         guard !finished else { return }
         guard access.canPlay else { message = "Premium required"; return }
         // A submission is this game's accepted guess: it counts this
-        // board date toward the 15 free played days (once — the store
-        // is idempotent per date) and refreshes the counter at once.
-        PremiumAccess.recordPlayed(date: selectedDate)
+        // game+date toward the 20 free games (once — the store is
+        // idempotent per game+date) and refreshes the counter at once.
+        PremiumAccess.recordPlayed(game: .groupFour, date: selectedDate)
         refreshAccess()
         if let group = ConnectionsLogic.matchingGroup(selected: selected, in: puzzle) {
             solved.append(group)

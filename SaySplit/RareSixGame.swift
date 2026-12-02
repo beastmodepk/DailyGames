@@ -119,7 +119,7 @@ struct RareSixView: View {
     @State private var secondsLeft = RareSixData.secondsPerPrompt
     @State private var isActive = false
     @State private var canPlay = true
-    @State private var freeDaysLeft = PremiumAccess.freeDaysLeft
+    @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
     // Item F animation pass (restoration): prompt-card transitions,
     // a smoothly draining + pulsing countdown, count-up reveal
     // points, a celebration beat for the top tiers, animated dots.
@@ -138,10 +138,10 @@ struct RareSixView: View {
 
             DatePagerView(selectedDate: $selectedDate)
 
-            // No free-days counter on the game screen — only the
-            // last-5-days countdown (full status lives in Account).
+            // No free-games counter on the game screen — only the
+            // last-5-games countdown (full status lives in Account).
             if canPlay && PremiumAccess.showCountdownWarning {
-                FreeDaysCountdownView(freeDaysLeft: freeDaysLeft)
+                FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
             }
 
             if canPlay {
@@ -490,13 +490,13 @@ struct RareSixView: View {
         afterResolve()
     }
 
-    /// A resolved prompt is real play: it counts this board date
-    /// toward the shared 15 free played days (once — the store is
-    /// idempotent per date), persists the day, and resets the timer
-    /// for the next prompt. The tier reveal stays up briefly, then
-    /// clears to make way for that next prompt (or the results).
+    /// A resolved prompt is real play: it counts this game+date
+    /// toward the shared 20 free games (once — the store is
+    /// idempotent per game+date), persists the day, and resets the
+    /// timer for the next prompt. The tier reveal stays up briefly,
+    /// then clears to make way for that next prompt (or the results).
     private func afterResolve() {
-        PremiumAccess.recordPlayed(date: selectedDate)
+        PremiumAccess.recordPlayed(game: .rareSix, date: selectedDate)
         typed = ""
         message = ""
         secondsLeft = RareSixData.secondsPerPrompt
@@ -532,7 +532,7 @@ struct RareSixView: View {
     }
 
     private func refreshAccess() {
-        canPlay = PremiumAccess.canPlay(on: selectedDate)
-        freeDaysLeft = PremiumAccess.freeDaysLeft
+        canPlay = PremiumAccess.canPlay(game: .rareSix, on: selectedDate)
+        freeGamesLeft = PremiumAccess.freeGamesLeft
     }
 }
