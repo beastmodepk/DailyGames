@@ -362,8 +362,59 @@ final class SaySplitTests: XCTestCase {
             wordTrioUnfinished: { _ in [.medium] },
             isGroupFourFinished: { _ in false })
         // Per game: today only 19:00 remains (1) + six more days × 3 = 19.
+        // (The three newer games use the default finished closures
+        // here, so they plan nothing — exactly 2 games × 19.)
         XCTAssertEqual(planned.count, 19 * 2)
         XCTAssertTrue(planned.allSatisfy { $0.fireDate > now })
+    }
+
+    /// The reminders merge: with every game enabled and unfinished,
+    /// the planner schedules all FIVE games — 3 slots × 7 days each
+    /// — and every body names its game.
+    func testPlannerCoversEveryGameWhenEnabled() {
+        let cal = reminderCalendar()
+        let now = cal.date(from: DateComponents(year: 2026, month: 11, day: 26, hour: 8))!
+        let planned = ReminderPlanner.plan(
+            now: now, calendar: cal, enabled: Set(ReminderGame.allCases),
+            wordTrioUnfinished: { _ in [.easy] },
+            isGroupFourFinished: { _ in false },
+            isDraftFiveFinished: { _ in false },
+            isRareSixFinished: { _ in false },
+            isSevenSkiesFinished: { _ in false })
+        XCTAssertEqual(planned.count, 5 * 3 * 7)
+        for game in ReminderGame.allCases {
+            XCTAssertEqual(planned.filter { $0.game == game }.count, 3 * 7,
+                           "\(game) gets its 3 daily reminders")
+        }
+        XCTAssertTrue(planned.filter { $0.game == .rareSix }
+            .allSatisfy { $0.body.contains("Rare Six is ready") })
+        XCTAssertTrue(planned.filter { $0.game == .draftFive }
+            .allSatisfy { $0.body.contains("Draft Five is ready") })
+        XCTAssertTrue(planned.filter { $0.game == .rareSeven }
+            .allSatisfy { $0.body.contains("Seven Skies is ready") })
+    }
+
+    /// The reminders merge: the scheduler's game set is derived from
+    /// the Profile games list — Word Trio always in; optional games
+    /// in iff enabled; a legacy reminders-on preference for a
+    /// DISABLED game stays silent (game off wins).
+    func testReminderEnablementFollowsGamesList() {
+        resetGameState()
+        XCTAssertEqual(ReminderScheduler.enabledReminderGames, [.wordTrio, .groupFour],
+                       "defaults: Word Trio always, Group Four on by default")
+        GameAccess.setEnabled(.groupFour, false)
+        XCTAssertEqual(ReminderScheduler.enabledReminderGames, [.wordTrio])
+        GameAccess.setEnabled(.draftFive, true)
+        GameAccess.setEnabled(.rareSix, true)
+        XCTAssertEqual(ReminderScheduler.enabledReminderGames,
+                       [.wordTrio, .draftFive, .rareSix])
+        // Legacy standalone preference says Rare Seven reminders ON,
+        // but the game itself is disabled → silent.
+        ReminderSettings.setEnabled(.rareSeven, true)
+        XCTAssertFalse(ReminderScheduler.enabledReminderGames.contains(.rareSeven),
+                       "game off wins over a legacy reminders-on preference")
+        UserDefaults.standard.removeObject(forKey: "reminders.enabled.rareSeven")
+        resetGameState()
     }
 
     // MARK: - Free games & Pro

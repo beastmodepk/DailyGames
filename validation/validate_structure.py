@@ -822,6 +822,42 @@ check("Pro progress bar: slim bar under the Account counter, filled to usedGames
       and ".frame(height: 6)" in acct_src,
       "")
 
+# Reminders merge + circle buttons (user's changes, 2026-12-02):
+# no standalone Reminders section anywhere; ONE circle button per
+# game in the Profile games list with a bell indicator riding the
+# same state; scheduling derives from game enablement for ALL five
+# games; disabling a game cancels its pending reminders (sync's
+# clear-and-replan + the finish-path cancellations).
+scheduler_src = reminders_src.split("enum ReminderScheduler")[1]
+check("Reminders merge: NO standalone reminders UI remains (no section, no toggle rows, no reminder bindings in AccountView)",
+      "notificationsSection" not in acct_src
+      and "ReminderToggleRow" not in all_src
+      and "wordTrioReminderOn" not in acct_src and "groupFourReminderOn" not in acct_src
+      and "Toggle" not in acct_src,
+      "")
+check("Games list control: circle button per game (green + tick on, hollow off), bell indicator riding the same state, Word Trio locked on with its copy, merged note verbatim",
+      "gameCircle(on:" in acct_src and "bellIndicator(on:" in acct_src
+      and '"bell.fill"' in acct_src and 'Image(systemName: "checkmark")' in acct_src
+      and "Always playable — reminders included." in acct_src
+      and "One switch does it all — a game that's on also gets its daily reminders (9 AM · 1 PM · 7 PM). Enabling is free; Pro is separate." in acct_src
+      and ".disabled(locked)" in acct_src,
+      "")
+check("Reminders merge: scheduling covers every game id, derived from enablement — the scheduler never consults the legacy ReminderSettings",
+      "case wordTrio, groupFour, draftFive, rareSix, rareSeven" in reminders_src
+      and "static var enabledReminderGames" in reminders_src
+      and "ReminderSettings" not in scheduler_src
+      and "isDraftFiveFinished" in reminders_src and "isRareSixFinished" in reminders_src
+      and "isSevenSkiesFinished" in reminders_src
+      and "Draft Five is ready" in reminders_src and "Rare Six is ready" in reminders_src
+      and "Seven Skies is ready" in reminders_src,
+      "")
+check("Reminders merge: enabling a game primes permission (Profile toggle path), disabling re-syncs; finishing Draft Five / Rare Six / Seven Skies cancels today's remaining reminders",
+      "ReminderScheduler.requestPermissionThenSync()" in access_src
+      and "ReminderScheduler.cancelRemainingToday(for: .draftFive)" in df_src
+      and "ReminderScheduler.cancelRemainingToday(for: .rareSix)" in rs_src
+      and "ReminderScheduler.cancelRemainingToday(for: .rareSeven)" in skies_src,
+      "")
+
 # Header order (user's order, 2026-12-01): the DATE PAGER sits
 # ABOVE the level selector — Word Trio's Easy/Medium/Hard picker
 # moved under the pager. Group Four's Normal/Hard toggle already
