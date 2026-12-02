@@ -502,7 +502,10 @@ struct RareSixView: View {
         secondsLeft = RareSixData.secondsPerPrompt
         RareSixProgress.save(dayState, date: selectedDate)
         refreshAccess()
-        if dayState.finished { recordHistoryIfNeeded() }
+        if dayState.finished {
+            recordHistoryIfNeeded()
+            ReminderScheduler.cancelRemainingToday(for: .rareSix)
+        }
         if reveal != nil {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 1_800_000_000)

@@ -431,7 +431,10 @@ struct DraftFiveView: View {
         }
         DraftFiveProgress.save(dayState, date: selectedDate)
         refreshAccess()
-        if dayState.finished { recordHistoryIfNeeded() }
+        if dayState.finished {
+            recordHistoryIfNeeded()
+            ReminderScheduler.cancelRemainingToday(for: .draftFive)
+        }
     }
 
     private func recordHistoryIfNeeded() {

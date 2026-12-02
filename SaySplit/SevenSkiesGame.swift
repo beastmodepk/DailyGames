@@ -466,6 +466,7 @@ struct SevenSkiesView: View {
             PremiumAccess.recordPlayed(game: .rareSeven, date: selectedDate)
             recorded = flight
             recordHistoryIfNeeded(flight)
+            ReminderScheduler.cancelRemainingToday(for: .rareSeven)
         }
         lastFlight = flight
         lastFlightWasRecorded = wasRecorded
