@@ -858,6 +858,33 @@ check("Reminders merge: enabling a game primes permission (Profile toggle path),
       and "ReminderScheduler.cancelRemainingToday(for: .rareSeven)" in skies_src,
       "")
 
+# Overflow wheel (user-approved, 2026-12-02): the tab pill stays
+# while items fit (<= 5); at 6 items the CoD-style wheel replaces
+# it in the same bottom slot. The wheel drives the SAME
+# selectedTab state as tab taps, and deep links resolve through
+# handleDeepLink + the selectedTab sync in both modes.
+nav_block = content_src.split("private var navItems")[1].split("private var useWheel")[0]
+check("Wheel: nav items are Word Trio + enabled games + Account LAST; wheel above 5 items, tab pill at/below (TabView kept, tab bar hidden only in wheel mode)",
+      "items.append(.account)" in nav_block
+      and nav_block.index("items.append(.account)") > nav_block.index("if gamePrefs.isEnabled(.rareSeven)")
+      and "private var useWheel: Bool { navItems.count > 5 }" in content_src
+      and "TabView(selection: $selectedTab)" in content_src
+      and ".toolbarVisibility(useWheel ? .hidden : .visible, for: .tabBar)" in content_src,
+      "")
+check("Wheel: snap-scrolling circular slots, centred slot enlarged/accented, plain current-game name above the strip, equip-on-settle writes the SAME selectedTab a tab tap writes",
+      "private var wheelBar" in content_src
+      and ".scrollTargetBehavior(.viewAligned" in content_src
+      and ".scrollPosition(id: $wheelPosition)" in content_src
+      and "Text((wheelPosition ?? selectedTab).title)" in content_src
+      and "if selectedTab != tab { selectedTab = tab }" in content_src
+      and "wheelPosition = tab\n            selectedTab = tab" in content_src,
+      "")
+check("Wheel: deep links / widget game ids resolve regardless of nav mode (handleDeepLink intact; selection changes scroll the wheel to match)",
+      "private func handleDeepLink(_ url: URL)" in content_src
+      and "if useWheel, wheelPosition != new { wheelPosition = new }" in content_src
+      and 'case "wordTrio":' in content_src and 'case "rareSeven":' in content_src,
+      "")
+
 # Header order (user's order, 2026-12-01): the DATE PAGER sits
 # ABOVE the level selector — Word Trio's Easy/Medium/Hard picker
 # moved under the pager. Group Four's Normal/Hard toggle already
