@@ -873,8 +873,8 @@ check("Wheel: nav items are Word Trio + enabled games + Account LAST; wheel abov
       "")
 check("Wheel: snap-scrolling circular slots, centred slot enlarged/accented, plain current-game name above the strip, equip-on-settle writes the SAME selectedTab a tab tap writes",
       "private var wheelBar" in content_src
-      and ".scrollTargetBehavior(.viewAligned" in content_src
-      and ".scrollPosition(id: $wheelPosition)" in content_src
+      and "ScrollViewReader" in content_src and "proxy.scrollTo" in content_src
+      and "WheelOffsetKey" in content_src and "onWheelOffsetChanged" in content_src
       and "Text((wheelPosition ?? selectedTab).title)" in content_src
       and "if selectedTab != tab { selectedTab = tab }" in content_src
       and "wheelPosition = tab\n            selectedTab = tab" in content_src,

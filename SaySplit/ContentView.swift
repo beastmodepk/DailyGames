@@ -94,6 +94,14 @@ struct ContentView: View {
     /// swipe; `selectedTab` follows it once the scroll settles.
     @State private var wheelPosition: Tab?
     @State private var wheelSettleTask: Task<Void, Never>?
+    /// The wheel strip's live horizontal content offset, fed by a
+    /// preference key on the strip (classic offset tracking — the
+    /// wheel deliberately uses no scroll-position APIs).
+    @State private var wheelOffset: CGFloat = 0
+
+    private static var wheelSlotSize: CGFloat { 56 }
+    private static var wheelSlotSpacing: CGFloat { 14 }
+    private static var wheelStride: CGFloat { wheelSlotSize + wheelSlotSpacing }
 
     /// The navigation items in order: Word Trio, the enabled
     /// optional games, Account LAST. A disabled game appears in
@@ -273,17 +281,39 @@ struct ContentView: View {
             Text((wheelPosition ?? selectedTab).title)
                 .font(.subheadline.bold())
             GeometryReader { geo in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
-                        ForEach(navItems, id: \.self) { tab in
-                            wheelSlot(tab)
+                // Side padding centres the first/last slot: with
+                // P = W/2 - slot/2, slot i is centred exactly when
+                // the content offset equals i * stride.
+                let sidePadding = max(0, geo.size.width / 2 - Self.wheelSlotSize / 2)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Self.wheelSlotSpacing) {
+                            ForEach(navItems, id: \.self) { tab in
+                                wheelSlot(tab, proxy: proxy)
+                            }
                         }
+                        .padding(.horizontal, sidePadding)
+                        .background(
+                            GeometryReader { strip in
+                                Color.clear.preference(
+                                    key: WheelOffsetKey.self,
+                                    value: strip.frame(in: .named("wheelStrip")).minX)
+                            }
+                        )
                     }
-                    .scrollTargetLayout()
-                    .padding(.horizontal, max(0, geo.size.width / 2 - 28))
+                    .coordinateSpace(name: "wheelStrip")
+                    .simultaneousGesture(wheelDragGesture(proxy: proxy))
+                    .onPreferenceChange(WheelOffsetKey.self) { minX in
+                        onWheelOffsetChanged(offset: -minX)
+                    }
+                    .onAppear {
+                        if wheelPosition == nil { wheelPosition = selectedTab }
+                        proxy.scrollTo(selectedTab, anchor: .center)
+                    }
+                    .onChange(of: selectedTab) { _, new in
+                        if useWheel { proxy.scrollTo(new, anchor: .center) }
+                    }
                 }
-                .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
-                .scrollPosition(id: $wheelPosition)
             }
             .frame(height: 64)
         }
@@ -291,20 +321,22 @@ struct ContentView: View {
         .padding(.horizontal, 4)
         .glassSurface(cornerRadius: 24)
         .padding(.horizontal, 12)
-        .onAppear { if wheelPosition == nil { wheelPosition = selectedTab } }
         .onChange(of: wheelPosition) { _, new in onWheelPositionChanged(new) }
     }
 
-    private func wheelSlot(_ tab: Tab) -> some View {
+    private func wheelSlot(_ tab: Tab, proxy: ScrollViewProxy) -> some View {
         let centred = (wheelPosition ?? selectedTab) == tab
         return Button {
             wheelPosition = tab
             selectedTab = tab
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                proxy.scrollTo(tab, anchor: .center)
+            }
         } label: {
             ZStack {
                 Circle()
                     .fill(centred ? Color.accentColor : Color.secondary.opacity(0.25))
-                    .frame(width: 56, height: 56)
+                    .frame(width: Self.wheelSlotSize, height: Self.wheelSlotSize)
                 Image(systemName: tab.icon)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(centred ? Color.white : Color.primary)
@@ -315,6 +347,37 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title)
+    }
+
+    /// The index of the slot nearest the centre for a content
+    /// offset (see the padding maths in wheelBar).
+    private func wheelIndex(forOffset offset: CGFloat) -> Int {
+        let raw = Int((offset / Self.wheelStride).rounded())
+        return min(max(raw, 0), navItems.count - 1)
+    }
+
+    /// Live centre tracking: as the strip scrolls, whichever slot
+    /// is nearest the centre becomes the wheel position (enlarged/
+    /// accented); equipping itself waits for the settle (below).
+    private func onWheelOffsetChanged(offset: CGFloat) {
+        wheelOffset = offset
+        guard useWheel else { return }
+        let tab = navItems[wheelIndex(forOffset: offset)]
+        if wheelPosition != tab { wheelPosition = tab }
+    }
+
+    /// Snap on release: project where the flick would land, then
+    /// scroll that slot to the centre. The settle timer (below)
+    /// does the actual equipping once the motion quiets.
+    private func wheelDragGesture(proxy: ScrollViewProxy) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onEnded { value in
+                let projected = wheelOffset - value.predictedEndTranslation.width
+                let target = navItems[wheelIndex(forOffset: projected)]
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    proxy.scrollTo(target, anchor: .center)
+                }
+            }
     }
 
     /// Equip-on-settle: a centre change starts a short quiet timer;
@@ -328,6 +391,16 @@ struct ContentView: View {
             guard !Task.isCancelled else { return }
             if selectedTab != tab { selectedTab = tab }
         }
+    }
+}
+
+/// Preference key carrying the wheel strip's leading-edge position
+/// in the strip's own coordinate space (its negative is the
+/// horizontal content offset).
+private struct WheelOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 
