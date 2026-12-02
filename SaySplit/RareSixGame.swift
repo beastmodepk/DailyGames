@@ -124,7 +124,6 @@ struct RareSixView: View {
     // a smoothly draining + pulsing countdown, count-up reveal
     // points, a celebration beat for the top tiers, animated dots.
     @State private var pulseOn = false
-    @State private var submitBounce = false
     @State private var displayedPoints = 0
     @State private var celebrate = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -146,16 +145,16 @@ struct RareSixView: View {
             }
 
             if canPlay {
-                // playContent is NOT wrapped in a ScrollView any
-                // more (2026-12-01 black-screen fix, same defect as
-                // Draft Five): the answer field used to sit inside
-                // the scrolling content, and keyboard focus scrolled
-                // that content — prompt card and all — out of view,
-                // leaving a black void above the keyboard. The prompt
-                // stage now pins its entry panel outside any scroll
-                // view; only the resolved-rows list scrolls, and the
-                // reveal/results keep their own harmless ScrollViews
-                // (no text field in either).
+                // playContent is NOT wrapped in a ScrollView at
+                // this level: the prompt stage is a fixed column
+                // (prompt card / resolved rows with an explicit
+                // greedy height / pinned custom-keyboard entry —
+                // see promptStage), and the reveal/results keep
+                // their own ScrollViews. No system TextField exists
+                // anywhere in this game (2026-12-02 custom-keyboard
+                // rebuild), so the focus-scrolling and
+                // keyboard-avoidance collapses of the earlier
+                // builds have no trigger left.
                 playContent
                     .padding(.horizontal)
                     .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85),
@@ -175,15 +174,15 @@ struct RareSixView: View {
         // Explicit full-screen background (Item 4 fix, extended to
         // Rare Six at the user's order — same defect as Draft
         // Five, same shared pattern: both typed-answer games painted
-        // NO background of their own, so when the keyboard opens for
-        // the answer field and the layout shrinks, the unpainted
-        // area above the keyboard showed through as BLACK). The
-        // system background now fills the entire screen — ignoring
-        // the safe area, so it also covers the region the tab
-        // scaffold insets. (The separate 2026-12-01 black-screen
-        // defect — the whole prompt stage scrolled out of view on
-        // keyboard focus — is fixed by the pinned entry panel; see
-        // the body and promptStage.)
+        // NO background of their own, so when the layout shrank,
+        // the unpainted area showed through as BLACK). The system
+        // background now fills the entire screen — ignoring the
+        // safe area, so it also covers the region the tab scaffold
+        // insets. (The later black/void defects were layout
+        // collapses, not paint — focus scrolling, then the flexible
+        // middle squeezed by the system keyboard's avoidance; both
+        // triggers are gone with the fixed column + custom keyboard
+        // rebuild; see the body and promptStage.)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .onAppear {
@@ -218,25 +217,32 @@ struct RareSixView: View {
         }
     }
 
-    /// The answering moment, staged like a game rather than a form:
-    /// one card holding the prompt big and centred, the 25 seconds
-    /// as a draining ring around the countdown number, a large
-    /// answer field, and one full-width call to action.
-    /// The answering stage, laid out so the keyboard can never
-    /// hide the game: the prompt card (prompt, countdown ring,
-    /// progress) is fixed at the top, the entry panel is pinned
-    /// directly under it OUTSIDE any scroll view, and only the
-    /// already-resolved rows scroll in whatever space remains.
+    /// The answering moment, staged like a game rather than a
+    /// form: one card holding the prompt big and centred, the 25
+    /// seconds as a draining ring around the countdown number, and
+    /// the in-app custom keyboard for the answer.
+    /// The stage is one fixed column (2026-12-02 rebuild, same
+    /// defect family as Draft Five): the prompt card is pinned at
+    /// the top and ALWAYS visible, the already-resolved rows
+    /// scroll in the middle with an explicit greedy height, and
+    /// the answer entry — display bar + custom keyboard — is
+    /// pinned at the bottom. There is no system TextField anywhere
+    /// in this game any more, so the system keyboard's avoidance
+    /// can never shrink the column and squeeze the flexible
+    /// middle (the resolved list) to zero height or push the
+    /// fixed rows off screen, which is what left the title and
+    /// pager over a black void in the earlier builds.
     private var promptStage: some View {
         let idx = min(dayState.currentIndex, prompts.count - 1)
         return VStack(spacing: 12) {
             promptCard(idx: idx)
 
-            entryPanel
-
             ScrollView {
                 resolvedList(upTo: idx)
             }
+            .frame(maxHeight: .infinity)
+
+            entrySection
         }
         .padding(.vertical, 8)
     }
@@ -268,39 +274,20 @@ struct RareSixView: View {
         .glassSurface(cornerRadius: 16)
     }
 
-    /// The answer entry, pinned under the prompt card (never inside
-    /// a ScrollView — see the body): a large answer field and one
-    /// full-width call to action.
-    private var entryPanel: some View {
-        VStack(spacing: 12) {
-            TextField("Type your answer", text: $typed)
-                .font(.title3)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(Color(uiColor: .secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .autocorrectionDisabled(false)
-                .submitLabel(.done)
-                .onSubmit { submit() }
-
-            Button {
-                submit()
-            } label: {
-                Text("Lock In Answer")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-            }
-            .buttonStyle(.borderedProminent)
-            .scaleEffect(submitBounce && !reduceMotion ? 0.95 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: submitBounce)
-
+    /// The answer entry, pinned at the bottom of the stage: any
+    /// refusal message, the typed answer in a display bar, and the
+    /// in-app custom keyboard (AnswerKeyboardView — its submit key
+    /// is a ✓). No system TextField, no focus, no system keyboard:
+    /// nothing here can shrink or scroll the game away (see
+    /// promptStage).
+    private var entrySection: some View {
+        VStack(spacing: 8) {
             if !message.isEmpty {
                 Text(message).font(.subheadline).foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
             }
+            AnswerDisplayBar(text: typed, placeholder: "Type your answer")
+            AnswerKeyboardView(text: $typed, submitTitle: "✓") { submit() }
         }
-        .padding(14)
-        .glassSurface(cornerRadius: 16)
     }
 
     /// The countdown as a ring that drains as the 25 seconds run
@@ -475,11 +462,6 @@ struct RareSixView: View {
 
     private func submit() {
         guard canPlay, reveal == nil, !dayState.finished else { return }
-        submitBounce = true
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 160_000_000)
-            submitBounce = false
-        }
         let idx = dayState.currentIndex
         guard idx < prompts.count else { return }
         guard let matched = AnswerMatcher.match(typed, in: prompts[idx].bank) else {
