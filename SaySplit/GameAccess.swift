@@ -51,8 +51,11 @@ enum OptionalGame: String, CaseIterable, Identifiable {
 /// everything else ("acct.<account>.games.enabled.<game>", guest
 /// included). Enabling is FREE and entirely separate from Pro: it
 /// changes which games exist for the user, never the access rules,
-/// the free-days pool, or any saved progress — a disabled game's
+/// the free-games pool, or any saved progress — a disabled game's
 /// data is left exactly where it was and comes back on re-enable.
+/// Since the reminders merge (2026-12-02) enablement ALSO drives
+/// reminders: an enabled game gets its daily reminders, a disabled
+/// game gets none (see ReminderScheduler.enabledReminderGames).
 enum GameAccess {
     private static func key(_ game: OptionalGame) -> String {
         "acct.\(AuthManager.currentStorageKey).games.enabled.\(game.rawValue)"
@@ -95,9 +98,15 @@ final class GamePreferences: ObservableObject {
     func setEnabled(_ game: OptionalGame, _ on: Bool) {
         GameAccess.setEnabled(game, on)
         enabled[game] = on
-        // A disabled game must not send reminders. The reminder
-        // PREFERENCE is untouched — sync() simply plans around the
-        // disabled game, and re-enabling restores its reminders.
-        ReminderScheduler.sync()
+        // Reminders are merged into enabling (2026-12-02): the one
+        // switch does both. Turning a game ON is a permission-prime
+        // moment (request, then sync); turning it OFF just re-syncs
+        // — sync clears and replans, so the disabled game's pending
+        // reminders are cancelled and re-enabling restores them.
+        if on {
+            ReminderScheduler.requestPermissionThenSync()
+        } else {
+            ReminderScheduler.sync()
+        }
     }
 }

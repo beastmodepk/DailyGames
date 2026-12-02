@@ -10,8 +10,6 @@ struct AccountView: View {
     @State private var pendingProvider: String?
     @State private var showPendingAlert = false
     @State private var history: [GameHistoryEntry] = []
-    @State private var wordTrioReminderOn = false
-    @State private var groupFourReminderOn = false
     @State private var premiumCounter = ""
     @State private var premiumFraction: Double = 0
     @State private var proOwned = false
@@ -37,8 +35,6 @@ struct AccountView: View {
 
                     historySection
 
-                    notificationsSection
-
                     aboutSection
                 }
                 .padding(16)
@@ -46,11 +42,8 @@ struct AccountView: View {
             .navigationTitle("Account")
             .onAppear {
                 refreshHistory()
-                loadReminderToggles()
                 refreshPremium()
             }
-            .onChange(of: wordTrioReminderOn) { _, on in applyReminderToggle(.wordTrio, on) }
-            .onChange(of: groupFourReminderOn) { _, on in applyReminderToggle(.groupFour, on) }
             .alert("Sign-in coming soon", isPresented: $showPendingAlert) {
                 Button("OK", role: .cancel) { }
             } message: {
@@ -139,16 +132,40 @@ struct AccountView: View {
     /// per account; a disabled game leaves the tab bar entirely and
     /// its progress waits untouched until it's switched back on.
     /// Enabling is free — Pro is a separate subscription.
+    ///
+    /// Reminders are merged into this list (2026-12-02): the ONE
+    /// control per game is a circle button — filled green with a
+    /// tick when ON, hollow/grey outline when OFF — and the bell
+    /// beside it is an indicator riding the same state (active
+    /// when on, muted when off), never a second control. A game
+    /// that is on also gets its daily reminders; there is no
+    /// separate Reminders section anymore.
     private var gamesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Games")
                 .font(.title3.bold())
-            Text("Word Trio is always on. Turn the others on or off here — enabling a game is free; Pro is separate.")
+            Text("One switch does it all — a game that's on also gets its daily reminders (9 AM · 1 PM · 7 PM). Enabling is free; Pro is separate.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
 
             VStack(spacing: 0) {
+                // Word Trio: always playable, locked on — its
+                // reminders ride along like everyone's.
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Word Trio").font(.headline)
+                        Text("Always playable — reminders included.")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.secondary)
+                    }
+                    Spacer()
+                    bellIndicator(on: true)
+                    gameCircle(on: true, locked: true) { }
+                }
+                .padding(.vertical, 10)
+                Divider()
                 ForEach(OptionalGame.allCases) { game in
+                    let on = gamePrefs.isEnabled(game)
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(game.title).font(.headline)
@@ -157,8 +174,10 @@ struct AccountView: View {
                                 .foregroundStyle(Color.secondary)
                         }
                         Spacer()
-                        Toggle("", isOn: gameToggleBinding(for: game))
-                            .labelsHidden()
+                        bellIndicator(on: on)
+                        gameCircle(on: on, locked: false) {
+                            gamePrefs.setEnabled(game, !on)
+                        }
                     }
                     .padding(.vertical, 10)
                     if game != OptionalGame.allCases.last {
@@ -171,11 +190,37 @@ struct AccountView: View {
         }
     }
 
-    private func gameToggleBinding(for game: OptionalGame) -> Binding<Bool> {
-        Binding(
-            get: { gamePrefs.isEnabled(game) },
-            set: { gamePrefs.setEnabled(game, $0) }
-        )
+    /// Bell indicator riding the game switch's state — coloured
+    /// when the game (and its reminders) is on, muted when off.
+    /// Display only: it is not a control.
+    private func bellIndicator(on: Bool) -> some View {
+        Image(systemName: on ? "bell.fill" : "bell")
+            .foregroundStyle(on ? Color.accentColor : Color.secondary)
+            .accessibilityHidden(true)
+    }
+
+    /// The one control per game: a round button, filled green with
+    /// a tick when ON, hollow/grey outline when OFF. Word Trio's is
+    /// locked on.
+    private func gameCircle(on: Bool, locked: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(on ? Color.green : Color.clear)
+                    .frame(width: 28, height: 28)
+                    .overlay(
+                        Circle().stroke(on ? Color.green : Color.secondary, lineWidth: 2)
+                    )
+                if on {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Color.white)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(locked)
+        .accessibilityLabel(on ? "On" : "Off")
     }
 
     private func refreshPremium() {
@@ -210,42 +255,8 @@ struct AccountView: View {
         }
     }
 
-    // MARK: - Notifications
-
-    private var notificationsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Reminders")
-                .font(.title3.bold())
-            Text("Reminders are OFF by default. Turn a game on and we'll nudge you 3 times a day — 9:00 AM, 1:00 PM and 7:00 PM — only while that game is still unfinished. Word Trio's reminder names whichever of Easy, Medium and Hard you still have left.")
-                .font(.subheadline)
-                .foregroundStyle(Color.secondary)
-
-            VStack(spacing: 0) {
-                ReminderToggleRow(label: ReminderGame.wordTrio.toggleLabel, isOn: $wordTrioReminderOn)
-                Divider()
-                ReminderToggleRow(label: ReminderGame.groupFour.toggleLabel, isOn: $groupFourReminderOn)
-            }
-            .padding(.horizontal, 12)
-            .glassSurface(cornerRadius: 16)
-        }
-    }
-
-    private func loadReminderToggles() {
-        wordTrioReminderOn = ReminderSettings.isEnabled(.wordTrio)
-        groupFourReminderOn = ReminderSettings.isEnabled(.groupFour)
-    }
-
-    /// Turning a toggle ON is the only moment notification permission is
-    /// ever requested. Turning one OFF just re-syncs the schedule.
-    private func applyReminderToggle(_ game: ReminderGame, _ on: Bool) {
-        guard ReminderSettings.isEnabled(game) != on else { return }
-        ReminderSettings.setEnabled(game, on)
-        if on {
-            ReminderScheduler.requestPermissionThenSync()
-        } else {
-            ReminderScheduler.sync()
-        }
-    }
+    // (No Reminders section: reminders merged into the Games list
+    // above on 2026-12-02 — one circle per game does both.)
 
     // MARK: - About
 
@@ -348,23 +359,6 @@ private struct SecondarySignInButton: View {
                 .frame(height: 54)
         }
         .glassSurface(cornerRadius: 12)
-    }
-}
-
-// MARK: - Reminder toggle row
-
-private struct ReminderToggleRow: View {
-    let label: String
-    @Binding var isOn: Bool
-
-    var body: some View {
-        HStack {
-            Text(label).font(.body)
-            Spacer()
-            Toggle("", isOn: $isOn)
-                .labelsHidden()
-        }
-        .padding(.vertical, 8)
     }
 }
 
