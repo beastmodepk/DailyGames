@@ -684,6 +684,47 @@ check("Rare Six layout: prompt card ABOVE the resolved list, list ScrollView car
       and re.search(r"ScrollView \{\s+resolvedList\(upTo: idx\)\s+\}\s+\.frame\(maxHeight: \.infinity\)",
                     r6_stage) is not None,
       "")
+# Onboarding (2026-12-02, built from the approved wireframe):
+# shown ONCE behind a persisted gate; upgraders (any account
+# namespace holding recorded played dates) get the flag set
+# silently and never see it. Four screens in order — welcome +
+# name, Sign in with Apple (the existing live flow; NO email
+# field anywhere — email login was removed from the design),
+# games picker, all set. The picker lists only the games that
+# exist on iOS, in the approved order (Odd One / Twin Two are
+# Muse-only prototypes), Word Trio pre-ticked, and its picks
+# write the same GameAccess settings the Profile toggles use.
+ob_src = content_src[content_src.index("// MARK: - Onboarding (shown once)"):]
+app_src = open(os.path.join(ROOT, "SaySplit", "SaySplitApp.swift")).read()
+auth_src = open(os.path.join(ROOT, "SaySplit", "AuthManager.swift")).read()
+check("Onboarding gate: persisted flag, silently set for upgraders with any recorded played dates, app root consults it",
+      "onboarding.completed.v1" in ob_src
+      and 'key.hasSuffix(".premium.playedDates")' in ob_src
+      and "static func shouldShow()" in ob_src and "markCompleted()" in ob_src
+      and "OnboardingGate.shouldShow()" in app_src and "OnboardingView" in app_src,
+      "")
+check("Onboarding screens: four screens in order (welcome+name, Apple sign-in, games picker, all set), progress dots, name asked on screen 1",
+      ob_src.index("Hey, welcome to Daily Games!") < ob_src.index("SignInWithAppleButton")
+      < ob_src.index("What games are you interested in?") < ob_src.index("You're all set")
+      and "ForEach(0..<4" in ob_src and "What is your name?" in ob_src,
+      "")
+check("Onboarding: NO email field (exactly one text field — the name field); Apple button runs the existing sign-in; both benefit bullets; skip path present",
+      ob_src.count("TextField(") == 1 and 'TextField("Your name"' in ob_src
+      and "What is your email" not in ob_src
+      and "auth.signInWithApple(" in ob_src
+      and 'Button("Skip for now")' in ob_src
+      and "Keep your history" in ob_src and "Share with other players" in ob_src,
+      "")
+ob_positions = [ob_src.index(f'title: "{t}"') for t in
+                ["Word Trio", "Group Four", "Draft Five", "Rare Six", "Seven Skies"]]
+check("Onboarding picker (iOS): only the five iOS games in the approved order, Word Trio pre-ticked, picks write the Profile enable settings, name saved on finish",
+      ob_positions == sorted(ob_positions)
+      and 'title: "Odd One"' not in ob_src and 'title: "Twin Two"' not in ob_src
+      and "@State private var wordTrioPicked = true" in ob_src
+      and "GameAccess.setEnabled" in ob_src
+      and "auth.setDisplayName(name)" in ob_src and "func setDisplayName" in auth_src,
+      "")
+
 # Header order (user's order, 2026-12-01): the DATE PAGER sits
 # ABOVE the level selector — Word Trio's Easy/Medium/Hard picker
 # moved under the pager. Group Four's Normal/Hard toggle already
