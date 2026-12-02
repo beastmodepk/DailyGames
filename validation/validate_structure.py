@@ -715,6 +715,12 @@ check("Onboarding: NO email field (exactly one text field — the name field); A
       and 'Button("Skip for now")' in ob_src
       and "Keep your history" in ob_src and "Share with other players" in ob_src,
       "")
+check("Onboarding reminders merge: NO standalone reminders toggle on screen 2; the picker copy carries the merge and Continue primes permission when a game is on",
+      "remindersOptIn" not in ob_src and '"Daily reminders"' not in ob_src
+      and "Opt in to a nudge" not in ob_src
+      and "a game that's on also gets its daily reminders (9 AM · 1 PM · 7 PM)" in ob_src
+      and "ReminderScheduler.requestPermissionThenSync()" in ob_src,
+      "")
 ob_positions = [ob_src.index(f'title: "{t}"') for t in
                 ["Word Trio", "Group Four", "Draft Five", "Rare Six", "Seven Skies"]]
 check("Onboarding picker (iOS): only the five iOS games in the approved order, Word Trio pre-ticked, picks write the Profile enable settings, name saved on finish",
