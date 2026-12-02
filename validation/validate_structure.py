@@ -612,14 +612,25 @@ check("Rare Six wiring: opt-in case (title, timed-game summary, OFF default), ta
       and "maxTotal = 600" in r6_src,
       "")
 
-# Answer-entry pinning (2026-12-01 on-device defect, Draft Five +
-# Rare Six): the answer TextField sat INSIDE each game's ScrollView;
-# tapping it raised the keyboard and the system scrolled the
-# ScrollView to the focused field, scrolling the short content
-# clean out of view — title + pager over a black void. The entry is
-# now pinned OUTSIDE the scroll views. These checks slice the named
-# Swift property blocks and assert the field lives only in the
-# pinned panels, never in scrolled content.
+# Answer entry (2026-12-02 rebuild — the user's own direction:
+# "add the keyboard on the bottom like Word Trio"). History: the
+# system TextField first sat INSIDE each game's ScrollView (focus
+# scrolled the content away), then was pinned outside it — but the
+# board stayed the column's only flexible element, and the system
+# keyboard's avoidance shrink squeezed that ScrollView to ZERO
+# height: Build 291's Draft Five showed the entry panel over a
+# void, category/House/lineup clipped to nothing. The system
+# keyboard is now GONE from both games: entry is the shared
+# in-app AnswerKeyboardView (AnswerGames.swift) + AnswerDisplayBar,
+# and each screen is one fixed column — prompt/category card
+# pinned on top, board in the middle carrying an explicit
+# .frame(maxHeight: .infinity), entry pinned at the bottom.
+# These checks assert exactly that structure: (a) no TextField /
+# @FocusState in either game view, (b) both games use the custom
+# keyboard, which itself carries letters + SPACE + backspace +
+# submit built from Word Trio's key views, (c) card-above-board
+# order with the greedy height on the board's ScrollView — the
+# check that would have caught the zero-height board.
 def swift_block(src, start_marker):
     i = src.index(start_marker)
     ends = [e for e in (src.find(m, i + len(start_marker))
@@ -628,20 +639,50 @@ def swift_block(src, start_marker):
     return src[i:min(ends) if ends else len(src)]
 
 df_src = open(os.path.join(ROOT, "SaySplit", "DraftFiveGame.swift")).read()
-df_board = swift_block(df_src, "private var draftContent")
-df_input = swift_block(df_src, "private var inputSection")
-check("Draft Five: answer entry pinned OUTSIDE the ScrollView (scrolled board holds no field, no input section)",
-      "TextField(" not in df_board and "inputSection" not in df_board
-      and "TextField(" in df_input
-      and "if !dayState.finished {\n                    inputSection" in df_src,
+kb_src = open(os.path.join(ROOT, "SaySplit", "AnswerGames.swift")).read()
+check("Draft Five + Rare Six: NO system text field or focus machinery in either game view (custom keyboard only)",
+      "TextField(" not in df_src and "@FocusState" not in df_src
+      and "TextField(" not in r6_src and "@FocusState" not in r6_src,
       "")
-r6_body = swift_block(r6_src, "var body: some View {")
+check("Answer keyboard: shared AnswerKeyboardView + AnswerDisplayBar (Word Trio key views, SPACE row, backspace, submit hook)",
+      "struct AnswerKeyboardView: View" in kb_src
+      and "@Binding var text: String" in kb_src
+      and "WordleKeyView(" in kb_src and "WordleSpecialKeyView(" in kb_src
+      and '"SPACE"' in kb_src and '"⌫"' in kb_src
+      and "let onSubmit: () -> Void" in kb_src and "submitTitle" in kb_src
+      and "struct AnswerDisplayBar: View" in kb_src,
+      "")
+df_body = swift_block(df_src, "var body: some View {")
+df_card = swift_block(df_src, "private var categoryCard")
+df_entry = swift_block(df_src, "private var entrySection")
+check("Draft Five entry: display bar + Pass beside it + custom keyboard with DRAFT submit, below the board",
+      "AnswerDisplayBar(text: typed" in df_entry
+      and 'Button("Pass")' in df_entry
+      and "AnswerKeyboardView(text: $typed" in df_entry
+      and 'submitTitle: "DRAFT"' in df_entry
+      and df_body.index("ScrollView {") < df_body.index("entrySection"),
+      "")
+check("Draft Five layout: category card pinned ABOVE the board (never inside it), board ScrollView carries the explicit greedy height",
+      df_body.index("categoryCard") < df_body.index("ScrollView {")
+      and "ScrollView {" not in df_card
+      and re.search(r"ScrollView \{\s+boardContent\s+\.padding\(\.horizontal\)\s+\}\s+\.frame\(maxHeight: \.infinity\)",
+                    df_body) is not None,
+      "")
+r6_stage = swift_block(r6_src, "private var promptStage")
 r6_card = swift_block(r6_src, "private func promptCard")
-r6_entry = swift_block(r6_src, "private var entryPanel")
-check("Rare Six: answer entry pinned OUTSIDE any ScrollView (body wraps playContent in no ScrollView; card holds no field)",
-      "ScrollView {" not in r6_body
-      and "TextField(" not in r6_card and "Lock In Answer" not in r6_card
-      and "TextField(" in r6_entry and "Lock In Answer" in r6_entry,
+r6_entry = swift_block(r6_src, "private var entrySection")
+check("Rare Six entry: display bar + custom keyboard with checkmark submit, pinned under the resolved list",
+      "AnswerDisplayBar(text: typed" in r6_entry
+      and "AnswerKeyboardView(text: $typed" in r6_entry
+      and 'submitTitle: "✓"' in r6_entry
+      and "TextField(" not in r6_entry and "Lock In Answer" not in r6_src,
+      "")
+check("Rare Six layout: prompt card ABOVE the resolved list, list ScrollView carries the explicit greedy height, entry last",
+      r6_stage.index("promptCard(idx: idx)") < r6_stage.index("ScrollView {")
+      < r6_stage.index("entrySection")
+      and "ScrollView {" not in r6_card
+      and re.search(r"ScrollView \{\s+resolvedList\(upTo: idx\)\s+\}\s+\.frame\(maxHeight: \.infinity\)",
+                    r6_stage) is not None,
       "")
 # Header order (user's order, 2026-12-01): the DATE PAGER sits
 # ABOVE the level selector — Word Trio's Easy/Medium/Hard picker
