@@ -5,9 +5,10 @@ import SwiftUI
 // answer bank, ported verbatim from the Muse testbed
 // (server/src/progames.ts). Both Pro features are gated by the
 // single Pro flag (PremiumAccess.isProOwned; the purchase seam is
-// PremiumAccess.buyProTestPurchase) and both count a played board
-// date in the shared 15-free-days pool exactly like the standard
-// boards (PremiumAccess.recordPlayed, idempotent per date).
+// PremiumAccess.buyProTestPurchase) and both count a played
+// game+date in the shared 20-free-games pool exactly like the
+// standard boards (PremiumAccess.recordPlayed, idempotent per
+// game+date).
 
 /// One documented decoy in a Pro puzzle: the word genuinely
 /// belongs to `home` (the final group) and plausibly appears to
@@ -178,7 +179,7 @@ struct ProPerksCard: View {
     /// ($3/month) covering unlimited play in all five games plus the
     /// two Pro variants. Keep this list truthful to PremiumAccess.
     static let perks = [
-        "Unlimited play in all five games after your 15 free days",
+        "Unlimited play in all games after your 20 free games",
         "Group Four Hard puzzles with decoy words that belong to only one group",
         "Word Trio Pro Hard — every answer has a look-alike twin",
         "Draft Five, Rare Six and Seven Skies included",

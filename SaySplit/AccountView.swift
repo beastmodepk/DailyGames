@@ -108,7 +108,7 @@ struct AccountView: View {
             Text(premiumCounter)
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
-            Text("Word Games is free for 15 days of play — a day counts only when you actually play that day's puzzles, so skipped days cost nothing. After that, one Pro fee covers everything: unlimited play in all five games, plus the Pro decoy puzzles in Group Four and Word Trio Hard — $3/month.")
+            Text("Word Games is free for your first 20 games — any game counts, whenever you play it, and replaying the same day's game is always free. After that, one Pro fee covers everything: unlimited play in every game, plus the Pro decoy puzzles in Group Four and Word Trio Hard — $3/month.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
 
