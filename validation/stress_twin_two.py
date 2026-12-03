@@ -268,6 +268,90 @@ def daily_indices_a(day_number):
     return perm[offset * PROMPTS_PER_DAY:(offset + 1) * PROMPTS_PER_DAY]
 
 
+# Engine B's deal: independently written primitives and an
+# explicit day-by-day stream (a generator walking block by
+# block, keeping the previous block's permutation for the
+# repair). Days are requested in increasing order; computed
+# days are cached.
+
+def fnv1a_b(s):
+    h = 2166136261
+    for byte in bytearray(s.encode("ascii")):
+        h = ((h ^ byte) * 16777619) % (1 << 32)
+    return h
+
+
+def shuffle_b(items, seed):
+    arr = list(items)
+    state = seed % (1 << 32)
+    i = len(arr) - 1
+    while i >= 1:
+        state = (state + 0x6D2B79F5) % (1 << 32)
+        t = state
+        t = ((t ^ (t >> 15)) * (t | 1)) % (1 << 32)
+        t = t ^ ((t + ((t ^ (t >> 7)) * (t | 61)) % (1 << 32)) % (1 << 32))
+        j = int(((t ^ (t >> 14)) / 4294967296.0) * (i + 1))
+        arr[i], arr[j] = arr[j], arr[i]
+        i -= 1
+    return arr
+
+
+def _repair_b(perm, prev):
+    out = list(perm)
+    i = 0
+    while i < (BLOCK_DAYS - 2) * PROMPTS_PER_DAY:
+        j = i // PROMPTS_PER_DAY
+        conflicts = set(prev[(j + 2) * PROMPTS_PER_DAY:])
+        if out[i] in conflicts:
+            k = i + 1
+            done = False
+            while k < N_PROMPTS and not done:
+                kj = k // PROMPTS_PER_DAY
+                if out[k] not in conflicts and not (
+                        kj < BLOCK_DAYS - 2
+                        and out[i] in set(prev[(kj + 2) * PROMPTS_PER_DAY:])):
+                    out[i], out[k] = out[k], out[i]
+                    done = True
+                k += 1
+            if not done:
+                k = i + 1
+                while k < N_PROMPTS:
+                    if out[k] not in conflicts:
+                        out[i], out[k] = out[k], out[i]
+                        done = True
+                        break
+                    k += 1
+            if not done:
+                raise AssertionError(f"repair B failed at position {i}")
+        i += 1
+    return out
+
+
+def _deal_stream_b():
+    prev = None
+    block = 0
+    while True:
+        base = shuffle_b(range(N_PROMPTS), fnv1a_b(f"raresix-block-{block}"))
+        perm = _repair_b(base, prev) if prev is not None else base
+        prev = perm
+        for offset in range(BLOCK_DAYS):
+            yield perm[offset * PROMPTS_PER_DAY:(offset + 1) * PROMPTS_PER_DAY]
+        block += 1
+
+
+_stream_b = _deal_stream_b()
+_stream_b_next_day = 0
+_stream_b_cache = {}
+
+
+def daily_indices_b(day_number):
+    global _stream_b_next_day
+    while day_number not in _stream_b_cache:
+        _stream_b_cache[_stream_b_next_day] = next(_stream_b)
+        _stream_b_next_day += 1
+    return _stream_b_cache[day_number]
+
+
 def prompt_index_a(day_number):
     return daily_indices_a(day_number)[0]
 
