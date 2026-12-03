@@ -271,13 +271,20 @@ struct GameKeyboardView: View {
             ForEach(rows, id: \.self) { row in
                 HStack(spacing: 5) {
                     if row == "ZXCVBNM" {
-                        WordleSpecialKeyView(title: submitTitle, tint: Color.green, height: letterHeight) { onSubmit() }
+                        // The submit key is an OK key — solid red
+                        // (Dot Matrix) — EXCEPT Draft Five's PASS,
+                        // which keeps the dotted outline and wears
+                        // red as its label alone.
+                        WordleSpecialKeyView(title: submitTitle,
+                                             tint: AppTheme.red,
+                                             redFill: submitTitle != "Pass",
+                                             height: letterHeight) { onSubmit() }
                     }
                     ForEach(Array(row), id: \.self) { ch in
                         WordleKeyView(letter: ch, state: keyState(ch), height: letterHeight) { onKey(ch) }
                     }
                     if row == "ZXCVBNM" {
-                        WordleSpecialKeyView(title: "⌫", tint: Color.green, height: letterHeight) { onDelete() }
+                        WordleSpecialKeyView(title: "⌫", tint: Color.white, height: letterHeight) { onDelete() }
                     }
                 }
             }
@@ -352,16 +359,16 @@ struct AnswerSpaceKeyView: View {
             Text("SPACE")
                 .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
                 .background {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(AppTheme.keyGradient)
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.clear)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 10)
+                                .strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
                         )
                 }
-                .foregroundStyle(Color.primary)
-                .shadow(color: Color.black.opacity(0.35), radius: 3, x: 0, y: 2)
-                .font(.subheadline.bold())
+                .foregroundStyle(Color.white)
+                .font(AppTheme.mono(12))
+                .tracking(3)
         }
     }
 }
@@ -391,11 +398,15 @@ struct AnswerDisplayBar: View {
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 52)
-        .background(Color.white.opacity(0.06),
-                    in: RoundedRectangle(cornerRadius: 15))
+        // Dot Matrix: the bar is bare black inside a firm SOLID
+        // border (the approved preview's entry bar) — the one
+        // solid outline in the chrome, so the readout never
+        // reads as a dotted card.
+        .background(Color.black,
+                    in: RoundedRectangle(cornerRadius: 12))
         .overlay(
-            RoundedRectangle(cornerRadius: 15)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(Color.white.opacity(0.75), lineWidth: 1.5)
         )
     }
 }
