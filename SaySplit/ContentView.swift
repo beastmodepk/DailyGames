@@ -1006,10 +1006,16 @@ struct OnboardingView: View {
 
     private var welcomeScreen: some View {
         VStack(spacing: 0) {
-            Text("👋")
-                .font(.system(size: 52))
+            // The identity mark + mono wordmark (Dot Matrix,
+            // 2026-12-03) — the 👋 retired with the glass era.
+            DotMatrixMark(size: 62)
                 .padding(.top, 18)
-                .padding(.bottom, 8)
+                .padding(.bottom, 10)
+            Text("DAILY_GAMES")
+                .font(AppTheme.mono(13, weight: .bold))
+                .tracking(3)
+                .foregroundStyle(AppTheme.dimText)
+                .padding(.bottom, 10)
             Text("Hey, welcome to Daily Games!")
                 .font(.title.bold())
                 .multilineTextAlignment(.center)

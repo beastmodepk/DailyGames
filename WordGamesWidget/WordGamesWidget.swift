@@ -104,6 +104,32 @@ private struct WidgetRootView: View {
 
 /// Small: the day at a glance — "2 of 4 done today". The whole
 /// widget taps through to the app (Word Trio / home).
+/// The Dot Matrix identity mark, widget-sized: a 3×3 grid of
+/// small tiles (thin white outlines — dots don't resolve at
+/// this size) with the centre tile solid red. Mirrors the app
+/// icon; drawn in code so the widget needs no image asset.
+private struct WidgetMark: View {
+    var body: some View {
+        VStack(spacing: 1.5) {
+            ForEach(0..<3, id: \.self) { row in
+                HStack(spacing: 1.5) {
+                    ForEach(0..<3, id: \.self) { col in
+                        if row == 1 && col == 1 {
+                            RoundedRectangle(cornerRadius: 1)
+                                .fill(Color(red: 0.898, green: 0.196, blue: 0.176))
+                                .frame(width: 4.5, height: 4.5)
+                        } else {
+                            RoundedRectangle(cornerRadius: 1)
+                                .strokeBorder(Color.white.opacity(0.55), lineWidth: 0.8)
+                                .frame(width: 4.5, height: 4.5)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private struct SmallView: View {
     let snapshot: WidgetSnapshot
 
@@ -111,9 +137,12 @@ private struct SmallView: View {
         // Dot Matrix language (2026-12-03): mono title, white
         // text on the black ground, done marks in the one red.
         VStack(alignment: .leading, spacing: 6) {
-            Text("Daily_Games")
-                .font(.system(size: 15, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.white)
+            HStack(spacing: 6) {
+                WidgetMark()
+                Text("Daily_Games")
+                    .font(.system(size: 15, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.white)
+            }
             Text("\(snapshot.doneCount) of \(snapshot.games.count) done today")
                 .font(.title3.bold())
                 .foregroundStyle(Color.white)
@@ -145,6 +174,7 @@ private struct MediumView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
+                WidgetMark()
                 Text("Daily_Games — today")
                     .font(.system(size: 15, weight: .bold, design: .monospaced))
                     .foregroundStyle(Color.white)

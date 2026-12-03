@@ -151,6 +151,38 @@ struct MicroLabel: View {
     }
 }
 
+/// The Dot Matrix identity mark (2026-12-03): a 3×3 grid of
+/// dotted tiles — the games — with the centre tile solid in
+/// the one red. The same mark is the app icon (rendered into
+/// the asset catalog) and the Muse app's header/favicon mark;
+/// this is its in-app SwiftUI form (onboarding welcome).
+struct DotMatrixMark: View {
+    var size: CGFloat = 54
+
+    var body: some View {
+        let tile = size * 0.30
+        let gap = size * 0.05
+        VStack(spacing: gap) {
+            ForEach(0..<3, id: \.self) { row in
+                HStack(spacing: gap) {
+                    ForEach(0..<3, id: \.self) { col in
+                        if row == 1 && col == 1 {
+                            RoundedRectangle(cornerRadius: tile * 0.18)
+                                .fill(AppTheme.red)
+                                .frame(width: tile, height: tile)
+                        } else {
+                            RoundedRectangle(cornerRadius: tile * 0.18)
+                                .strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+                                .frame(width: tile, height: tile)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 /// The app's backdrop (Dot Matrix): true black #0B0B0B, flat —
 /// no glow, no gradient. Paints edge-to-edge, so no unpainted
 /// void can ever show through a shrunken layout (the guarantee
