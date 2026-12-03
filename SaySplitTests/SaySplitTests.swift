@@ -776,27 +776,34 @@ final class SaySplitTests: XCTestCase {
 
     /// Personal best: the max total across all recorded flights,
     /// recomputed from the store; replays (never recorded) and
-    /// other dates' smaller flights don't move it.
+    /// other dates' smaller flights don't move it. ISOLATION:
+    /// progress stores persist across the suite (resetGameState
+    /// clears only opt-in keys), so this test uses dates no other
+    /// test records on — 2026-11-30 belongs to
+    /// testSevenSkiesRecordingRule, which asserts it starts
+    /// empty; recording there broke that test on CI (Build run
+    /// #39's simulator test step) — and asserts against the
+    /// baseline best instead of assuming an empty store.
     func testSevenSkiesPersonalBest() {
-        resetGameState()
-        XCTAssertEqual(SevenSkiesProgress.personalBest(), 0)
-        var comps = DateComponents(); comps.year = 2026; comps.month = 11; comps.day = 29
+        let baseline = SevenSkiesProgress.personalBest()
+        var comps = DateComponents(); comps.year = 2027; comps.month = 1; comps.day = 15
         let dayA = Calendar.current.date(from: comps)!
-        comps.day = 30
+        comps.day = 16
         let dayB = Calendar.current.date(from: comps)!
+        XCTAssertNil(SevenSkiesProgress.load(date: dayA))
+        XCTAssertNil(SevenSkiesProgress.load(date: dayB))
         let schedA = SevenSkiesGenerator.schedule(for: dayA)
         let schedB = SevenSkiesGenerator.schedule(for: dayB)
 
         let flightA = SevenSkiesFlight(caughtIndices: [0])
         XCTAssertTrue(SevenSkiesProgress.record(flightA, date: dayA))
-        XCTAssertEqual(SevenSkiesProgress.personalBest(), flightA.total(schedule: schedA))
+        XCTAssertEqual(SevenSkiesProgress.personalBest(),
+                       max(baseline, flightA.total(schedule: schedA)))
 
         let flightB = SevenSkiesFlight(caughtIndices: [0, 1, 2])
         XCTAssertTrue(SevenSkiesProgress.record(flightB, date: dayB))
         XCTAssertEqual(SevenSkiesProgress.personalBest(),
-                       max(flightA.total(schedule: schedA), flightB.total(schedule: schedB)))
-        resetGameState()
-        XCTAssertEqual(SevenSkiesProgress.personalBest(), 0)
+                       max(baseline, flightA.total(schedule: schedA), flightB.total(schedule: schedB)))
     }
 
     /// Taken-check correctness (user screenshot, 2026-12-02:
