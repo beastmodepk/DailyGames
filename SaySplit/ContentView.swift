@@ -101,7 +101,7 @@ struct ContentView: View {
     /// wheel deliberately uses no scroll-position APIs).
     @State private var wheelOffset: CGFloat = 0
 
-    private static var wheelSlotSize: CGFloat { 56 }
+    private static var wheelSlotSize: CGFloat { 52 }
     private static var wheelSlotSpacing: CGFloat { 14 }
     private static var wheelStride: CGFloat { wheelSlotSize + wheelSlotSpacing }
 
@@ -184,18 +184,25 @@ struct ContentView: View {
 
     private func resolvedBottomInset(geometryBottom: CGFloat) -> CGFloat {
         // Tabs mode: +96 clears the ~64pt floating pill (proven on
-        // device). Wheel mode: the wheel dock is ~106pt tall
-        // (name line + 64pt strip + its padding) sitting 4pt above
-        // the safe area, so +116 keeps content the same clear
-        // distance above it — no more, or the dead gap under the
-        // keyboard the user flagged comes back; no less, or the
-        // keyboard slides under the wheel.
-        max(geometryBottom, windowBottomInset) + (useWheel ? 116 : 96)
+        // device). Wheel mode: the dock is IN THE LAYOUT under the
+        // TabView (see body), so the tab area already ends above
+        // it — content needs only a 10pt breathing gap, no
+        // clearance allowance. (As an overlay it needed +116, and
+        // still ghosted over content; layout participation is the
+        // fix, not a bigger inset.)
+        max(geometryBottom, windowBottomInset) + (useWheel ? 10 : 96)
     }
 
     var body: some View {
         GeometryReader { proxy in
-            ZStack(alignment: .bottom) {
+            // The wheel is a LAYOUT PARTICIPANT, not an overlay
+            // (user screenshots, 2026-12-02: as a ZStack overlay
+            // it floated over scrolling content with a ghosted
+            // double edge and swallowed the keyboards' bottom
+            // rows). In wheel mode the dock sits UNDER the TabView
+            // in this column, so tab content ends above it by
+            // construction — nothing ever renders beneath it.
+            VStack(spacing: 0) {
             TabView(selection: $selectedTab) {
                 WordleView(selectedDate: $selectedDate)
                     .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
@@ -241,7 +248,7 @@ struct ContentView: View {
                     // chrome with the insets handed to it.
                     SevenSkiesView(selectedDate: $selectedDate,
                                    safeTopInset: resolvedSafeTop(geometryTop: proxy.safeAreaInsets.top),
-                                   bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                                   bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom) + (useWheel ? 92 : 0))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
                         .tag(Tab.rareSeven)
@@ -293,6 +300,7 @@ struct ContentView: View {
                     .padding(.bottom, max(proxy.safeAreaInsets.bottom, windowBottomInset) + 4)
             }
             }
+            .background { AppBackdrop() }
         }
     }
 
@@ -309,7 +317,7 @@ struct ContentView: View {
     /// above the strip (name only, no extra words). Tapping a slot
     /// equips it immediately.
     private var wheelBar: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 2) {
             Text((wheelPosition ?? selectedTab).title)
                 .font(.subheadline.bold())
             GeometryReader { geo in
@@ -347,9 +355,9 @@ struct ContentView: View {
                     }
                 }
             }
-            .frame(height: 64)
+            .frame(height: 62)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 5)
         .padding(.horizontal, 4)
         .glassSurface(cornerRadius: 24)
         .padding(.horizontal, 12)
@@ -379,6 +387,11 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title)
+        // ScrollViewReader targets the .id() modifier — without
+        // it every scrollTo (on appear, on selection change) was
+        // a silent no-op and the strip sat at offset 0 with the
+        // current slot half off-screen (user screenshots).
+        .id(tab)
     }
 
     /// The index of the slot nearest the centre for a content
