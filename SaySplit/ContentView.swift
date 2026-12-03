@@ -778,11 +778,11 @@ enum OnboardingGate {
 ///      bullets, or "Skip for now" to continue as guest. There is
 ///      NO email field anywhere in this flow — email login was
 ///      removed from the design.
-///   3. Games picker — only the games that exist on iOS, in the
-///      approved order (Odd One and Twin Two are Muse-only
-///      prototypes and are NOT listed here). Word Trio pre-ticked;
-///      picks write into the same per-account enable settings the
-///      Profile toggles use.
+///   3. Games picker — all seven games, in the approved order
+///      (Odd One and Twin Two at the TOP, then Word Trio
+///      pre-ticked, Group Four, Draft Five, Rare Six, Seven
+///      Skies); picks write into the same per-account enable
+///      settings the Profile toggles use.
 ///   4. All set — the chosen lineup, then Start playing.
 /// Finishing (applying picks, saving the name, setting the gate)
 /// happens on the way INTO screen 4, so the choices are durable
@@ -796,6 +796,7 @@ struct OnboardingView: View {
     @State private var wordTrioPicked = true
     @State private var picks: [OptionalGame: Bool] = [
         .groupFour: false, .draftFive: false, .rareSix: false, .rareSeven: false,
+        .oddOne: false, .twinTwo: false,
     ]
 
     /// Slate-teal, the suite's calm accent (#4E8098).
@@ -983,8 +984,16 @@ struct OnboardingView: View {
         let game: OptionalGame?   // nil = Word Trio (always on underneath)
     }
 
-    /// iOS lists only its five games, in the approved order.
+    /// All seven games, in the approved order: Odd One and Twin
+    /// Two at the top, then Word Trio (pre-ticked), Group Four,
+    /// Draft Five, Rare Six, Seven Skies.
     private let gameRows: [GameRow] = [
+        GameRow(id: "oddOne", emoji: "🕵️", title: "Odd One",
+                blurb: "5 words — four belong, one is an impostor.",
+                game: .oddOne),
+        GameRow(id: "twinTwo", emoji: "👯", title: "Twin Two",
+                blurb: "One prompt, two answers. Scores add up.",
+                game: .twinTwo),
         GameRow(id: "wordTrio", emoji: "🔤", title: "Word Trio",
                 blurb: "Three words a day — Easy, Medium and Hard. Six guesses for each.",
                 game: nil),

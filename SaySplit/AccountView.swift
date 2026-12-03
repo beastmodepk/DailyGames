@@ -1,7 +1,7 @@
 import SwiftUI
 import AuthenticationServices
 
-/// Account tab: sign in to keep your history across all five games
+/// Account tab: sign in to keep your history across all seven games
 /// under your account. Playing is NEVER blocked by sign-in — signed-out
 /// play is stored as guest, on this device.
 struct AccountView: View {
@@ -51,7 +51,7 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Daily Games")
                 .font(.largeTitle.bold())
-            Text("Sign in to keep your history across all five games.")
+            Text("Sign in to keep your history across all seven games.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
         }
@@ -251,7 +251,7 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("About")
                 .font(.title3.bold())
-            Text("Daily Games — five daily games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Draft Five: draft a five-answer lineup against the House — it keeps taking the obvious answers, so rarer picks score more. Rare Six: six prompts a day, 25 seconds each, where rarer correct answers score more. Seven Skies: a calm 60-second flight — steer the plane into clouds and storms to catch them, with seven special skies hidden in every flight. Replay past days, sign in to keep your history.")
+            Text("Daily Games — seven daily games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Draft Five: draft a five-answer lineup against the House — it keeps taking the obvious answers, so rarer picks score more. Rare Six: six prompts a day, 25 seconds each, where rarer correct answers score more. Seven Skies: a calm 60-second flight — steer the plane into clouds and storms to catch them, with seven special skies hidden in every flight. Odd One: five words a day, four belong together and one is an impostor — one pick decides the day. Twin Two: one prompt a day answered as a pair, the two rarity scores added together. Replay past days, sign in to keep your history.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
         }
