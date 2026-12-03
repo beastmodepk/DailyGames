@@ -91,6 +91,14 @@ enum DraftFiveEngine {
     static func nextHousePick(category: DraftFiveCategory, taken: Set<String>) -> BankedAnswer? {
         category.bank.first { !taken.contains(AnswerMatcher.normalize($0.canonical)) }
     }
+
+    /// The board's slots for one side: exactly lineupSize
+    /// entries — the picks made so far, then nil placeholders.
+    /// The persistent board renders all of them at every draft
+    /// step, so what each side holds is always on screen.
+    static func slots(picks: [DraftPick]) -> [DraftPick?] {
+        (0..<DraftFiveData.lineupSize).map { $0 < picks.count ? picks[$0] : nil }
+    }
 }
 
 /// Per-date Draft Five progress, keyed "draftfive.<yyyy-MM-dd>".
@@ -135,37 +143,32 @@ struct DraftFiveView: View {
             }
 
             if canPlay {
-                // One fixed column (2026-12-02 rebuild — the third
-                // and final answer to the black/void screens):
-                // category card pinned at the top and ALWAYS
-                // visible, the board (House picks + your lineup) in
-                // the middle with an explicit greedy height, and the
-                // answer entry — display bar + the in-app custom
-                // keyboard — pinned at the bottom. There is no
-                // system TextField anywhere in this game any more,
-                // so no keyboard avoidance can shrink the column:
-                // the previous build pinned the entry panel outside
-                // the ScrollView but left the board as the column's
-                // ONLY flexible element, and when the system
-                // keyboard opened, its avoidance inset (stacked on
-                // the scaffold's own +96 bottom padding) squeezed
-                // that ScrollView to zero height — the category,
-                // House picks and lineup were clipped to nothing
-                // between the surviving entry panel and the
-                // keyboard (the user's Build 291 screenshot). The
-                // .frame(maxHeight: .infinity) below makes the
-                // board claim every leftover point by construction,
-                // and the validator pins this structure.
+                // One fixed column, NO scrolling (2026-12-02 board
+                // redesign): category card pinned at the top and
+                // ALWAYS visible, the persistent draft board under
+                // it — both lineups, all ten slots, at all times —
+                // and the answer entry (display bar + the shared
+                // keyboard) pinned at the bottom. The old board was
+                // a ScrollView of two stacked card lists: with the
+                // keyboard up, most picks scrolled out of sight
+                // and the user could not see his own or the
+                // House's earlier picks ("It's hard to play with
+                // this format"). The board is fixed-height by
+                // construction (always exactly 5 slots per side),
+                // so the whole draft state fits the column with
+                // the keyboard up — no scrolling, ever.
                 categoryCard
                     .padding(.horizontal)
 
-                ScrollView {
-                    boardContent
-                        .padding(.horizontal)
-                }
-                .frame(maxHeight: .infinity)
+                draftBoard
+                    .padding(.horizontal)
 
-                if !dayState.finished {
+                if dayState.finished {
+                    finishedSection
+                        .padding(.horizontal)
+                    Spacer(minLength: 0)
+                } else {
+                    Spacer(minLength: 8)
                     entrySection
                         .padding(.horizontal)
                         .padding(.bottom, 4)
@@ -193,6 +196,14 @@ struct DraftFiveView: View {
         // keyboard rebuild; see the body.)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        // A refusal message belongs to the answer that earned it:
+        // the moment the entry text changes, the message clears —
+        // a warning about a previous answer must never sit above
+        // a fresh entry (user screenshot, 2026-12-02: "Already
+        // taken" still showing over a retyped TEACHER).
+        .onChange(of: typed) { _, _ in
+            if !message.isEmpty { message = "" }
+        }
         .onAppear {
             loadGame()
             refreshAccess()
@@ -207,8 +218,8 @@ struct DraftFiveView: View {
             .padding(.horizontal)
     }
 
-    /// The category card: pinned at the top of the column, OUTSIDE
-    /// the board's ScrollView, so the player can always see what
+    /// The category card: pinned at the top of the column, above
+    /// the persistent board, so the player can always see what
     /// they are drafting and whose pick it is — the Build 291
     /// screenshot showed a player asked to "Draft an answer" with
     /// the category nowhere on screen.
@@ -235,97 +246,87 @@ struct DraftFiveView: View {
     /// field.
     private var turnText: String {
         if dayState.finished {
-            return "Draft complete — the final lineups are below."
+            return "Draft complete — the final lineups are on the board."
         }
         let left = DraftFiveData.lineupSize - dayState.playerPicks.count
         return "Your pick — \(left) to go. The House takes the most obvious answer after every pick; rarer picks score more."
     }
 
-    /// The board: House picks + your lineup (+ the results/share
-    /// block once the draft completes). This is the only scrolling
-    /// region during play, and it carries the column's explicit
-    /// greedy height (see the body) so it always renders.
-    private var boardContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            houseSection
-
-            lineupSection
-
-            if dayState.finished {
-                finishedSection
-            }
-        }
-        .padding(.vertical, 8)
-    }
-
-    private var houseSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Taken by the House")
-                .font(.subheadline.bold())
-                .foregroundStyle(.secondary)
-            if dayState.housePicks.isEmpty {
-                Text("—")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(dayState.housePicks.enumerated()), id: \.offset) { _, pick in
-                    pickRow(pick, tint: .red)
-                }
-            }
-        }
-    }
-
-    private var lineupSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Your lineup")
-                    .font(.subheadline.bold())
-                Spacer()
-                Text("\(dayState.playerTotal) pts")
-                    .font(.subheadline.bold())
-            }
-            if dayState.playerPicks.isEmpty {
-                Text("No picks yet — the House has first pick, then it's yours.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(dayState.playerPicks.enumerated()), id: \.offset) { _, pick in
-                    pickRow(pick, tint: .green)
-                }
-            }
-            if !dayState.finished {
-                Text("\(DraftFiveData.lineupSize - dayState.playerPicks.count) picks to go")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func pickRow(_ pick: DraftPick, tint: Color) -> some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(tint.opacity(pick.isPass ? 0.25 : 0.7))
-                .frame(width: 8, height: 8)
-            if pick.isPass {
-                Text("Passed")
-                    .font(.subheadline)
-                    .italic()
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(pick.canonical)
-                    .font(.subheadline.bold())
-            }
-            Spacer()
-            if !pick.isPass {
-                Text(RarityTier.from(points: pick.points)?.label ?? "")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text("\(pick.points)")
-                    .font(.headline)
-            }
+    /// THE persistent draft board (2026-12-02 redesign): both
+    /// lineups side by side, ALWAYS fully visible — "You" and
+    /// "The House", five compact slots each. A slot shows the
+    /// pick's answer + tier points the moment it lands (a pass
+    /// shows "Passed"); unfilled slots are faint numbered
+    /// placeholders. Fixed height by construction, so it fits
+    /// the fixed column with the keyboard up and never scrolls.
+    /// At the end of the draft this same board IS the final
+    /// lineup (the share card reads the same dayState).
+    private var draftBoard: some View {
+        HStack(alignment: .top, spacing: 10) {
+            boardColumn(title: "You", picks: dayState.playerPicks,
+                        total: dayState.playerTotal, tint: .green)
+            Divider()
+            boardColumn(title: "The House", picks: dayState.housePicks,
+                        total: dayState.houseTotal, tint: .red)
         }
         .padding(10)
-        .glassSurface(cornerRadius: 12)
+        .glassSurface(cornerRadius: 16)
+    }
+
+    private func boardColumn(title: String, picks: [DraftPick], total: Int, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(tint.opacity(0.8))
+                    .frame(width: 8, height: 8)
+                Text(title)
+                    .font(.subheadline.bold())
+                Spacer(minLength: 2)
+                Text("\(total) pts")
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(Array(DraftFiveEngine.slots(picks: picks).enumerated()), id: \.offset) { index, slot in
+                slotRow(index: index, pick: slot, tint: tint)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func slotRow(index: Int, pick: DraftPick?, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            Text("\(index + 1)")
+                .font(.caption2.bold())
+                .foregroundStyle(.secondary)
+                .frame(width: 12)
+            if let pick {
+                if pick.isPass {
+                    Text("Passed")
+                        .font(.caption)
+                        .italic()
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(pick.canonical)
+                        .font(.caption.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                Spacer(minLength: 2)
+                if !pick.isPass {
+                    Text("\(pick.points)")
+                        .font(.caption.bold())
+                }
+            } else {
+                Text("—")
+                    .font(.caption)
+                    .foregroundStyle(.secondary.opacity(0.45))
+                Spacer(minLength: 2)
+            }
+        }
+        .frame(height: 22)
+        .padding(.horizontal, 6)
+        .background(tint.opacity(pick == nil ? 0.04 : 0.10),
+                    in: RoundedRectangle(cornerRadius: 6))
     }
 
     /// The answer entry, pinned at the bottom of the column: the

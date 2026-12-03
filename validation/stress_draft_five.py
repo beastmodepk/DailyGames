@@ -412,10 +412,49 @@ def main():
                 if c == PASS_MARKER and p != 0:
                     fail("pass scored", f"{name}: pass worth {p}")
 
+    # Deterministic taken-check scenarios (the user's 2026-12-02
+    # screenshot: Professions, House holds Doctor, player holds
+    # Scientist, warning over a fresh TEACHER entry). For EVERY
+    # category, on a fresh engine (House has opened):
+    #   * the House's exact answer is refused as taken;
+    #   * a different, untaken bank answer is ACCEPTED for its
+    #     tier (no false positive — the TEACHER case);
+    #   * submitting that accepted answer again is refused;
+    #   * an alias of the House's answer, where one exists, is
+    #     refused as taken (the check runs on the matched
+    #     canonical, never on the raw typed string).
+    scenarios = 0
+    for name, bank in banks:
+        e = EngineA(bank)
+        house_answer = e.house[0][0]
+        r = e.submit(house_answer)
+        if r[0] != "taken":
+            fail("scenario: house answer not refused", f"{name}: {r}")
+        other = next(x for x in bank
+                     if normalize(x["answer"]) != normalize(house_answer))
+        r = e.submit(other["answer"])
+        if r[0] != "accepted" or r[1]["tier"] != other["tier"]:
+            fail("scenario: untaken answer not accepted",
+                 f"{name}: {other['answer']} -> {r}")
+        r = e.submit(other["answer"])
+        if r[0] != "taken":
+            fail("scenario: own pick not refused", f"{name}: {r}")
+        house_entry = next(x for x in bank if x["answer"] == house_answer)
+        for alias in house_entry.get("aliases", []):
+            r = e.submit(alias)
+            if r[0] != "taken":
+                fail("scenario: alias of taken not refused",
+                     f"{name}: {alias} -> {r}")
+        scenarios += 1
+    counts["taken scenarios"] = scenarios
+
     print("Draft Five stress bed:")
     for name_ in ("accepted", "refused taken", "refused unknown", "passes",
                   "drafts completed"):
         print(f"  PASS  {name_}  {counts[name_]}")
+    print(f"  PASS  taken scenarios  {counts['taken scenarios']} "
+          f"(one per category: house answer refused, untaken accepted, "
+          f"own pick refused, alias-of-taken refused)")
     print(f"RESULT: PASS — {counts['total']}/5,000 action checks, "
           f"{counts['drafts completed']} drafts completed, "
           f"house sequence verified after every action")

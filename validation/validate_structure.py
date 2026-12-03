@@ -667,8 +667,9 @@ check("Rare Six wiring: opt-in case (title, timed-game summary, OFF default), ta
 # @FocusState in either game view, (b) both games use the custom
 # keyboard, which itself carries letters + SPACE + backspace +
 # submit built from Word Trio's key views, (c) card-above-board
-# order with the greedy height on the board's ScrollView — the
-# check that would have caught the zero-height board.
+# order. (Draft Five's board later became a fixed-height
+# persistent panel with NO ScrollView at all — see the board
+# checks below; Rare Six keeps its greedy-height resolved list.)
 def swift_block(src, start_marker):
     i = src.index(start_marker)
     ends = [e for e in (src.find(m, i + len(start_marker))
@@ -734,13 +735,52 @@ check("Draft Five entry: display bar + Pass beside it + custom keyboard with DRA
       and 'Button("Pass")' in df_entry
       and "AnswerKeyboardView(text: $typed" in df_entry
       and 'submitTitle: "DRAFT"' in df_entry
-      and df_body.index("ScrollView {") < df_body.index("entrySection"),
+      and df_body.index("draftBoard") < df_body.index("entrySection"),
       "")
-check("Draft Five layout: category card pinned ABOVE the board (never inside it), board ScrollView carries the explicit greedy height",
-      df_body.index("categoryCard") < df_body.index("ScrollView {")
+check("Draft Five layout: category card pinned ABOVE the board (never inside it), NO ScrollView anywhere in the play body — one fixed column",
+      df_body.index("categoryCard") < df_body.index("draftBoard")
       and "ScrollView {" not in df_card
-      and re.search(r"ScrollView \{\s+boardContent\s+\.padding\(\.horizontal\)\s+\}\s+\.frame\(maxHeight: \.infinity\)",
-                    df_body) is not None,
+      and "ScrollView {" not in df_body,
+      "")
+# Persistent board (user redesign, 2026-12-02: "I cannot see
+# what I said in the past or the computer"): both lineups side
+# by side, all ten slots at every step, fed by the engine's
+# slots() (pick or nil placeholder); a pass renders as Passed.
+# The finished board is the same view — the share card still
+# reads dayState via shareText, unchanged.
+check("Draft Five board: persistent two-column board (You / The House), all 10 slots via DraftFiveEngine.slots, pass renders as Passed, no scrolling board",
+      "private var draftBoard" in df_src
+      and 'boardColumn(title: "You"' in df_src
+      and 'boardColumn(title: "The House"' in df_src
+      and "DraftFiveEngine.slots(picks: picks)" in df_src
+      and "static func slots(picks: [DraftPick]) -> [DraftPick?]" in df_src
+      and 'Text("Passed")' in df_src
+      and "testDraftFiveBoardSlots" in tests_src,
+      "")
+# Stale-warning rule (user screenshot, 2026-12-02): a refusal
+# message belongs to the answer that earned it — ANY change to
+# the entry text clears it, in both typed-answer games.
+check("Stale warning: any entry-text change clears the refusal message in Draft Five AND Rare Six",
+      ".onChange(of: typed)" in df_src and 'if !message.isEmpty { message = "" }' in df_src
+      and ".onChange(of: typed)" in r6_src and 'if !message.isEmpty { message = "" }' in r6_src,
+      "")
+# Taken-check correctness (same screenshot): the unit test pins
+# the exact scenario — House Doctor + own Scientist on the
+# board, TEACHER accepted for its tier; canonical/alias/own
+# picks refused. (The check itself is exact membership of the
+# matched canonical in takenCanonicals — no substring logic.)
+check("Draft Five taken-check: screenshot scenario pinned by unit test (TEACHER accepted; Doctor/Scientist/alias-of-taken refused)",
+      "testDraftFiveTakenCheck" in tests_src
+      and "taken.contains(AnswerMatcher.normalize(matched.canonical))" in df_src,
+      "")
+# Date pager: the full date NEVER truncates (user screenshot,
+# 2026-12-02: "Wednesday, December..." on one line) — it wraps
+# to two lines and shrinks gracefully, in the one shared pager
+# every game uses.
+check("Date pager: full date wraps (lineLimit 2 + fixedSize + scale-down), never truncates to an ellipsis",
+      ".lineLimit(2)" in content_src
+      and ".fixedSize(horizontal: false, vertical: true)" in content_src
+      and ".minimumScaleFactor(0.8)" in content_src,
       "")
 r6_stage = swift_block(r6_src, "private var promptStage")
 r6_card = swift_block(r6_src, "private func promptCard")

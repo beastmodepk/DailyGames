@@ -185,6 +185,12 @@ struct RareSixView: View {
         // rebuild; see the body and promptStage.)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        // Same stale-warning rule as Draft Five: a refusal belongs
+        // to the answer that earned it — any change to the entry
+        // text clears it immediately.
+        .onChange(of: typed) { _, _ in
+            if !message.isEmpty { message = "" }
+        }
         .onAppear {
             loadGame()
             refreshAccess()

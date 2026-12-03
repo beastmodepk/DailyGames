@@ -799,6 +799,73 @@ final class SaySplitTests: XCTestCase {
         XCTAssertEqual(SevenSkiesProgress.personalBest(), 0)
     }
 
+    /// Taken-check correctness (user screenshot, 2026-12-02:
+    /// Professions, House holds Doctor, player holds Scientist,
+    /// "Already taken" showing over a fresh TEACHER entry). The
+    /// check itself — match, then exact membership of the matched
+    /// canonical in the taken set — must accept TEACHER for its
+    /// tier and refuse only genuinely taken answers, by canonical,
+    /// alias or the player's own earlier pick.
+    func testDraftFiveTakenCheck() {
+        let category = DraftFiveData.all.first { $0.name == "Professions" }!
+        var state = DraftFiveDayState()
+        state.housePicks = [DraftPick(canonical: "Doctor", points: 10)]
+        state.playerPicks = [DraftPick(canonical: "Scientist", points: 40)]
+        let taken = DraftFiveEngine.takenCanonicals(state)
+
+        // TEACHER is in the bank, untaken: matched, and its
+        // canonical is NOT in the taken set — submitPick accepts
+        // it for its tier (10).
+        let teacher = AnswerMatcher.match("TEACHER", in: category.bank)
+        XCTAssertEqual(teacher?.canonical, "Teacher")
+        XCTAssertEqual(teacher?.tier.points, 10)
+        XCTAssertFalse(taken.contains(AnswerMatcher.normalize(teacher!.canonical)),
+                       "TEACHER must not read as taken")
+
+        // The House's exact answer is refused.
+        let doctor = AnswerMatcher.match("Doctor", in: category.bank)
+        XCTAssertTrue(taken.contains(AnswerMatcher.normalize(doctor!.canonical)))
+
+        // The player's OWN earlier pick is refused too.
+        let scientist = AnswerMatcher.match("scientist", in: category.bank)
+        XCTAssertTrue(taken.contains(AnswerMatcher.normalize(scientist!.canonical)))
+
+        // An alias resolves to its canonical before the check:
+        // "Veterinarian" is Vet — untaken here, so acceptable;
+        // once Vet is on the board, the alias is refused as well.
+        let vet = AnswerMatcher.match("Veterinarian", in: category.bank)
+        XCTAssertEqual(vet?.canonical, "Vet")
+        XCTAssertFalse(taken.contains(AnswerMatcher.normalize(vet!.canonical)))
+        state.playerPicks.append(DraftPick(canonical: "Vet", points: 25))
+        let taken2 = DraftFiveEngine.takenCanonicals(state)
+        XCTAssertTrue(taken2.contains(AnswerMatcher.normalize(vet!.canonical)),
+                      "an alias of a taken answer must read as taken")
+    }
+
+    /// Board slots: exactly lineupSize entries at every step —
+    /// the picks in order, then nil placeholders; a pass occupies
+    /// its slot as a pass.
+    func testDraftFiveBoardSlots() {
+        for n in 0...DraftFiveData.lineupSize {
+            let picks = (0..<n).map { DraftPick(canonical: "Answer \($0)", points: 10) }
+            let slots = DraftFiveEngine.slots(picks: picks)
+            XCTAssertEqual(slots.count, DraftFiveData.lineupSize, "\(n) picks")
+            for i in 0..<DraftFiveData.lineupSize {
+                if i < n {
+                    XCTAssertEqual(slots[i]?.canonical, "Answer \(i)")
+                } else {
+                    XCTAssertNil(slots[i], "slot \(i) must be a placeholder at \(n) picks")
+                }
+            }
+        }
+        var withPass = [DraftPick(canonical: "Doctor", points: 10),
+                        DraftPick(canonical: DraftFiveData.passMarker, points: 0)]
+        let slots = DraftFiveEngine.slots(picks: withPass)
+        XCTAssertEqual(slots[1]?.isPass, true)
+        withPass.removeAll()
+        XCTAssertTrue(DraftFiveEngine.slots(picks: withPass).allSatisfy { $0 == nil })
+    }
+
     // MARK: - Draft Five
 
     func testDraftFiveBanksWellFormed() {

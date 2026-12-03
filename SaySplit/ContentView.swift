@@ -519,9 +519,17 @@ struct DatePagerView: View {
             Spacer()
 
             VStack(spacing: 1) {
+                // The full date NEVER truncates (user screenshot,
+                // 2026-12-02: "Wednesday, December…" on one line):
+                // it wraps to two lines and shrinks gracefully —
+                // fixedSize stops the HStack squeezing it into an
+                // ellipsis.
                 Text(GameCalendar.display(for: selectedDate))
                     .font(.headline)
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
                 if isToday {
                     Text("Today")
                         .font(.caption.bold())
