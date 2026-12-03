@@ -272,12 +272,22 @@ struct RareSixView: View {
 
             timerRing
 
+            // The prompt ALWAYS renders whole (user screenshot,
+            // 2026-12-02: "Name a country where cars drive o…"):
+            // fixedSize forces the full multi-line height at the
+            // card's width — in this flexing column the label was
+            // squeezed to one truncated line — and the card holds
+            // layout priority over the flexible resolved list, so
+            // the list yields, never the prompt. A timed game
+            // cannot afford an unreadable prompt.
             Text(prompt.prompt)
                 .font(.title2.bold())
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .glassSurface(cornerRadius: 16)
+        .layoutPriority(1)
     }
 
     /// The answer entry, pinned at the bottom of the stage: any
@@ -435,6 +445,7 @@ struct RareSixView: View {
                             Text(prompts[i].prompt)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                             Text(result.answer ?? "No answer")
                                 .font(.subheadline.bold())
                         }
