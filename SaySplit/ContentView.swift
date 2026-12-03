@@ -55,6 +55,14 @@ import AuthenticationServices
 /// closed nav is one small in-layout bar, game content —
 /// keyboards included — always ends above it by construction.
 ///
+/// Modern revamp (user-approved, 2026-12-03): the closed bar is
+/// now a FLOATING GLASS DOCK (see menuBar) — the MENU orb sits
+/// at its centre wearing the accent gradient, flanked LEFT by a
+/// chip naming the current game and RIGHT by a chip naming the
+/// next enabled game (tap = go there; 1–7 order, wrapping). The
+/// fan's mechanics, geometry and spacing guarantees are exactly
+/// as approved in 2026-12-02; only its surfaces restyled.
+///
 /// Tab selection lives in explicit @State (Build 211 fix): Draft
 /// Five is the only screen
 /// with a system TextField, and tapping its answer field raises
@@ -461,6 +469,14 @@ struct ContentView: View {
                        safeBottom: max(proxy.safeAreaInsets.bottom, windowBottomInset))
             }
         }
+        // The modern design is a DARK design (user-approved
+        // revamp, 2026-12-03): the whole app pins the dark
+        // scheme so the adaptive colours resolve to the design's
+        // values — white primary text, glass surfaces over the
+        // near-black backdrop — on every device, whatever the
+        // system appearance. Seven Skies' sky keeps its own
+        // explicit colours.
+        .preferredColorScheme(.dark)
     }
 
     // MARK: - Fan menu (the only navigation)
@@ -473,30 +489,105 @@ struct ContentView: View {
         withAnimation(.easeIn(duration: 0.26)) { menuOpen = false }
     }
 
-    /// The closed state: ONE round MENU button, bottom-centre,
-    /// in the bottom nav slot — a layout participant under the
-    /// TabView, so game content (keyboards included) always ends
-    /// above it. No strip, no pill, no always-visible circles.
+    /// The closed state (modern revamp, user-approved
+    /// 2026-12-03): a FLOATING GLASS DOCK — a rounded bar inset
+    /// from the screen edges with a soft shadow — in the bottom
+    /// nav slot. It is STILL a layout participant under the
+    /// TabView, never an overlay, so game content (keyboards
+    /// included) always ends above it by construction. LEFT chip
+    /// = the game you're on; CENTRE = the gradient MENU orb
+    /// (opens the fan, mechanics unchanged); RIGHT chip = the
+    /// next enabled game in the 1–7 order — tap it and you're
+    /// there.
     private func menuBar(safeBottom: CGFloat) -> some View {
-        Button { openMenu() } label: { menuButtonFace }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 6)
-            .padding(.bottom, safeBottom + 4)
-            .accessibilityLabel("Menu")
+        ZStack {
+            HStack(spacing: 8) {
+                dockChipFace(tab: selectedTab, isCurrent: true)
+                    .accessibilityLabel("Current game: \(selectedTab.title)")
+                Spacer(minLength: 0)
+                Button { selectedTab = nextGameTab } label: {
+                    dockChipFace(tab: nextGameTab, isCurrent: false)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Next game: \(nextGameTab.title)")
+            }
+            Button { openMenu() } label: { menuButtonFace }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Menu")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background {
+            RoundedRectangle(cornerRadius: 999, style: .continuous)
+                .fill(Color(red: 0.086, green: 0.102, blue: 0.125).opacity(0.88))
+                .background(.ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: 999, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 999, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.5), radius: 16, y: 8)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .padding(.bottom, safeBottom + 4)
     }
 
-    /// The round hub face, shared by the closed bar's button and
-    /// the open fan's centre (tapping it there closes the fan).
+    /// One dock chip's face: the game's icon + name in a glass
+    /// capsule — the current game wears the lighter glass
+    /// (white 9%), the next game the quieter 5% with an accent
+    /// chevron naming where the tap leads.
+    private func dockChipFace(tab: Tab, isCurrent: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: tab.icon)
+                .font(.system(size: 13, weight: .semibold))
+            Text(tab.title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            if !isCurrent {
+                Text("›")
+                    .font(.system(size: 15, weight: .heavy))
+                    .foregroundStyle(AppTheme.accentLight)
+            }
+        }
+        .foregroundStyle(Color.white)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(Color.white.opacity(isCurrent ? 0.09 : 0.05), in: Capsule())
+    }
+
+    /// The enabled games in nav order (navItems minus Account):
+    /// the dock next-chip's cycle.
+    private var gameTabsInOrder: [Tab] {
+        navItems.filter { $0 != .account }
+    }
+
+    /// The next game after the current tab in the canonical 1–7
+    /// order, wrapping from the last game back to the first. On
+    /// Account (not a game) the next game is the first enabled
+    /// one. Word Trio is always enabled, so the cycle is never
+    /// empty.
+    private var nextGameTab: Tab {
+        let games = gameTabsInOrder
+        guard let index = games.firstIndex(of: selectedTab) else {
+            return games.first ?? .wordTrio
+        }
+        return games[(index + 1) % games.count]
+    }
+
+    /// The gradient MENU orb, shared by the closed dock's centre
+    /// button and the open fan's hub (tapping it there closes
+    /// the fan).
     private var menuButtonFace: some View {
         ZStack {
             Circle()
-                .fill(Color.accentColor)
-                .frame(width: 56, height: 56)
-                .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+                .fill(AppTheme.accentGradient)
+                .frame(width: 52, height: 52)
+                .shadow(color: AppTheme.accentDeep.opacity(0.45), radius: 10, y: 4)
             VStack(spacing: 1) {
                 Image(systemName: "square.grid.3x3.fill")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                 Text("MENU")
                     .font(.system(size: 8, weight: .heavy))
             }
@@ -542,7 +633,11 @@ struct ContentView: View {
     /// closing animate the same views along the same arc (the
     /// sweep in, reversed out), never a pop.
     private func fanOverlay(size: CGSize, safeBottom: CGFloat) -> some View {
-        let hub = CGPoint(x: size.width / 2, y: size.height - (safeBottom + 32))
+        // The hub sits exactly on the dock's MENU orb: its centre
+        // is the bar's bottom padding (safeBottom + 4) + the
+        // dock's vertical padding (6) + the orb's radius (26)
+        // above the screen's bottom edge.
+        let hub = CGPoint(x: size.width / 2, y: size.height - (safeBottom + 36))
         let spots = fanSpots(count: navItems.count, width: size.width)
         return ZStack {
             Color.black.opacity(menuOpen ? 0.32 : 0)
@@ -626,9 +721,18 @@ private struct FanItemView: View, Animatable {
         Button(action: action) {
             VStack(spacing: 3) {
                 ZStack {
+                    // Revamp glass: the current game wears the
+                    // accent gradient; the rest are dark-glass
+                    // circles with a hairline edge.
                     Circle()
-                        .fill(selected ? Color.accentColor : Color.secondary.opacity(0.3))
+                        .fill(selected ? AnyShapeStyle(AppTheme.accentGradient)
+                                       : AnyShapeStyle(Color.white.opacity(0.08)))
                         .frame(width: 46, height: 46)
+                        .overlay(
+                            Circle().strokeBorder(
+                                Color.white.opacity(selected ? 0 : 0.12), lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
                     Image(systemName: icon)
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(selected ? Color.white : Color.primary)
@@ -712,9 +816,14 @@ private struct WindowSafeAreaProbe: UIViewRepresentable {
 /// Back reaches at most 5 days into the past (for everyone); next is
 /// disabled on today (no future puzzles). The word "Today" appears
 /// ONLY when the viewed date really is today; on past dates the
-/// shortcut back is labelled "Back to today" instead. The pager
-/// buttons are a generous 64×44 tap target; the chevron glyphs
-/// themselves are unchanged.
+/// shortcut back is labelled "Back to today" instead.
+///
+/// Modern revamp (2026-12-03): the pager is a slim GLASS PILL,
+/// centred at the very top of every game — chevrons in the accent
+/// light, the date semibold, TODAY as a tracked micro-label under
+/// it. Its TOP EDGE is unchanged (the layout tests measure it
+/// against the safe area exactly as before); only the clothes —
+/// and the width, now fitted to the content — changed.
 struct DatePagerView: View {
     @Binding var selectedDate: Date
 
@@ -722,61 +831,67 @@ struct DatePagerView: View {
     private var canGoBack: Bool { GameCalendar.canGoBack(from: selectedDate) }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button {
-                selectedDate = GameCalendar.adding(days: -1, to: selectedDate)
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.headline)
-                    .frame(width: 64, height: 44)
-            }
-            .disabled(!canGoBack)
-            .opacity(canGoBack ? 1 : 0.3)
-            .accessibilityLabel("Previous day")
+        HStack {
+            Spacer(minLength: 0)
 
-            Spacer()
-
-            VStack(spacing: 1) {
-                // The full date NEVER truncates (user screenshot,
-                // 2026-12-02: "Wednesday, December…" on one line):
-                // it wraps to two lines and shrinks gracefully —
-                // fixedSize stops the HStack squeezing it into an
-                // ellipsis.
-                Text(GameCalendar.display(for: selectedDate))
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                if isToday {
-                    Text("Today")
-                        .font(.caption.bold())
-                        .foregroundStyle(.secondary)
-                } else {
-                    Button("Back to today") {
-                        selectedDate = GameCalendar.today
-                    }
-                    .font(.caption.bold())
+            HStack(spacing: 2) {
+                Button {
+                    selectedDate = GameCalendar.adding(days: -1, to: selectedDate)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppTheme.accentLight)
+                        .frame(width: 40, height: 40)
                 }
-            }
+                .disabled(!canGoBack)
+                .opacity(canGoBack ? 1 : 0.3)
+                .accessibilityLabel("Previous day")
 
-            Spacer()
+                VStack(spacing: 1) {
+                    // The full date NEVER truncates (user screenshot,
+                    // 2026-12-02: "Wednesday, December…" on one line):
+                    // it wraps to two lines and shrinks gracefully —
+                    // fixedSize stops the HStack squeezing it into an
+                    // ellipsis.
+                    Text(GameCalendar.display(for: selectedDate))
+                        .font(.subheadline.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if isToday {
+                        Text("Today")
+                            .font(.system(size: 10, weight: .bold))
+                            .tracking(0.8)
+                            .textCase(.uppercase)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Button("Back to today") {
+                            selectedDate = GameCalendar.today
+                        }
+                        .font(.caption.bold())
+                    }
+                }
+                .padding(.horizontal, 4)
 
-            Button {
-                selectedDate = GameCalendar.adding(days: 1, to: selectedDate)
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(.headline)
-                    .frame(width: 64, height: 44)
+                Button {
+                    selectedDate = GameCalendar.adding(days: 1, to: selectedDate)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppTheme.accentLight)
+                        .frame(width: 40, height: 40)
+                }
+                .disabled(isToday)
+                .opacity(isToday ? 0.3 : 1)
+                .accessibilityLabel("Next day")
             }
-            .disabled(isToday)
-            .opacity(isToday ? 0.3 : 1)
-            .accessibilityLabel("Next day")
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .glassSurface(cornerRadius: 999)
+
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .glassSurface(cornerRadius: 14)
-        .padding(.horizontal, 12)
         // Self-measurement for the layout tests (see LayoutMetrics):
         // report the pager's real global top edge on every layout.
         .background {
@@ -843,7 +958,7 @@ struct ProLockView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(GradientButtonStyle())
             Text("Test purchase — no charge")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -946,6 +1061,8 @@ struct OnboardingView: View {
         .padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { AppBackdrop() }
+        // Same dark design as the app it leads into (revamp).
+        .preferredColorScheme(.dark)
     }
 
     // MARK: Chrome
@@ -975,7 +1092,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
         }
-        .background(accent)
+        .background(AppTheme.accentGradient)
         .foregroundStyle(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
