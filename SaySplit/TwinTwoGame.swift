@@ -174,7 +174,7 @@ struct TwinTwoView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .background { AppBackdrop() }
         // Same stale-warning rule as the other typed-answer games:
         // any change to the entry text clears the refusal message.
         .onChange(of: typed) { _, _ in
@@ -189,9 +189,7 @@ struct TwinTwoView: View {
     /// The prompt card: the day's one prompt, big and whole.
     private var promptCard: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Today's prompt")
-                .font(.caption.bold())
-                .foregroundStyle(.secondary)
+            MicroLabel(text: "Today's prompt")
             // The prompt ALWAYS renders whole (the Rare Six rule):
             // fixedSize forces the full multi-line height.
             Text(prompt.prompt)
@@ -202,8 +200,8 @@ struct TwinTwoView: View {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .glassSurface(cornerRadius: 16)
+        .padding(14)
+        .glassSurface(cornerRadius: 22)
     }
 
     /// The two answer slots, side by side: a locked answer shows
@@ -239,7 +237,16 @@ struct TwinTwoView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .glassSurface(cornerRadius: 12)
+        .glassSurface(cornerRadius: 16)
+        .overlay {
+            // An open slot wears the preview's dashed hairline —
+            // an invitation, not a card.
+            if index >= dayState.results.count {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(Color.white.opacity(0.18),
+                                  style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            }
+        }
     }
 
     /// The per-answer reveal: what it locked in as, its tier and
@@ -268,11 +275,11 @@ struct TwinTwoView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(GradientButtonStyle(cornerRadius: 999))
         }
         .frame(maxWidth: .infinity)
         .padding(20)
-        .glassSurface(cornerRadius: 16)
+        .glassSurface(cornerRadius: 22)
     }
 
     private var resultsSection: some View {
@@ -291,7 +298,7 @@ struct TwinTwoView: View {
                             .foregroundStyle(.secondary)
                     }
                     .padding(10)
-                    .glassSurface(cornerRadius: 12)
+                    .glassSurface(cornerRadius: 16)
                 }
             }
 
@@ -301,7 +308,7 @@ struct TwinTwoView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(GradientButtonStyle())
         }
         .padding(.vertical, 8)
     }
