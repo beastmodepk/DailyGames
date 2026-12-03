@@ -42,10 +42,21 @@ enum DailyStatusStore {
     /// stores the games and the reminder planner already read.
     static func todaysSnapshot() -> Snapshot {
         let today = Date()
-        var games: [GameStatus] = [
-            GameStatus(id: "wordTrio", title: "Word Trio",
-                       done: ReminderCompletion.isWordTrioFinished(on: today)),
-        ]
+        // Numeric order (the user's rule, 2026-12-03): Odd One 1,
+        // Twin Two 2, Word Trio 3, Group Four 4, Draft Five 5,
+        // Rare Six 6, Seven Skies 7 — the widget lists them in
+        // exactly this order.
+        var games: [GameStatus] = []
+        if GameAccess.isEnabled(.oddOne) {
+            games.append(GameStatus(id: "oddOne", title: "Odd One",
+                                    done: OddOneProgress.load(date: today).decided))
+        }
+        if GameAccess.isEnabled(.twinTwo) {
+            games.append(GameStatus(id: "twinTwo", title: "Twin Two",
+                                    done: TwinTwoProgress.load(date: today).finished))
+        }
+        games.append(GameStatus(id: "wordTrio", title: "Word Trio",
+                                done: ReminderCompletion.isWordTrioFinished(on: today)))
         if GameAccess.isEnabled(.groupFour) {
             games.append(GameStatus(id: "groupFour", title: "Group Four",
                                     done: ReminderCompletion.isGroupFourFinished(on: today)))
@@ -61,14 +72,6 @@ enum DailyStatusStore {
         if GameAccess.isEnabled(.rareSeven) {
             games.append(GameStatus(id: "rareSeven", title: "Seven Skies",
                                     done: SevenSkiesProgress.hasRecordedFlight(date: today)))
-        }
-        if GameAccess.isEnabled(.oddOne) {
-            games.append(GameStatus(id: "oddOne", title: "Odd One",
-                                    done: OddOneProgress.load(date: today).decided))
-        }
-        if GameAccess.isEnabled(.twinTwo) {
-            games.append(GameStatus(id: "twinTwo", title: "Twin Two",
-                                    done: TwinTwoProgress.load(date: today).finished))
         }
         return Snapshot(date: GameCalendar.key(for: today),
                         account: AuthManager.currentStorageKey,

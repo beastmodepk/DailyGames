@@ -17,8 +17,16 @@ import SwiftUI
 /// game. The `rareSeven` case is Seven Skies and keeps its slot.
 /// Odd One and Twin Two joined last (ported from their Muse
 /// prototypes), defaulting OFF like every new game.
+///
+/// ORDER (the user's rule, 2026-12-03): the games' names carry
+/// their numbers — Odd One = 1, Twin Two = 2, Word Trio = 3,
+/// Group Four = 4, Draft Five = 5, Rare Six = 6, Seven Skies = 7
+/// — and every list of games runs in that numeric order. This
+/// enum's case order IS the Account games list order (with the
+/// always-on Word Trio slotted at 3 by AccountView), so the
+/// cases are declared 1, 2, 4, 5, 6, 7 here.
 enum OptionalGame: String, CaseIterable, Identifiable {
-    case groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo
+    case oddOne, twinTwo, groupFour, draftFive, rareSix, rareSeven
 
     var id: String { rawValue }
 

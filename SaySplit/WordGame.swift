@@ -223,7 +223,7 @@ struct PremiumSnapshot: Equatable {
 /// optional games deliberately reuse OptionalGame's raw values;
 /// Seven Skies keeps its historical `rareSeven` slot.
 enum PlayedGame: String, CaseIterable {
-    case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo
+    case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven
 }
 
 /// Free-games allowance + the single Pro subscription, stored per

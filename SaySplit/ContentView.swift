@@ -1,8 +1,9 @@
 import SwiftUI
 import AuthenticationServices
 
-/// Word Games root: seven games in one app — Word Trio, Group Four,
-/// Draft Five, Rare Six, Seven Skies, Odd One, Twin Two — plus Account. Each game screen carries
+/// Word Games root: seven games in one app — Odd One, Twin Two,
+/// Word Trio, Group Four, Draft Five, Rare Six, Seven Skies (the
+/// numeric order, 1-7) — plus Account. Each game screen carries
 /// its own header and date pager. (Word Trio's header is just its
 /// Easy/Medium/Hard selector — it has no title; the tab bar names
 /// it — and its pager sits ABOVE the selector, per the user's
@@ -133,13 +134,17 @@ struct ContentView: View {
     /// optional games, Account LAST. A disabled game appears in
     /// neither nav mode (the same rule the tabs always had).
     private var navItems: [Tab] {
-        var items: [Tab] = [.wordTrio]
+        // Numeric order (the user's rule, 2026-12-03): Odd One 1,
+        // Twin Two 2, Word Trio 3, Group Four 4, Draft Five 5,
+        // Rare Six 6, Seven Skies 7 — Account last, as always.
+        var items: [Tab] = []
+        if gamePrefs.isEnabled(.oddOne) { items.append(.oddOne) }
+        if gamePrefs.isEnabled(.twinTwo) { items.append(.twinTwo) }
+        items.append(.wordTrio)
         if gamePrefs.isEnabled(.groupFour) { items.append(.groupFour) }
         if gamePrefs.isEnabled(.draftFive) { items.append(.draftFive) }
         if gamePrefs.isEnabled(.rareSix) { items.append(.rareSix) }
         if gamePrefs.isEnabled(.rareSeven) { items.append(.rareSeven) }
-        if gamePrefs.isEnabled(.oddOne) { items.append(.oddOne) }
-        if gamePrefs.isEnabled(.twinTwo) { items.append(.twinTwo) }
         items.append(.account)
         return items
     }

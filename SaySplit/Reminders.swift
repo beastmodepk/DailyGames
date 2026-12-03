@@ -9,7 +9,7 @@ import UserNotifications
 /// a game that is OFF gets none. Word Trio is always on, so its
 /// reminders always ride along.
 enum ReminderGame: String, CaseIterable, Identifiable {
-    case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo
+    case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven
     var id: String { rawValue }
 
     var toggleLabel: String {
