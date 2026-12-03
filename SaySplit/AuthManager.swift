@@ -144,3 +144,49 @@ enum GameHistory {
         return entries
     }
 }
+
+// MARK: - Clear history (the user's self-serve button, 2026-12-03)
+
+/// The engine behind the Account page's "Clear history" button
+/// (History card). Wipes the CURRENT account's recorded plays,
+/// per-game progress, stats and history, and the free-games
+/// counter derived from them (back to 0 of 20) — and nothing
+/// else: sign-in state ("auth.*"), the account itself, the
+/// enabled-games choices ("acct.<id>.games.enabled.*") and Pro
+/// ownership ("acct.<id>.premium.proOwned" / "premium.owned.*")
+/// are not history and survive untouched, and no other account's
+/// namespace is ever read or removed. Works for the guest
+/// account exactly like a signed-in one.
+enum AccountHistoryClear {
+    /// Subtrees inside the account namespace that are NOT
+    /// history and must survive the clear.
+    private static let preservedSubtrees = [
+        "games.enabled.",     // enabled-games choices stay
+        "premium.proOwned",   // Pro ownership is a purchase, not history
+        "premium.owned.",     // legacy per-game ownership flags (fold into Pro)
+    ]
+
+    /// Removes every history/progress store in `storageKey`'s
+    /// namespace and returns the removed keys (tests + logs).
+    /// The defaults and namespace are injectable so the unit
+    /// test can prove the scoping on an isolated suite.
+    @discardableResult
+    static func clear(defaults: UserDefaults = .standard,
+                      storageKey: String = AuthManager.currentStorageKey) -> [String] {
+        let ns = "acct.\(storageKey)."
+        var removed: [String] = []
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(ns) {
+            let rest = String(key.dropFirst(ns.count))
+            if preservedSubtrees.contains(where: { rest.hasPrefix($0) }) { continue }
+            defaults.removeObject(forKey: key)
+            removed.append(key)
+        }
+        // GameHistory lives outside the "acct." prefix.
+        let historyKey = "history.\(storageKey)"
+        if defaults.object(forKey: historyKey) != nil {
+            defaults.removeObject(forKey: historyKey)
+            removed.append(historyKey)
+        }
+        return removed.sorted()
+    }
+}

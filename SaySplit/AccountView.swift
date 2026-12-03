@@ -10,6 +10,7 @@ struct AccountView: View {
     @State private var history: [GameHistoryEntry] = []
     @State private var gamesExpanded = false
     @State private var historyExpanded = false
+    @State private var showClearHistoryConfirm = false
     @State private var premiumCounter = ""
     @State private var premiumFraction: Double = 0
     @State private var proOwned = false
@@ -250,7 +251,25 @@ struct AccountView: View {
                     .padding(.horizontal, 12)
                     .glassSurface(cornerRadius: 12)
                 }
+
+                // Clear history (user's self-serve button,
+                // 2026-12-03): wipes THIS account's plays,
+                // progress, stats and history — counter back to
+                // 0 of 20 — behind a confirmation. Sign-in,
+                // enabled games and Pro are not history and stay.
+                Button(role: .destructive) {
+                    showClearHistoryConfirm = true
+                } label: {
+                    Text("Clear history")
+                        .font(.subheadline.bold())
+                }
             }
+        }
+        .confirmationDialog("Clear all history? This can't be undone.",
+                            isPresented: $showClearHistoryConfirm,
+                            titleVisibility: .visible) {
+            Button("Clear", role: .destructive) { performClearHistory() }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -261,6 +280,17 @@ struct AccountView: View {
 
     private func refreshHistory() {
         history = GameHistory.entries()
+    }
+
+    /// The Clear history button's action: wipe the current
+    /// account's history stores, then re-read everything the
+    /// page (and the widget / reminders) derives from them.
+    private func performClearHistory() {
+        AccountHistoryClear.clear()
+        refreshHistory()
+        refreshPremium()
+        DailyStatusStore.refresh()
+        ReminderScheduler.sync()
     }
 
     private func handleApple(_ result: Result<ASAuthorization, Error>) {
