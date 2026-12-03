@@ -191,11 +191,17 @@ struct ConnectionsView: View {
                     Text(group.category).font(.headline)
                     Text(group.words.joined(separator: ", ")).font(.headline)
                 }
+                // The level colours are pastels: their text is a
+                // fixed near-black slate (legible on the pastel in
+                // the app's dark scheme, where .primary is white).
+                .foregroundStyle(Color(red: 0.09, green: 0.10, blue: 0.12))
                 .frame(maxWidth: .infinity)
-                .padding(10)
-                .background(group.color)
-                .cornerRadius(12)
-                .shadow(color: Color.black.opacity(0.06), radius: 3, x: 0, y: 2)
+                .padding(12)
+                .background {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(AppTheme.gradient(group.color))
+                }
+                .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
@@ -205,10 +211,28 @@ struct ConnectionsView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, minHeight: 72)
-                        .background(selected.contains(word) ? Color.gray.opacity(0.7) : Color.gray.opacity(0.18))
-                        .foregroundStyle(selected.contains(word) ? Color.white : Color.primary)
-                        .cornerRadius(12)
-                        .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
+                        .background {
+                            // Revamp tiles: glass unselected; a
+                            // selected tile lights up — brighter
+                            // glass with a firm hairline (the
+                            // preview's selected state).
+                            RoundedRectangle(cornerRadius: 15)
+                                .fill(selected.contains(word)
+                                      ? AnyShapeStyle(LinearGradient(
+                                            colors: [Color.white.opacity(0.26),
+                                                     Color.white.opacity(0.18)],
+                                            startPoint: .top, endPoint: .bottom))
+                                      : AnyShapeStyle(Color.white.opacity(0.06)))
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 15)
+                                .strokeBorder(selected.contains(word)
+                                              ? Color.white.opacity(0.35)
+                                              : Color.white.opacity(0.06),
+                                              lineWidth: 1)
+                        }
+                        .foregroundStyle(Color.primary)
+                        .shadow(color: Color.black.opacity(0.3), radius: 3, x: 0, y: 2)
                 }
             }
 
@@ -218,10 +242,18 @@ struct ConnectionsView: View {
                     .font(.headline).foregroundStyle(won ? .green : .red)
             }
 
-            HStack {
-                Button("Shuffle") { remaining.shuffle(); saveProgress() }.buttonStyle(.bordered)
-                Button("Deselect") { selected.removeAll() }.buttonStyle(.bordered)
-                Button("Submit") { submit() }.buttonStyle(.borderedProminent).disabled(selected.count != 4 || finished)
+            HStack(spacing: 8) {
+                Button("Shuffle") { remaining.shuffle(); saveProgress() }.buttonStyle(GlassPillButtonStyle())
+                Button("Deselect") { selected.removeAll() }.buttonStyle(GlassPillButtonStyle())
+                Button { submit() } label: {
+                    Text("Submit")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(GradientButtonStyle(cornerRadius: 999))
+                .disabled(selected.count != 4 || finished)
+                .opacity(selected.count != 4 || finished ? 0.45 : 1)
             }
         }
     }
