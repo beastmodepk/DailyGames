@@ -871,6 +871,16 @@ check("Wheel: nav items are Word Trio + enabled games + Account LAST; wheel abov
       and "TabView(selection: $selectedTab)" in content_src
       and ".toolbar(useWheel ? .hidden : .visible, for: .tabBar)" in content_src,
       "")
+# Regression pin for the double-menu build (user screenshot,
+# 2026-12-02): the wheel shipped OVER the still-visible tab pill
+# because .toolbar(_:for: .tabBar) sat on the TabView itself,
+# where iOS ignores it. The hiding must be declared on EACH tab's
+# root content (6 tabs) — and the wheel-mode bottom inset is
+# taller (+116) than the tab-mode one (+96), matching the dock.
+check("Wheel regression: tab-bar hiding declared per tab content (x6), never only on the TabView; wheel-mode bottom inset matches the dock height",
+      content_src.count(".toolbar(useWheel ? .hidden : .visible, for: .tabBar)") >= 6
+      and "max(geometryBottom, windowBottomInset) + (useWheel ? 116 : 96)" in content_src,
+      "")
 check("Wheel: snap-scrolling circular slots, centred slot enlarged/accented, plain current-game name above the strip, equip-on-settle writes the SAME selectedTab a tab tap writes",
       "private var wheelBar" in content_src
       and "ScrollViewReader" in content_src and "proxy.scrollTo" in content_src

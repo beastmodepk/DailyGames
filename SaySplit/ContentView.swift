@@ -38,8 +38,10 @@ import AuthenticationServices
 ///      Dynamic Island 59), so the title can never collide with the
 ///      status bar even if both inset sources fail.
 /// Header = resolved-top + 24; content end = resolved-bottom + 96
-/// (the ~64pt floating pill plus a clear gap), mirroring the Muse
-/// web app's shared container (max() floor + safe-area insets).
+/// in tab mode (the ~64pt floating pill plus a clear gap) or + 116
+/// in wheel mode (the taller wheel dock, same clear gap),
+/// mirroring the Muse web app's shared container (max() floor +
+/// safe-area insets).
 ///
 /// Tab selection lives in explicit @State (Build 211 fix): Draft
 /// Five is the only screen
@@ -174,7 +176,14 @@ struct ContentView: View {
     }
 
     private func resolvedBottomInset(geometryBottom: CGFloat) -> CGFloat {
-        max(geometryBottom, windowBottomInset) + 96
+        // Tabs mode: +96 clears the ~64pt floating pill (proven on
+        // device). Wheel mode: the wheel dock is ~106pt tall
+        // (name line + 64pt strip + its padding) sitting 4pt above
+        // the safe area, so +116 keeps content the same clear
+        // distance above it — no more, or the dead gap under the
+        // keyboard the user flagged comes back; no less, or the
+        // keyboard slides under the wheel.
+        max(geometryBottom, windowBottomInset) + (useWheel ? 116 : 96)
     }
 
     var body: some View {
@@ -185,6 +194,7 @@ struct ContentView: View {
                     .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                     .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
                     .tag(Tab.wordTrio)
                     .tabItem { Label("Word Trio", systemImage: "square.grid.3x3.fill") }
                 // Optional games exist as tabs ONLY while enabled
@@ -195,6 +205,7 @@ struct ContentView: View {
                         .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                         .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
                         .tag(Tab.groupFour)
                         .tabItem { Label("Group Four", systemImage: "square.grid.2x2.fill") }
                 }
@@ -203,6 +214,7 @@ struct ContentView: View {
                         .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                         .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
                         .tag(Tab.draftFive)
                         .tabItem { Label("Draft Five", systemImage: "list.number") }
                 }
@@ -211,6 +223,7 @@ struct ContentView: View {
                         .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                         .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
                         .tag(Tab.rareSix)
                         .tabItem { Label("Rare Six", systemImage: "text.badge.star") }
                 }
@@ -219,17 +232,25 @@ struct ContentView: View {
                         .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                         .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
                         .tag(Tab.rareSeven)
                         .tabItem { Label("Seven Skies", systemImage: "airplane") }
                 }
                 AccountView()
                     .environmentObject(gamePrefs)
+                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
                     .tag(Tab.account)
                     .tabItem { Label("Account", systemImage: "person.circle") }
             }
             // In wheel mode the system tab bar hides and the wheel
-            // (below, same bottom slot) takes its place.
-            .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
+            // (below, same bottom slot) takes its place. The hiding
+            // is declared on EACH TAB'S CONTENT above, not here:
+            // toolbar visibility for .tabBar is honoured from a
+            // tab's root view, and the same modifier on the TabView
+            // itself was silently ignored on device — the first
+            // wheel build shipped BOTH bars, the wheel dock floating
+            // over the still-visible tab pill (user screenshot,
+            // 2026-12-02). Exactly one nav surface exists per mode.
             // Deep links from the home-screen widget
             // (wordgames://game/<id>, wordgames://home).
             .onOpenURL { url in handleDeepLink(url) }
