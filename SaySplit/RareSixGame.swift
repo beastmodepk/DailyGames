@@ -285,8 +285,15 @@ struct RareSixView: View {
             if !message.isEmpty {
                 Text(message).font(.subheadline).foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
             }
-            AnswerDisplayBar(text: typed, placeholder: "Type your answer")
-            AnswerKeyboardView(text: $typed, submitTitle: "✓") { submit() }
+            // Display bar + keyboard are ONE unit: the bar sits
+            // directly on the keyboard at the keyboard's own tight
+            // rhythm (6pt), nothing floating between them, so the
+            // input area reads as a single piece pinned to the
+            // bottom of the stage.
+            VStack(spacing: 6) {
+                AnswerDisplayBar(text: typed, placeholder: "Type your answer")
+                AnswerKeyboardView(text: $typed, submitTitle: "✓") { submit() }
+            }
         }
     }
 

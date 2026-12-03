@@ -341,12 +341,19 @@ struct DraftFiveView: View {
             if !message.isEmpty {
                 Text(message).font(.subheadline).foregroundStyle(.orange)
             }
-            HStack(spacing: 8) {
-                AnswerDisplayBar(text: typed, placeholder: "Draft an answer")
-                Button("Pass") { passRound() }
-                    .buttonStyle(.bordered)
+            // Display bar + keyboard are ONE unit: the bar sits
+            // directly on the keyboard at the keyboard's own tight
+            // rhythm (6pt), nothing floating between them, so the
+            // input area reads as a single piece pinned to the
+            // bottom of the column.
+            VStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    AnswerDisplayBar(text: typed, placeholder: "Draft an answer")
+                    Button("Pass") { passRound() }
+                        .buttonStyle(.bordered)
+                }
+                AnswerKeyboardView(text: $typed, submitTitle: "DRAFT") { submitPick() }
             }
-            AnswerKeyboardView(text: $typed, submitTitle: "DRAFT") { submitPick() }
         }
     }
 

@@ -652,6 +652,42 @@ check("Answer keyboard: shared AnswerKeyboardView + AnswerDisplayBar (Word Trio 
       and "let onSubmit: () -> Void" in kb_src and "submitTitle" in kb_src
       and "struct AnswerDisplayBar: View" in kb_src,
       "")
+# ONE keyboard for all three typed games (user, 2026-12-02:
+# "Make as same as word trio" — Draft Five's keyboard felt
+# different and its submit key didn't read as an ENTER box).
+# GameKeyboardView (AnswerGames.swift) owns the only layout —
+# Word Trio's exact metrics (VStack 7 / rows 5, 54pt keys, the
+# wide special submit key flanking the bottom row) — Word Trio
+# renders it with ENTER + states + no SPACE row, the answer
+# games reach it through the AnswerKeyboardView adapter (own
+# submit labels, SPACE row on). No game may build its own rows.
+wv_src = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
+def swift_struct(src, marker):
+    i = src.index(marker)
+    ends = [e for e in (src.find(m, i + len(marker))
+                        for m in ("\nstruct ", "\n// MARK:"))
+            if e != -1]
+    return src[i:min(ends) if ends else len(src)]
+kb_adapter = swift_struct(kb_src, "struct AnswerKeyboardView: View")
+kb_shared = swift_struct(kb_src, "struct GameKeyboardView: View")
+check("Shared keyboard: GameKeyboardView is the ONLY keyboard layout; Word Trio and both answer games render it; no bespoke per-game rows remain",
+      "struct GameKeyboardView: View" in kb_src
+      and "VStack(spacing: 7)" in kb_shared
+      and "GameKeyboardView(" in kb_adapter
+      and "GameKeyboardView(" in wv_src and 'submitTitle: "ENTER"' in wv_src
+      and "showsSpaceRow: false" in wv_src and "showsSpaceRow: true" in kb_adapter
+      and "WordleSpecialKeyView(title:" not in wv_src
+      and "WordleKeyView(letter:" not in wv_src,
+      "")
+# The display bar is a readout, not a field (user, 2026-12-02:
+# the old bar "still reads as a system text field"): no caret
+# rectangle, no system-field chrome — it wears the keys' fill.
+bar_block = kb_src.split("struct AnswerDisplayBar: View")[1]
+check("Display bar: no caret, no system-field chrome — a readout strip in the keys' own fill, pinned as one unit with the keyboard in both games",
+      "Rectangle()" not in bar_block
+      and "secondarySystemBackground" not in bar_block
+      and "Color.gray.opacity(0.15)" in bar_block,
+      "")
 df_body = swift_block(df_src, "var body: some View {")
 df_card = swift_block(df_src, "private var categoryCard")
 df_entry = swift_block(df_src, "private var entrySection")

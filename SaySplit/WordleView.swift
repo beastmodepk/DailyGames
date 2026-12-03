@@ -25,8 +25,6 @@ struct WordleView: View {
         _access = State(initialValue: PremiumAccess.snapshot(game: .wordTrio, on: selectedDate.wrappedValue))
     }
 
-    private let rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
-
     private var keyboardStates: [Character: LetterState] {
         var map: [Character: LetterState] = [:]
         for guess in guesses {
@@ -252,22 +250,21 @@ struct WordleView: View {
         }
     }
 
+    /// THE shared keyboard (GameKeyboardView, AnswerGames.swift):
+    /// Word Trio renders the same component as Draft Five and
+    /// Rare Six — its own ENTER label, its feedback states on the
+    /// keys, and no SPACE row (guesses are single words). There is
+    /// no per-game keyboard layout anywhere any more.
     private var keyboard: some View {
-        VStack(spacing: 7) {
-            ForEach(rows, id: \.self) { row in
-                HStack(spacing: 5) {
-                    if row == "ZXCVBNM" {
-                        WordleSpecialKeyView(title: "ENTER", tint: Color.green) { submit() }
-                    }
-                    ForEach(Array(row), id: \.self) { ch in
-                        WordleKeyView(letter: ch, state: keyboardStates[ch]) { tap(ch) }
-                    }
-                    if row == "ZXCVBNM" {
-                        WordleSpecialKeyView(title: "⌫", tint: Color.green) { deleteLetter() }
-                    }
-                }
-            }
-        }
+        GameKeyboardView(
+            submitTitle: "ENTER",
+            showsSpaceRow: false,
+            keyState: { keyboardStates[$0] },
+            onKey: { tap($0) },
+            onDelete: { deleteLetter() },
+            onSubmit: { submit() },
+            onSpace: {}
+        )
     }
 
     private func tap(_ ch: Character) {

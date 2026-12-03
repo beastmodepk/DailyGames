@@ -151,56 +151,96 @@ enum AnswerMatcher {
 
 // MARK: - Custom answer keyboard (no system keyboard, ever)
 
-/// The in-app answer keyboard shared by Draft Five and Rare Six —
-/// the Word Trio treatment applied to free-text answers, at the
-/// user's own suggestion (2026-12-02: "add the keyboard on the
-/// bottom like Word Trio"). There is NO system TextField anywhere
-/// in these two games any more, so there is no first responder, no
-/// keyboard avoidance and no focus scrolling: the layout's height
-/// budget is fully deterministic, which is what finally kills the
-/// recurring black/void answer screens (the system keyboard's
-/// avoidance shrink used to squeeze the board's ScrollView — the
-/// only flexible element in the column — down to zero height,
-/// leaving the fixed chrome over a void).
+/// THE one keyboard for all three typed games — Word Trio, Draft
+/// Five and Rare Six render THIS component and nothing else (the
+/// user's order, 2026-12-02: "Make as same as word trio" — Draft
+/// Five's keyboard felt different and its submit key didn't read
+/// as an ENTER box). Layout, key sizes, spacing and behaviour are
+/// Word Trio's, literally: VStack spacing 7, rows of WordleKeyView
+/// (54pt, state-tinted in Word Trio, plain in the answer games),
+/// and the wide WordleSpecialKeyView submit key + ⌫ flanking the
+/// bottom letter row, exactly where Word Trio puts ENTER and ⌫.
+/// The submit key keeps each game's own label ("ENTER" / "DRAFT"
+/// / "✓") at the same size and in the same place. The answer
+/// games add ONE thing Word Trio doesn't need — the wide SPACE
+/// row underneath (answers are free text and often multi-word,
+/// "Fennec Fox", board-game titles) — drawn by this same
+/// component so it can never drift from the rows above it.
 ///
-/// The keys ARE Word Trio's key views (WordleKeyView /
-/// WordleSpecialKeyView, state nil), so the keyboards are visually
-/// identical: three letter rows, the submit key and ⌫ flanking the
-/// bottom letter row (where Word Trio puts ENTER and ⌫), and a
-/// wide SPACE row underneath — answers here are free text and often
-/// multi-word ("Fennec Fox", board-game titles). Letters append
-/// uppercase, exactly as Word Trio displays them; AnswerMatcher is
-/// case-insensitive, so this is purely cosmetic. No autocorrect or
-/// predictive bar exists on a custom keyboard — fine, and
-/// consistent with Word Trio.
-struct AnswerKeyboardView: View {
-    @Binding var text: String
-    /// Submit key label: "DRAFT" in Draft Five, "✓" in Rare Six.
+/// There is NO system TextField anywhere in these games, so there
+/// is no first responder, no keyboard avoidance and no focus
+/// scrolling: the layout's height budget is fully deterministic,
+/// which is what finally kills the recurring black/void answer
+/// screens (the system keyboard's avoidance shrink used to
+/// squeeze the board's ScrollView — the only flexible element in
+/// the column — down to zero height, leaving the fixed chrome
+/// over a void). No autocorrect or predictive bar exists on a
+/// custom keyboard — fine, and consistent with Word Trio.
+struct GameKeyboardView: View {
+    /// Submit key label: "ENTER" (Word Trio), "DRAFT" (Draft
+    /// Five), "✓" (Rare Six) — same key, same place, own word.
     let submitTitle: String
+    /// The answer games show the wide SPACE row; Word Trio doesn't.
+    let showsSpaceRow: Bool
+    /// Per-letter key state: Word Trio passes its feedback states;
+    /// the answer games pass nil for every letter.
+    let keyState: (Character) -> LetterState?
+    let onKey: (Character) -> Void
+    let onDelete: () -> Void
     let onSubmit: () -> Void
+    let onSpace: () -> Void
 
     private let rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
-    /// Answers are short phrases; the cap keeps the display bar
-    /// (and any accidental key-mashing) bounded.
-    private let maxLength = 40
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 7) {
             ForEach(rows, id: \.self) { row in
                 HStack(spacing: 5) {
                     if row == "ZXCVBNM" {
                         WordleSpecialKeyView(title: submitTitle, tint: Color.green) { onSubmit() }
                     }
                     ForEach(Array(row), id: \.self) { ch in
-                        WordleKeyView(letter: ch, state: nil) { tap(ch) }
+                        WordleKeyView(letter: ch, state: keyState(ch)) { onKey(ch) }
                     }
                     if row == "ZXCVBNM" {
-                        WordleSpecialKeyView(title: "⌫", tint: Color.green) { deleteLast() }
+                        WordleSpecialKeyView(title: "⌫", tint: Color.green) { onDelete() }
                     }
                 }
             }
-            AnswerSpaceKeyView { tapSpace() }
+            if showsSpaceRow {
+                AnswerSpaceKeyView { onSpace() }
+            }
         }
+    }
+}
+
+/// The free-text answer keyboard for Draft Five and Rare Six: a
+/// thin adapter over the shared GameKeyboardView that owns the
+/// text-editing rules (letters append uppercase — matching is
+/// case-insensitive, so this is purely cosmetic, exactly as Word
+/// Trio displays them; SPACE never leads or doubles; answers are
+/// capped so the display bar and accidental key-mashing stay
+/// bounded). All layout lives in GameKeyboardView.
+struct AnswerKeyboardView: View {
+    @Binding var text: String
+    /// Submit key label: "DRAFT" in Draft Five, "✓" in Rare Six.
+    let submitTitle: String
+    let onSubmit: () -> Void
+
+    /// Answers are short phrases; the cap keeps the display bar
+    /// (and any accidental key-mashing) bounded.
+    private let maxLength = 40
+
+    var body: some View {
+        GameKeyboardView(
+            submitTitle: submitTitle,
+            showsSpaceRow: true,
+            keyState: { _ in nil },
+            onKey: { tap($0) },
+            onDelete: { deleteLast() },
+            onSubmit: onSubmit,
+            onSpace: { tapSpace() }
+        )
     }
 
     private func tap(_ ch: Character) {
@@ -237,10 +277,16 @@ struct AnswerSpaceKeyView: View {
     }
 }
 
-/// The typed-answer display bar that sits directly above the
-/// custom keyboard: the answer as typed so far (long answers
+/// The typed-answer display bar — the readout strip of the
+/// keyboard unit, sitting directly above the shared keyboard.
+/// It is deliberately NOT a text field (the user's complaint,
+/// 2026-12-02: the old bar "still reads as a system text field"):
+/// no caret/cursor bar, no system-field chrome (it wears the
+/// keys' own gray fill and radius, not secondarySystemBackground),
+/// no tap-to-focus behaviour — it cannot be tapped into at all.
+/// It only displays: the answer as typed so far (long answers
 /// truncate at the head, so the freshest letters stay visible),
-/// a placeholder when empty, and a slim cursor bar at the end.
+/// or the placeholder when empty.
 struct AnswerDisplayBar: View {
     let text: String
     let placeholder: String
@@ -252,14 +298,11 @@ struct AnswerDisplayBar: View {
                 .foregroundStyle(text.isEmpty ? Color.secondary : Color.primary)
                 .lineLimit(1)
                 .truncationMode(.head)
-            Rectangle()
-                .fill(Color.accentColor)
-                .frame(width: 2, height: 22)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .background(Color(uiColor: .secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .background(Color.gray.opacity(0.15))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
