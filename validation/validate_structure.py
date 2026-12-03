@@ -813,9 +813,46 @@ check("Rare Six layout: prompt card ABOVE the resolved list, list capped to its 
       r6_stage.index("promptCard(idx: idx)") < r6_stage.index("ScrollView {")
       < r6_stage.index("entrySection")
       and "ScrollView {" not in r6_card
-      and ".frame(height: resolvedListHeight(upTo: idx))" in r6_stage
+      and ".frame(height: resolvedListHeight(upTo: idx, stageHeight: geo.size.height))" in r6_stage
       and ".frame(maxHeight: .infinity)" not in r6_stage
       and "flexibleHeight: true" in r6_entry,
+      "")
+# Rare Six keyboard NEVER clipped (user screenshot, Build 411:
+# prompt card + 3 resolved rows + display bar up, the keyboard's
+# third row disappeared under the MENU zone — the fixed 180pt
+# strip plus the card ate the stage and the keyboard, which
+# never shrinks below its natural 231, overflowed the stage's
+# bottom edge). The stage now measures itself (GeometryReader)
+# and the prompt card (preference key), and the strip is sized
+# from what remains AFTER the entry section's full minimum is
+# reserved: the strip is the only flexible element and gives
+# way first, to zero if needed. The numeric replica below runs
+# the Swift budget (stage padding 16 + spacings 24 + measured
+# card + list + entry reserve 317 = message slot 20 + gaps 14
+# + display bar 52 + keyboard natural 231) over the tallest
+# states and asserts the column — keyboard included — fits
+# the stage whole. (Fit is guaranteed whenever the stage
+# leaves 357pt above the card, i.e. whenever card + full
+# keyboard can coexist at all; the user's phone class leaves
+# ~630pt of stage.)
+r6_height_fn = swift_block(r6_src, "private func resolvedListHeight")
+def _r6_list(rows, stage, card):
+    return min(min(rows * 60, 180), max(0, stage - 16 - 24 - card - 317))
+def _r6_total(rows, stage, card):
+    return 16 + card + 12 + _r6_list(rows, stage, card) + 12 + 317
+check("Rare Six: keyboard never clipped — the resolved list is sized from the measured stage + card with the entry minimum reserved, and the budget replica fits the full keyboard in the tallest states",
+      "GeometryReader { geo in" in r6_stage
+      and "RareSixPromptCardHeightKey" in r6_src
+      and "promptCardHeight" in r6_height_fn
+      and "max(0, available)" in r6_height_fn
+      and "20 + 8 + 6 + 52 + 231" in r6_height_fn
+      and ".frame(height: 20)" in r6_entry
+      and all(_r6_total(rows, stage, card) <= stage
+              for stage in (600, 630, 660, 700, 760)
+              for card in (150, 190, 218)
+              for rows in (0, 1, 3, 5))
+      and _r6_list(5, 700, 190) == 153
+      and _r6_list(3, 660, 190) == 113,
       "")
 check("Shared keyboard: flexible-height mode grows its rows past the natural metrics to fill the offered height; Word Trio keeps the natural-height default",
       "var flexibleHeight: Bool = false" in kb_shared

@@ -109,6 +109,16 @@ enum RareSixProgress {
     }
 }
 
+/// Reports the prompt card's measured height up to the stage,
+/// which sizes the resolved-rows strip against it (see
+/// RareSixView.promptStage).
+private struct RareSixPromptCardHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct RareSixView: View {
     @Binding var selectedDate: Date
 
@@ -126,6 +136,11 @@ struct RareSixView: View {
     @State private var pulseOn = false
     @State private var displayedPoints = 0
     @State private var celebrate = false
+    /// The prompt card's measured height, reported by the card
+    /// itself (see promptStage): the resolved-rows strip is
+    /// sized against it, so the strip — never the keyboard —
+    /// absorbs whatever space the card leaves.
+    @State private var promptCardHeight: CGFloat = 190
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -248,29 +263,61 @@ struct RareSixView: View {
     /// (zero on the first prompt) and the KEYBOARD takes the
     /// slack: the shared keyboard runs in flexible-height mode
     /// and stretches to fill everything down to the nav.
+    ///
+    /// Keyboard NEVER clipped (user screenshot, 2026-12-02,
+    /// Build 411): with the prompt card + three resolved rows +
+    /// display bar all up, the fixed-height strip (180) plus the
+    /// card ate the stage and the keyboard — which never shrinks
+    /// below its natural 231 — overflowed past the stage's
+    /// bottom edge, its third row disappearing under the MENU
+    /// zone. The stage now MEASURES itself and the prompt card,
+    /// and the strip is sized from what remains AFTER the entry
+    /// section's full minimum is reserved: the strip is the only
+    /// flexible element, it gives way first (down to zero, its
+    /// rows scrolling internally), and the keyboard is whole at
+    /// all times.
     private var promptStage: some View {
         let idx = min(dayState.currentIndex, prompts.count - 1)
-        return VStack(spacing: 12) {
-            promptCard(idx: idx)
+        return GeometryReader { geo in
+            VStack(spacing: 12) {
+                promptCard(idx: idx)
+                    .background(GeometryReader { cardGeo in
+                        Color.clear.preference(
+                            key: RareSixPromptCardHeightKey.self,
+                            value: cardGeo.size.height)
+                    })
 
-            ScrollView {
-                resolvedList(upTo: idx)
+                ScrollView {
+                    resolvedList(upTo: idx)
+                }
+                .frame(height: resolvedListHeight(upTo: idx, stageHeight: geo.size.height))
+
+                entrySection
             }
-            .frame(height: resolvedListHeight(upTo: idx))
-
-            entrySection
+            .padding(.vertical, 8)
         }
-        .padding(.vertical, 8)
+        .onPreferenceChange(RareSixPromptCardHeightKey.self) { height in
+            if height > 0 { promptCardHeight = height }
+        }
     }
 
-    /// Height of the resolved-rows strip: ~60pt per resolved row
-    /// (prompt + answer + padding), capped at three rows —
-    /// beyond that it scrolls. Deliberately NOT greedy: the
-    /// stage's leftover height belongs to the keyboard (see
-    /// promptStage).
-    private func resolvedListHeight(upTo idx: Int) -> CGFloat {
+    /// Height of the resolved-rows strip: its content height
+    /// (~60pt per resolved row, capped at three rows — beyond
+    /// that it scrolls), AND no more than the stage leaves after
+    /// the fixed budget is paid: the stage's vertical padding
+    /// (16), the two 12pt column spacings (24), the measured
+    /// prompt card, and the entry section at its minimum —
+    /// message slot 20 + gaps 8 + 6 + display bar 52 + the
+    /// keyboard's NATURAL height 231 (3 letter rows × 54 + the
+    /// 7pt gaps + the 48 SPACE row; the flexible keyboard never
+    /// goes below natural, so the reservation is exact). The
+    /// strip shrinks to zero before the keyboard loses a point.
+    private func resolvedListHeight(upTo idx: Int, stageHeight: CGFloat) -> CGFloat {
         let rows = dayState.results.prefix(idx).compactMap { $0 }.count
-        return min(CGFloat(rows) * 60, 180)
+        let content = min(CGFloat(rows) * 60, 180)
+        let entryReserve: CGFloat = 20 + 8 + 6 + 52 + 231
+        let available = stageHeight - 16 - 24 - promptCardHeight - entryReserve
+        return min(content, max(0, available))
     }
 
     /// The prompt card: which prompt this is, the progress dots,
@@ -318,9 +365,16 @@ struct RareSixView: View {
     /// promptStage).
     private var entrySection: some View {
         VStack(spacing: 8) {
-            if !message.isEmpty {
-                Text(message).font(.subheadline).foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
-            }
+            // The refusal message lives in a FIXED-height slot:
+            // the stage's height budget reserves exactly these
+            // 20pt whether a message is showing or not, so a
+            // refusal appearing can never push the keyboard down
+            // (or the layout jump when it clears).
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
+                .frame(height: 20)
+                .opacity(message.isEmpty ? 0 : 1)
             // Display bar + keyboard are ONE unit: the bar sits
             // directly on the keyboard at the keyboard's own tight
             // rhythm (6pt), nothing floating between them, so the
