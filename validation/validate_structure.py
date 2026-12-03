@@ -995,55 +995,54 @@ check("Reminders merge: enabling a game primes permission (Profile toggle path),
       and "ReminderScheduler.cancelRemainingToday(for: .rareSeven)" in skies_src,
       "")
 
-# Overflow wheel (user-approved, 2026-12-02): the tab pill stays
-# while items fit (<= 5); at 6 items the CoD-style wheel replaces
-# it in the same bottom slot. The wheel drives the SAME
-# selectedTab state as tab taps, and deep links resolve through
-# handleDeepLink + the selectedTab sync in both modes.
-nav_block = content_src.split("private var navItems")[1].split("private var useWheel")[0]
-check("Wheel: nav items are Word Trio + enabled games + Account LAST; wheel above 5 items, tab pill at/below (TabView kept, tab bar hidden only in wheel mode)",
+# Fan menu (user-approved ARC SWEEP, 2026-12-02 — supersedes
+# the CoD wheel strip and retires the classic tab pill): THE
+# navigation at every game count is a single round MENU button,
+# bottom-centre, IN THE LAYOUT under the TabView; tapping it
+# blooms the enabled games + Account as icon+name circles on a
+# wide arc around the button. No strip, no scroll machinery,
+# no second selection state: a circle tap writes the same
+# selectedTab a tab tap used to write, and deep links resolve
+# through handleDeepLink exactly as before.
+nav_block = content_src.split("private var navItems")[1].split("private func optionalGame")[0]
+check("Fan: nav items are Word Trio + enabled games + Account LAST; TabView kept with its selection binding",
       "items.append(.account)" in nav_block
       and nav_block.index("items.append(.account)") > nav_block.index("if gamePrefs.isEnabled(.rareSeven)")
-      and "private var useWheel: Bool { navItems.count > 5 }" in content_src
-      and "TabView(selection: $selectedTab)" in content_src
-      and ".toolbar(useWheel ? .hidden : .visible, for: .tabBar)" in content_src,
+      and "TabView(selection: $selectedTab)" in content_src,
       "")
-# Regression pin for the double-menu build (user screenshot,
-# 2026-12-02): the wheel shipped OVER the still-visible tab pill
-# because .toolbar(_:for: .tabBar) sat on the TabView itself,
-# where iOS ignores it. The hiding must be declared on EACH tab's
-# root content (6 tabs) — and the wheel-mode bottom inset is
-# taller (+116) than the tab-mode one (+96), matching the dock.
-check("Wheel regression: tab-bar hiding declared per tab content (x6), never only on the TabView; wheel-mode bottom inset is breathing room only (dock is in the layout)",
-      content_src.count(".toolbar(useWheel ? .hidden : .visible, for: .tabBar)") >= 6
-      and "max(geometryBottom, windowBottomInset) + (useWheel ? 10 : 96)" in content_src,
+check("Fan: the wheel strip and the tab pill are GONE — no scrollTo / ScrollViewReader / wheel state anywhere; the tab bar is hidden on every tab's root content (x6, the per-tab rule from the double-menu regression)",
+      "useWheel" not in content_src
+      and "wheelPosition" not in content_src
+      and "wheelBar" not in content_src
+      and "WheelOffsetKey" not in content_src
+      and "ScrollViewReader" not in content_src
+      and "scrollTo" not in content_src
+      and content_src.count(".toolbar(.hidden, for: .tabBar)") == 6,
       "")
-# Regression pins for the overlay build (user screenshots,
-# 2026-12-02 19:53): as a ZStack overlay the dock floated over
-# scrolling content (ghosted double edge on Account) and covered
-# the keyboards' bottom rows; and the strip never scrolled to the
-# current game because the slots carried no .id() for
-# ScrollViewReader to target. The dock is now a VStack layout
-# participant under the TabView, slimmed, slots .id()'d.
-wheel_slot_blk = swift_block(content_src, "private func wheelSlot(_ tab: Tab, proxy: ScrollViewProxy)")
-check("Wheel regression: dock is a layout participant (VStack, no ZStack overlay), slimmed (52pt slots, 62pt strip), slots carry .id(tab) so scrollTo works",
-      "VStack(spacing: 0)" in content_src
-      and "ZStack(alignment: .bottom)" not in content_src
-      and "wheelSlotSize: CGFloat { 52 }" in content_src
-      and swift_block(content_src, "private var wheelBar: some View {").count(".frame(height: 62)") >= 1
-      and ".id(tab)" in wheel_slot_blk,
+check("Fan: closed MENU button bar is a layout participant under the TabView; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+68)",
+      "menuBar(safeBottom:" in content_src
+      and 'Text("MENU")' in content_src
+      and "max(geometryBottom, windowBottomInset) + 10" in content_src
+      and "bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom) + 68" in content_src,
       "")
-check("Wheel: snap-scrolling circular slots, centred slot enlarged/accented, plain current-game name above the strip, equip-on-settle writes the SAME selectedTab a tab tap writes",
-      "private var wheelBar" in content_src
-      and "ScrollViewReader" in content_src and "proxy.scrollTo" in content_src
-      and "WheelOffsetKey" in content_src and "onWheelOffsetChanged" in content_src
-      and "Text((wheelPosition ?? selectedTab).title)" in content_src
-      and "if selectedTab != tab { selectedTab = tab }" in content_src
-      and "wheelPosition = tab\n            selectedTab = tab" in content_src,
+check("Fan geometry: count-driven arc (fanSpots) — width-fitted radius, >= ~85pt neighbour spacing via the min-step rule, alternating radius stagger; items are Animatable polar sweeps from the hub",
+      "private func fanSpots(count: Int, width: CGFloat)" in content_src
+      and "85.0 / (2 * Double(radius))" in content_src
+      and "(i % 2 == 0 ? 1.0 : 0.86)" in content_src
+      and "fanSpots(count: navItems.count" in content_src
+      and "private struct FanItemView: View, Animatable" in content_src
+      and "var animatableData: CGFloat" in content_src,
       "")
-check("Wheel: deep links / widget game ids resolve regardless of nav mode (handleDeepLink intact; selection changes scroll the wheel to match)",
+check("Fan behaviour: items = enabled games + Account with the current game highlighted; a circle tap writes selectedTab and closes; scrim tap or hub tap closes with no change; any selection change closes an open fan",
+      "FanItemView(title: tab.title" in content_src
+      and "selected: tab == selectedTab" in content_src
+      and "selectedTab = tab" in content_src
+      and ".onTapGesture { closeMenu() }" in content_src
+      and "if menuOpen { closeMenu() }" in content_src
+      and ".allowsHitTesting(menuOpen)" in content_src,
+      "")
+check("Fan: deep links / widget game ids resolve exactly as before (handleDeepLink intact)",
       "private func handleDeepLink(_ url: URL)" in content_src
-      and "if useWheel, wheelPosition != new { wheelPosition = new }" in content_src
       and 'case "wordTrio":' in content_src and 'case "rareSeven":' in content_src,
       "")
 

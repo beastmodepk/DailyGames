@@ -37,11 +37,20 @@ import AuthenticationServices
 ///      iPhone's status area is at least that tall (notch 47,
 ///      Dynamic Island 59), so the title can never collide with the
 ///      status bar even if both inset sources fail.
-/// Header = resolved-top + 24; content end = resolved-bottom + 96
-/// in tab mode (the ~64pt floating pill plus a clear gap) or + 116
-/// in wheel mode (the taller wheel dock, same clear gap),
-/// mirroring the Muse web app's shared container (max() floor +
-/// safe-area insets).
+/// Header = resolved-top + 24; content end = resolved-bottom + 10
+/// above the fan menu's button bar — the bar is a layout
+/// participant under the TabView, so the +10 is a breathing gap,
+/// not a clearance allowance — mirroring the Muse web app's
+/// shared container (max() floor + safe-area insets).
+///
+/// Navigation (user-approved fan, 2026-12-02): the classic tab
+/// pill is retired and the CoD wheel strip with it. The only
+/// navigation is a single round MENU button, bottom-centre, in
+/// the layout under the TabView; tapping it blooms the enabled
+/// games + Account as icon+name circles on a wide arc around
+/// the button (see fanSpots / FanItemView below). Because the
+/// closed nav is one small in-layout bar, game content —
+/// keyboards included — always ends above it by construction.
 ///
 /// Tab selection lives in explicit @State (Build 211 fix): Draft
 /// Five is the only screen
@@ -92,18 +101,12 @@ struct ContentView: View {
     @State private var selectedDate: Date = GameCalendar.today
     @State private var windowTopInset: CGFloat = 0
     @State private var windowBottomInset: CGFloat = 0
-    /// The wheel's centred slot (wheel mode only). It tracks the
-    /// swipe; `selectedTab` follows it once the scroll settles.
-    @State private var wheelPosition: Tab?
-    @State private var wheelSettleItem: DispatchWorkItem?
-    /// The wheel strip's live horizontal content offset, fed by a
-    /// preference key on the strip (classic offset tracking — the
-    /// wheel deliberately uses no scroll-position APIs).
-    @State private var wheelOffset: CGFloat = 0
-
-    private static var wheelSlotSize: CGFloat { 52 }
-    private static var wheelSlotSpacing: CGFloat { 14 }
-    private static var wheelStride: CGFloat { wheelSlotSize + wheelSlotSpacing }
+    /// The fan menu: closed by default (one round MENU button in
+    /// the bar under the TabView); true while the arc of game
+    /// circles is open. There is deliberately NO other nav state
+    /// — no strip offset, no centred slot: selection is only ever
+    /// `selectedTab`, written by a circle tap or a deep link.
+    @State private var menuOpen = false
 
     /// The navigation items in order: Word Trio, the enabled
     /// optional games, Account LAST. A disabled game appears in
@@ -117,12 +120,6 @@ struct ContentView: View {
         items.append(.account)
         return items
     }
-
-    /// Overflow rule (user-approved wheel, 2026-12-02): the classic
-    /// tab pill shows while the items fit comfortably — up to 5
-    /// items. At 6 items (all five games + Account) the pill would
-    /// crowd, so the wheel replaces it in the same bottom slot.
-    private var useWheel: Bool { navItems.count > 5 }
 
     /// Maps a tab to its optional game, for the selection guard.
     private func optionalGame(for tab: Tab) -> OptionalGame? {
@@ -183,32 +180,34 @@ struct ContentView: View {
     }
 
     private func resolvedBottomInset(geometryBottom: CGFloat) -> CGFloat {
-        // Tabs mode: +96 clears the ~64pt floating pill (proven on
-        // device). Wheel mode: the dock is IN THE LAYOUT under the
-        // TabView (see body), so the tab area already ends above
-        // it — content needs only a 10pt breathing gap, no
-        // clearance allowance. (As an overlay it needed +116, and
-        // still ghosted over content; layout participation is the
-        // fix, not a bigger inset.)
-        max(geometryBottom, windowBottomInset) + (useWheel ? 10 : 96)
+        // The MENU button bar is IN THE LAYOUT under the TabView
+        // (see body), so the tab area already ends above it —
+        // content needs only a 10pt breathing gap, no clearance
+        // allowance for any nav surface. (The retired overlay
+        // wheel needed +116 and still ghosted over keyboards;
+        // layout participation is the fix, not a bigger inset.)
+        max(geometryBottom, windowBottomInset) + 10
     }
 
     var body: some View {
         GeometryReader { proxy in
-            // The wheel is a LAYOUT PARTICIPANT, not an overlay
-            // (user screenshots, 2026-12-02: as a ZStack overlay
-            // it floated over scrolling content with a ghosted
-            // double edge and swallowed the keyboards' bottom
-            // rows). In wheel mode the dock sits UNDER the TabView
-            // in this column, so tab content ends above it by
+            // The MENU bar is a LAYOUT PARTICIPANT, not an overlay
+            // (user screenshots, 2026-12-02: an overlay nav —
+            // first the tab pill, then the wheel dock — floated
+            // over content and swallowed the keyboards' bottom
+            // rows). The bar sits UNDER the TabView in this
+            // column, so tab content ends above it by
             // construction — nothing ever renders beneath it.
+            // The open fan DOES overlay, but only while open, and
+            // it is a deliberate full-screen menu, not chrome.
+            ZStack {
             VStack(spacing: 0) {
             TabView(selection: $selectedTab) {
                 WordleView(selectedDate: $selectedDate)
                     .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                     .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
-                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(Tab.wordTrio)
                     .tabItem { Label("Word Trio", systemImage: "square.grid.3x3.fill") }
                 // Optional games exist as tabs ONLY while enabled
@@ -219,7 +218,7 @@ struct ContentView: View {
                         .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                         .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
-                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
+                    .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.groupFour)
                         .tabItem { Label("Group Four", systemImage: "square.grid.2x2.fill") }
                 }
@@ -228,7 +227,7 @@ struct ContentView: View {
                         .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                         .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
-                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
+                    .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.draftFive)
                         .tabItem { Label("Draft Five", systemImage: "list.number") }
                 }
@@ -237,7 +236,7 @@ struct ContentView: View {
                         .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
                         .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
-                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
+                    .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.rareSix)
                         .tabItem { Label("Rare Six", systemImage: "text.badge.star") }
                 }
@@ -248,38 +247,34 @@ struct ContentView: View {
                     // chrome with the insets handed to it.
                     SevenSkiesView(selectedDate: $selectedDate,
                                    safeTopInset: resolvedSafeTop(geometryTop: proxy.safeAreaInsets.top),
-                                   bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom) + (useWheel ? 92 : 0))
+                                   bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom) + 68)
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
-                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
+                    .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.rareSeven)
                         .tabItem { Label("Seven Skies", systemImage: "airplane") }
                 }
                 AccountView()
                     .environmentObject(gamePrefs)
-                    .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(Tab.account)
                     .tabItem { Label("Account", systemImage: "person.circle") }
             }
-            // In wheel mode the system tab bar hides and the wheel
-            // (below, same bottom slot) takes its place. The hiding
-            // is declared on EACH TAB'S CONTENT above, not here:
-            // toolbar visibility for .tabBar is honoured from a
-            // tab's root view, and the same modifier on the TabView
-            // itself was silently ignored on device — the first
-            // wheel build shipped BOTH bars, the wheel dock floating
-            // over the still-visible tab pill (user screenshot,
-            // 2026-12-02). Exactly one nav surface exists per mode.
+            // The system tab bar is hidden ALWAYS (the fan menu is
+            // the only navigation). The hiding is declared on EACH
+            // TAB'S CONTENT above, not here: toolbar visibility
+            // for .tabBar is honoured from a tab's root view, and
+            // the same modifier on the TabView itself was silently
+            // ignored on device — the first wheel build shipped
+            // BOTH bars (user screenshot, 2026-12-02). Exactly one
+            // nav surface exists: the MENU bar below.
             // Deep links from the home-screen widget
             // (wordgames://game/<id>, wordgames://home).
             .onOpenURL { url in handleDeepLink(url) }
-            // Whatever sets the selection (deep link, the disabled
-            // guard, a tab tap), the wheel follows it — deep links
-            // resolve identically in both nav modes.
-            .onChange(of: selectedTab) { _, new in
-                if useWheel, wheelPosition != new { wheelPosition = new }
-            }
-            .onChange(of: useWheel) { _, wheel in
-                if wheel { wheelPosition = selectedTab }
+            // However the selection changes (fan tap, deep link,
+            // the disabled guard), an open fan closes over the
+            // new screen.
+            .onChange(of: selectedTab) { _, _ in
+                if menuOpen { closeMenu() }
             }
             // If the selected tab's game just got disabled in
             // Profile, fall back to Word Trio (the always-on game).
@@ -295,157 +290,204 @@ struct ContentView: View {
                 }
             )
 
-            if useWheel {
-                wheelBar
-                    .padding(.bottom, max(proxy.safeAreaInsets.bottom, windowBottomInset) + 4)
-            }
+            menuBar(safeBottom: max(proxy.safeAreaInsets.bottom, windowBottomInset))
             }
             .background { AppBackdrop() }
-        }
-    }
 
-    // MARK: - Overflow wheel (replaces the tab pill when crowded)
-
-    /// The CoD-style weapon wheel: a snap-scrolling strip of
-    /// circular slots in the SAME bottom slot the tab pill occupies.
-    /// The user swipes; the slot in the centre is enlarged/accented
-    /// and becomes the current game when the scroll SETTLES (a
-    /// short quiet period after the last centre change), so passing
-    /// over a game mid-swipe never equips it. Equipping writes the
-    /// very same `selectedTab` state a tab tap writes — there is no
-    /// second selection state. The current game's plain name shows
-    /// above the strip (name only, no extra words). Tapping a slot
-    /// equips it immediately.
-    private var wheelBar: some View {
-        VStack(spacing: 2) {
-            Text((wheelPosition ?? selectedTab).title)
-                .font(.subheadline.bold())
-            GeometryReader { geo in
-                // Side padding centres the first/last slot: with
-                // P = W/2 - slot/2, slot i is centred exactly when
-                // the content offset equals i * stride.
-                let sidePadding = max(0, geo.size.width / 2 - Self.wheelSlotSize / 2)
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: Self.wheelSlotSpacing) {
-                            ForEach(navItems, id: \.self) { tab in
-                                wheelSlot(tab, proxy: proxy)
-                            }
-                        }
-                        .padding(.horizontal, sidePadding)
-                        .background(
-                            GeometryReader { strip in
-                                Color.clear.preference(
-                                    key: WheelOffsetKey.self,
-                                    value: strip.frame(in: .named("wheelStrip")).minX)
-                            }
-                        )
-                    }
-                    .coordinateSpace(name: "wheelStrip")
-                    .simultaneousGesture(wheelDragGesture(proxy: proxy))
-                    .onPreferenceChange(WheelOffsetKey.self) { minX in
-                        onWheelOffsetChanged(offset: -minX)
-                    }
-                    .onAppear {
-                        if wheelPosition == nil { wheelPosition = selectedTab }
-                        proxy.scrollTo(selectedTab, anchor: .center)
-                    }
-                    .onChange(of: selectedTab) { _, new in
-                        if useWheel { proxy.scrollTo(new, anchor: .center) }
-                    }
-                }
+            fanOverlay(size: proxy.size,
+                       safeBottom: max(proxy.safeAreaInsets.bottom, windowBottomInset))
             }
-            .frame(height: 62)
         }
-        .padding(.vertical, 5)
-        .padding(.horizontal, 4)
-        .glassSurface(cornerRadius: 24)
-        .padding(.horizontal, 12)
-        .onChange(of: wheelPosition) { _, new in onWheelPositionChanged(new) }
     }
 
-    private func wheelSlot(_ tab: Tab, proxy: ScrollViewProxy) -> some View {
-        let centred = (wheelPosition ?? selectedTab) == tab
-        return Button {
-            wheelPosition = tab
+    // MARK: - Fan menu (the only navigation)
+
+    private func openMenu() {
+        withAnimation(.easeOut(duration: 0.32)) { menuOpen = true }
+    }
+
+    private func closeMenu() {
+        withAnimation(.easeIn(duration: 0.26)) { menuOpen = false }
+    }
+
+    /// The closed state: ONE round MENU button, bottom-centre,
+    /// in the bottom nav slot — a layout participant under the
+    /// TabView, so game content (keyboards included) always ends
+    /// above it. No strip, no pill, no always-visible circles.
+    private func menuBar(safeBottom: CGFloat) -> some View {
+        Button { openMenu() } label: { menuButtonFace }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 6)
+            .padding(.bottom, safeBottom + 4)
+            .accessibilityLabel("Menu")
+    }
+
+    /// The round hub face, shared by the closed bar's button and
+    /// the open fan's centre (tapping it there closes the fan).
+    private var menuButtonFace: some View {
+        ZStack {
+            Circle()
+                .fill(Color.accentColor)
+                .frame(width: 56, height: 56)
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+            VStack(spacing: 1) {
+                Image(systemName: "square.grid.3x3.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                Text("MENU")
+                    .font(.system(size: 8, weight: .heavy))
+            }
+            .foregroundStyle(Color.white)
+        }
+    }
+
+    /// One fan item's resting place on the arc.
+    private struct FanSpot {
+        let angle: Double    // degrees: -171 far left ... -8 far right; -90 is straight up
+        let radius: CGFloat
+    }
+
+    /// The arc layout, computed from the item COUNT so the
+    /// spacing guarantees hold at any count (user-approved spec,
+    /// 2026-12-02): a wide, tall arc (spread ≈ -171°...-8°),
+    /// circles ~46pt with a name chip under each, ≥ ≈85pt
+    /// centre-to-centre between neighbours, a slight alternating
+    /// radius stagger as insurance, never overlapping and never
+    /// clipping the screen edges — the radius is fitted to the
+    /// available width, and if the full spread would crowd the
+    /// neighbours at that radius the step widens (up to a cap)
+    /// rather than the circles closing up.
+    private func fanSpots(count: Int, width: CGFloat) -> [FanSpot] {
+        guard count > 1 else { return [FanSpot(angle: -90, radius: 150)] }
+        // The end circles sit at |cos 171°| ≈ 0.988 of the radius
+        // from centre; reserve 36pt beyond them for the circle +
+        // name chip so nothing clips the edge.
+        let radius = min(185, max(110, (width / 2 - 36) / 0.988))
+        let fullStep = 163.0 / Double(count - 1)
+        let minStep = 2 * asin(min(1.0, 85.0 / (2 * Double(radius)))) * 180 / Double.pi
+        let step = min(max(fullStep, minStep), 200.0 / Double(count - 1))
+        return (0..<count).map { i in
+            FanSpot(angle: -89.5 + (Double(i) - Double(count - 1) / 2) * step,
+                    radius: radius * (i % 2 == 0 ? 1.0 : 0.86))
+        }
+    }
+
+    /// The open fan: a dimming scrim (a tap anywhere outside the
+    /// circles closes it with no change) and the game circles
+    /// blooming around the hub. The items are ALWAYS mounted —
+    /// parked invisibly at the hub while closed — so opening and
+    /// closing animate the same views along the same arc (the
+    /// sweep in, reversed out), never a pop.
+    private func fanOverlay(size: CGSize, safeBottom: CGFloat) -> some View {
+        let hub = CGPoint(x: size.width / 2, y: size.height - (safeBottom + 32))
+        let spots = fanSpots(count: navItems.count, width: size.width)
+        return ZStack {
+            Color.black.opacity(menuOpen ? 0.32 : 0)
+                .ignoresSafeArea()
+                .onTapGesture { closeMenu() }
+
+            // The hub in the open fan: tapping it closes.
+            Button { closeMenu() } label: { menuButtonFace }
+                .buttonStyle(.plain)
+                .position(x: hub.x, y: hub.y)
+                .opacity(menuOpen ? 1 : 0)
+                .accessibilityLabel("Close menu")
+
+            ForEach(Array(navItems.enumerated()), id: \.element) { index, tab in
+                fanItem(tab, spot: spots[index], hub: hub)
+                    .animation(.easeOut(duration: 0.36)
+                        .delay(fanDelay(index: index)), value: menuOpen)
+            }
+        }
+        .allowsHitTesting(menuOpen)
+    }
+
+    /// The ~30ms per-item stagger: in item order on the way out,
+    /// reversed on the way back in — closing retraces the sweep.
+    private func fanDelay(index: Int) -> Double {
+        if menuOpen { return Double(index) * 0.03 }
+        return Double(max(0, navItems.count - 1 - index)) * 0.03
+    }
+
+    private func fanItem(_ tab: Tab, spot: FanSpot, hub: CGPoint) -> some View {
+        FanItemView(title: tab.title,
+                    icon: tab.icon,
+                    selected: tab == selectedTab,
+                    hub: hub,
+                    angle: spot.angle,
+                    radius: spot.radius,
+                    progress: menuOpen ? 1 : 0) {
             selectedTab = tab
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                proxy.scrollTo(tab, anchor: .center)
-            }
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(centred ? Color.accentColor : Color.secondary.opacity(0.25))
-                    .frame(width: Self.wheelSlotSize, height: Self.wheelSlotSize)
-                Image(systemName: tab.icon)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(centred ? Color.white : Color.primary)
-            }
-            .scaleEffect(centred ? 1.18 : 0.92)
-            .opacity(centred ? 1 : 0.75)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: centred)
+            closeMenu()
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(tab.title)
-        // ScrollViewReader targets the .id() modifier — without
-        // it every scrollTo (on appear, on selection change) was
-        // a silent no-op and the strip sat at offset 0 with the
-        // current slot half off-screen (user screenshots).
-        .id(tab)
-    }
-
-    /// The index of the slot nearest the centre for a content
-    /// offset (see the padding maths in wheelBar).
-    private func wheelIndex(forOffset offset: CGFloat) -> Int {
-        let raw = Int((offset / Self.wheelStride).rounded())
-        return min(max(raw, 0), navItems.count - 1)
-    }
-
-    /// Live centre tracking: as the strip scrolls, whichever slot
-    /// is nearest the centre becomes the wheel position (enlarged/
-    /// accented); equipping itself waits for the settle (below).
-    private func onWheelOffsetChanged(offset: CGFloat) {
-        wheelOffset = offset
-        guard useWheel else { return }
-        let tab = navItems[wheelIndex(forOffset: offset)]
-        if wheelPosition != tab { wheelPosition = tab }
-    }
-
-    /// Snap on release: project where the flick would land, then
-    /// scroll that slot to the centre. The settle timer (below)
-    /// does the actual equipping once the motion quiets.
-    private func wheelDragGesture(proxy: ScrollViewProxy) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onEnded { value in
-                let projected = wheelOffset - value.predictedEndTranslation.width
-                let target = navItems[wheelIndex(forOffset: projected)]
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                    proxy.scrollTo(target, anchor: .center)
-                }
-            }
-    }
-
-    /// Equip-on-settle: a centre change starts a short quiet timer;
-    /// only if the wheel is still centred on the same slot when it
-    /// fires does that slot become the current game.
-    private func onWheelPositionChanged(_ tab: Tab?) {
-        guard useWheel, let tab else { return }
-        wheelSettleItem?.cancel()
-        let item = DispatchWorkItem {
-            if selectedTab != tab { selectedTab = tab }
-        }
-        wheelSettleItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: item)
     }
 }
 
-/// Preference key carrying the wheel strip's leading-edge position
-/// in the strip's own coordinate space (its negative is the
-/// horizontal content offset).
-private struct WheelOffsetKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+/// One circle of the fan: an icon in a ~46pt circle with the
+/// game's name as a small chip underneath. Its position is a
+/// POLAR interpolation from the hub — the angle sweeps from
+/// straight up (-90°) to the item's resting angle while the
+/// radius grows 0 → resting radius — so the item glides up from
+/// the MENU button and sweeps along the arc into place: a
+/// curved path, never a straight-line flight or a pop. The
+/// parent drives `progress` 0↔1 with an ease-out and a ~30ms
+/// stagger; closing runs the same interpolation backwards. The
+/// current game is accent-filled; tapping a circle writes the
+/// same `selectedTab` a tab tap used to write and closes the
+/// fan.
+private struct FanItemView: View, Animatable {
+    let title: String
+    let icon: String
+    let selected: Bool
+    let hub: CGPoint
+    let angle: Double
+    let radius: CGFloat
+    var progress: CGFloat
+    let action: () -> Void
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    /// The circle's centre for the current progress.
+    private var centre: CGPoint {
+        let p = Double(progress)
+        let theta = (-90 + (angle + 90) * p) * Double.pi / 180
+        let r = radius * CGFloat(p)
+        return CGPoint(x: hub.x + r * CGFloat(cos(theta)),
+                       y: hub.y + r * CGFloat(sin(theta)))
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                ZStack {
+                    Circle()
+                        .fill(selected ? Color.accentColor : Color.secondary.opacity(0.3))
+                        .frame(width: 46, height: 46)
+                    Image(systemName: icon)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                }
+                Text(title)
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.black.opacity(0.55)))
+            }
+            .frame(width: 78)
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(0.55 + 0.45 * progress)
+        .opacity(Double(progress))
+        // The stack's centre sits ~9pt below the circle's centre
+        // (circle 46 + gap 3 + chip ≈ 15): position the stack so
+        // the CIRCLE lands exactly on the arc point.
+        .position(x: centre.x, y: centre.y + 9)
+        .accessibilityLabel(title)
     }
 }
 
