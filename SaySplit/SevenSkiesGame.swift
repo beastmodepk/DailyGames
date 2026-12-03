@@ -590,6 +590,99 @@ struct SevenSkiesView: View {
         .ignoresSafeArea()
     }
 
+    @ViewBuilder
+    private var content: some View {
+        if let engine, !engine.finished {
+            SevenSkiesFlightView(engine: engine, personalBest: personalBest,
+                                 safeTopInset: safeTopInset, bottomInset: bottomInset,
+                                 reduceMotion: reduceMotion)
+        } else {
+            stateColumn
+        }
+    }
+
+    /// The non-flight states share one overlaid column: the
+    /// shared date pager at the very top over the sky (no game
+    /// title heading anywhere — the nav names the game), then
+    /// the state's content — the lock card, the briefing, or
+    /// the results.
+    private var stateColumn: some View {
+        VStack(spacing: 12) {
+            DatePagerView(selectedDate: $selectedDate)
+
+            if canPlay && PremiumAccess.showCountdownWarning {
+                FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
+            }
+
+            if !canPlay {
+                Spacer(minLength: 0)
+                ProLockView(gameTitle: "Seven Skies") {
+                    PremiumAccess.buyProTestPurchase()
+                    refreshAccess()
+                }
+                .padding(.horizontal)
+                Spacer(minLength: 0)
+            } else if let flight = lastFlight ?? recorded {
+                resultsView(flight: flight)
+            } else {
+                briefingView
+            }
+        }
+        // The pager sits at the SAME top position as every other
+        // game's — the very top (user's order, 2026-12-02: dates
+        // all the way up at the heading): the tab scaffold insets
+        // the other games by safe-area + ChromeInsets.topGap, so
+        // the overlaid column adds the SAME shared gap to its
+        // safe-area top. One constant, one position, every game.
+        .padding(.top, safeTopInset + ChromeInsets.topGap)
+        .padding(.bottom, bottomInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The title, overlaid on the sky at the top of the screen —
+    /// deep slate against the pale sky, with a soft white shadow
+    /// to keep it legible over the brightest part of the gradient.
+    private var briefingView: some View {
+        VStack(spacing: 14) {
+            Spacer(minLength: 0)
+            // The drawn plane (stage-2 livery), not the emoji.
+            Canvas { ctx, size in
+                PlaneSprite.draw(&ctx, center: CGPoint(x: size.width / 2, y: size.height / 2),
+                                 stage: 2, bank: -0.06, now: 0, reduceMotion: true)
+            }
+            .frame(height: 76)
+            Text("A calm 60-second flight. Drag to steer up and down — fly into clouds to catch them, but DODGE the dark storm cells: each one costs 25 points and shakes the plane. The rarer the sky, the more it scores. Five rare skies hide in every flight. Every 100 points, your plane levels up — faster, and finer.")
+                .font(.subheadline)
+                .foregroundStyle(Color.white.opacity(0.75))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 8)
+            if personalBest > 0 {
+                Text("Your best flight: \(personalBest) pts")
+                    .font(.headline)
+                    .foregroundStyle(Color.white)
+            }
+            tierLegend
+            Button {
+                startFlight()
+            } label: {
+                Text("Take off")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(RedButtonStyle())
+            if recorded != nil {
+                Text("You've already flown this date — replays are for fun and never change your recorded flight.")
+                    .font(.caption)
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
+            }
+            Spacer(minLength: 0)
+            steerHint
+        }
+        .padding(.horizontal)
+    }
+
     /// The steer hint: a small chip at the bottom of the sky on
     /// the ready state (it also flashes at the start of a flight
     /// and fades — see SevenSkiesFlightView).
@@ -761,33 +854,6 @@ struct SevenSkiesView: View {
     }
 }
 
-// MARK: - Flight view
-
-/// The live flight, FULL-BLEED: the sky canvas runs edge to edge
-/// (this view ignores the safe area; the scaffold does not pad
-/// this tab), the score / best / countdown are HUD chips overlaid
-/// on the sky's top corners, and the steer hint floats at the
-/// sky's bottom for the first seconds of flight, then fades. The
-/// bottom nav floats over the sky's bottom edge — no band of
-/// dead space is reserved under the sky for it.
-///
-/// This is a separate view that OBSERVES the engine
-/// (@ObservedObject): the engine is an ObservableObject held in
-/// the parent's plain @State, and @Published updates do not
-/// invalidate a view that merely reads them through a stored
-/// property — the first build rendered exactly one frame (timer
-/// pinned at 60s, plane frozen) even though the engine ticked and
-/// the drag gesture updated targetY underneath. Observing the
-/// engine here makes every tick re-render the canvas, so the drag
-/// visibly steers and the countdown runs. The drag gesture is
-/// attached to the canvas itself with a full-rectangle content
-/// shape, so a drag anywhere on the sky steers the plane.
-/// The starfield, shared by the backdrop and the flight
-/// canvas: ~80 stars placed by a FIXED local hash (never
-/// the schedule's seed — the stars are scenery, and the
-/// seeded sky must stay bit-identical). Each star is a
-/// 1–2pt white dot; opacity fades with depth so the top of
-/// the sky sparkles and the horizon stays calm.
 private func drawStarfield(_ context: inout GraphicsContext, size: CGSize) {
     var state: UInt32 = 0x2545F491
     func next() -> Double {
@@ -821,100 +887,33 @@ private func drawHorizonGrid(_ context: inout GraphicsContext, size: CGSize) {
     }
 }
 
-@ViewBuilder
-private var content: some View {
-    if let engine, !engine.finished {
-        SevenSkiesFlightView(engine: engine, personalBest: personalBest,
-                             safeTopInset: safeTopInset, bottomInset: bottomInset,
-                             reduceMotion: reduceMotion)
-    } else {
-        stateColumn
-    }
-}
+// MARK: - Flight view
 
-/// The non-flight states share one overlaid column: the
-/// shared date pager at the very top over the sky (no game
-/// title heading anywhere — the nav names the game), then
-/// the state's content — the lock card, the briefing, or
-/// the results.
-private var stateColumn: some View {
-    VStack(spacing: 12) {
-        DatePagerView(selectedDate: $selectedDate)
-
-        if canPlay && PremiumAccess.showCountdownWarning {
-            FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
-        }
-
-        if !canPlay {
-            Spacer(minLength: 0)
-            ProLockView(gameTitle: "Seven Skies") {
-                PremiumAccess.buyProTestPurchase()
-                refreshAccess()
-            }
-            .padding(.horizontal)
-            Spacer(minLength: 0)
-        } else if let flight = lastFlight ?? recorded {
-            resultsView(flight: flight)
-        } else {
-            briefingView
-        }
-    }
-    // The pager sits at the SAME top position as every other
-    // game's — the very top (user's order, 2026-12-02: dates
-    // all the way up at the heading): the tab scaffold insets
-    // the other games by safe-area + ChromeInsets.topGap, so
-    // the overlaid column adds the SAME shared gap to its
-    // safe-area top. One constant, one position, every game.
-    .padding(.top, safeTopInset + ChromeInsets.topGap)
-    .padding(.bottom, bottomInset)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-}
-
-/// The title, overlaid on the sky at the top of the screen —
-/// deep slate against the pale sky, with a soft white shadow
-/// to keep it legible over the brightest part of the gradient.
-private var briefingView: some View {
-    VStack(spacing: 14) {
-        Spacer(minLength: 0)
-        // The drawn plane (stage-2 livery), not the emoji.
-        Canvas { ctx, size in
-            PlaneSprite.draw(&ctx, center: CGPoint(x: size.width / 2, y: size.height / 2),
-                             stage: 2, bank: -0.06, now: 0, reduceMotion: true)
-        }
-        .frame(height: 76)
-        Text("A calm 60-second flight. Drag to steer up and down — fly into clouds to catch them, but DODGE the dark storm cells: each one costs 25 points and shakes the plane. The rarer the sky, the more it scores. Five rare skies hide in every flight. Every 100 points, your plane levels up — faster, and finer.")
-            .font(.subheadline)
-            .foregroundStyle(Color.white.opacity(0.75))
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 8)
-        if personalBest > 0 {
-            Text("Your best flight: \(personalBest) pts")
-                .font(.headline)
-                .foregroundStyle(Color.white)
-        }
-        tierLegend
-        Button {
-            startFlight()
-        } label: {
-            Text("Take off")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-        }
-        .buttonStyle(RedButtonStyle())
-        if recorded != nil {
-            Text("You've already flown this date — replays are for fun and never change your recorded flight.")
-                .font(.caption)
-                .foregroundStyle(Color.white.opacity(0.55))
-                .multilineTextAlignment(.center)
-        }
-        Spacer(minLength: 0)
-        steerHint
-    }
-    .padding(.horizontal)
-}
-
-
+/// The live flight, FULL-BLEED: the sky canvas runs edge to edge
+/// (this view ignores the safe area; the scaffold does not pad
+/// this tab), the score / best / countdown are HUD chips overlaid
+/// on the sky's top corners, and the steer hint floats at the
+/// sky's bottom for the first seconds of flight, then fades. The
+/// bottom nav floats over the sky's bottom edge — no band of
+/// dead space is reserved under the sky for it.
+///
+/// This is a separate view that OBSERVES the engine
+/// (@ObservedObject): the engine is an ObservableObject held in
+/// the parent's plain @State, and @Published updates do not
+/// invalidate a view that merely reads them through a stored
+/// property — the first build rendered exactly one frame (timer
+/// pinned at 60s, plane frozen) even though the engine ticked and
+/// the drag gesture updated targetY underneath. Observing the
+/// engine here makes every tick re-render the canvas, so the drag
+/// visibly steers and the countdown runs. The drag gesture is
+/// attached to the canvas itself with a full-rectangle content
+/// shape, so a drag anywhere on the sky steers the plane.
+/// The starfield, shared by the backdrop and the flight
+/// canvas: ~80 stars placed by a FIXED local hash (never
+/// the schedule's seed — the stars are scenery, and the
+/// seeded sky must stay bit-identical). Each star is a
+/// 1–2pt white dot; opacity fades with depth so the top of
+/// the sky sparkles and the horizon stays calm.
 struct SevenSkiesFlightView: View {
     @ObservedObject var engine: SevenSkiesEngine
     /// The recorded personal best when the flight began; the HUD
