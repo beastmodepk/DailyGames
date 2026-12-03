@@ -382,8 +382,10 @@ final class SaySplitTests: XCTestCase {
             isGroupFourFinished: { _ in false },
             isDraftFiveFinished: { _ in false },
             isRareSixFinished: { _ in false },
-            isSevenSkiesFinished: { _ in false })
-        XCTAssertEqual(planned.count, 5 * 3 * 7)
+            isSevenSkiesFinished: { _ in false },
+            isOddOneFinished: { _ in false },
+            isTwinTwoFinished: { _ in false })
+        XCTAssertEqual(planned.count, 7 * 3 * 7)
         for game in ReminderGame.allCases {
             XCTAssertEqual(planned.filter { $0.game == game }.count, 3 * 7,
                            "\(game) gets its 3 daily reminders")
@@ -394,6 +396,10 @@ final class SaySplitTests: XCTestCase {
             .allSatisfy { $0.body.contains("Draft Five is ready") })
         XCTAssertTrue(planned.filter { $0.game == .rareSeven }
             .allSatisfy { $0.body.contains("Seven Skies is ready") })
+        XCTAssertTrue(planned.filter { $0.game == .oddOne }
+            .allSatisfy { $0.body.contains("Odd One is ready") })
+        XCTAssertTrue(planned.filter { $0.game == .twinTwo }
+            .allSatisfy { $0.body.contains("Twin Two is ready") })
     }
 
     /// The reminders merge: the scheduler's game set is derived from
@@ -444,8 +450,8 @@ final class SaySplitTests: XCTestCase {
     }
 
     /// A free game is one recorded play of one game on one date:
-    /// five different games on ONE day use exactly five; the same
-    /// game on another day uses one more; replaying a counted
+    /// every different game on ONE day uses exactly one each; the
+    /// same game on another day uses one more; replaying a counted
     /// game+date counts nothing more; paging/opening records nothing.
     func testFreeGamesCountPerGamePerDate() {
         resetPremiumState()
@@ -457,18 +463,18 @@ final class SaySplitTests: XCTestCase {
         for game in PlayedGame.allCases {
             PremiumAccess.recordPlayed(game: game, date: today)
         }
-        XCTAssertEqual(PremiumAccess.usedGames, 5,
-                       "5 different games on one day = exactly 5 free games")
-        XCTAssertEqual(PremiumAccess.freeGamesLeft, 15)
+        XCTAssertEqual(PremiumAccess.usedGames, PlayedGame.allCases.count,
+                       "every different game on one day = one free game each")
+        XCTAssertEqual(PremiumAccess.freeGamesLeft, 20 - PlayedGame.allCases.count)
 
         PremiumAccess.recordPlayed(game: .wordTrio, date: today)
         PremiumAccess.recordPlayed(game: .draftFive, date: today)
-        XCTAssertEqual(PremiumAccess.usedGames, 5, "a counted game+date never counts twice")
+        XCTAssertEqual(PremiumAccess.usedGames, PlayedGame.allCases.count, "a counted game+date never counts twice")
 
         PremiumAccess.recordPlayed(game: .wordTrio, date: yesterday)
-        XCTAssertEqual(PremiumAccess.usedGames, 6, "the same game on a second day counts again")
+        XCTAssertEqual(PremiumAccess.usedGames, PlayedGame.allCases.count + 1, "the same game on a second day counts again")
         XCTAssertEqual(PremiumAccess.snapshot(game: .wordTrio, on: today).counterText,
-                       "Free games used: 6 of 20 · 14 free games left")
+                       "Free games used: \(PlayedGame.allCases.count + 1) of 20 · \(20 - PlayedGame.allCases.count - 1) free games left")
         resetPremiumState()
     }
 
@@ -1506,13 +1512,24 @@ final class SaySplitTests: XCTestCase {
         let top = window.safeAreaInsets.top
         let bottom = window.safeAreaInsets.bottom
         window.rootViewController = UIHostingController(rootView: build(top, bottom))
-        let deadline = Date(timeIntervalSinceNow: 3.0)
-        var settled = Date(timeIntervalSinceNow: 0.4)
+        // Wait for a STABLE pager sample: layout on a loaded CI
+        // runner can take seconds, and a single early sample may
+        // predate the final layout. Stable = the same minY twice,
+        // 0.25s apart, within a 10s budget.
+        let deadline = Date(timeIntervalSinceNow: 10.0)
+        var lastMinY: CGFloat?
+        var stableSince: Date?
         while Date() < deadline {
             RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
             window.layoutIfNeeded()
-            if LayoutMetrics.pagerSamples > 0 && Date() > settled { break }
-            if LayoutMetrics.pagerSamples == 0 { settled = Date(timeIntervalSinceNow: 0.4) }
+            guard let minY = LayoutMetrics.pagerMinY else { continue }
+            if minY == lastMinY {
+                if stableSince == nil { stableSince = Date() }
+                if Date().timeIntervalSince(stableSince!) > 0.25 { break }
+            } else {
+                lastMinY = minY
+                stableSince = nil
+            }
         }
         window.layoutIfNeeded()
         return window
@@ -1541,42 +1558,32 @@ final class SaySplitTests: XCTestCase {
             ContentView().environmentObject(auth)
         }) else { XCTFail("no window scene to host in"); return }
         assertPagerAtTop(window, "full scaffold (Word Trio)")
-        // Word Trio is the scaffold's default tab: its keyboard must
-        // be the GROWN one, ending above the MENU bar's zone (the
-        // bar is 6 + 56 + safeBottom + 4 tall, in the layout under
-        // the TabView).
-        XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0, "the keyboard never reported its frame")
-        if let height = LayoutMetrics.keyboardLetterHeight {
-            XCTAssertGreaterThan(height, 54, "Word Trio key height \(height) did not grow past the standard 54")
-        } else {
-            XCTFail("no keyboard letter height reported")
-        }
-        if let frame = LayoutMetrics.keyboardFrame {
-            let menuZoneTop = window.frame.height - (66 + window.safeAreaInsets.bottom)
-            XCTAssertLessThanOrEqual(frame.maxY, menuZoneTop + 1,
-                                     "keyboard bottom \(frame.maxY) reaches into the MENU zone (top \(menuZoneTop))")
-        } else {
-            XCTFail("no keyboard frame reported")
-        }
+        // The keyboard verdict lives in the isolated-host test
+        // below: in the full scaffold every built tab carries a
+        // keyboard, so a keyboard sample here could come from
+        // any of them — only the pager's position is asserted
+        // against the real scaffold.
     }
 
     func testLayoutPagerAtTopInEveryGame() {
         let restore = borrowLayoutAccount()
         defer { restore() }
         let today = GameCalendar.today
-        let games: [(String, AnyView)] = [
-            ("Word Trio", AnyView(WordleView(selectedDate: .constant(today)))),
-            ("Group Four", AnyView(ConnectionsView(selectedDate: .constant(today)))),
-            ("Draft Five", AnyView(DraftFiveView(selectedDate: .constant(today)))),
-            ("Rare Six", AnyView(RareSixView(selectedDate: .constant(today)))),
-            ("Odd One", AnyView(OddOneView(selectedDate: .constant(today)))),
-            ("Twin Two", AnyView(TwinTwoView(selectedDate: .constant(today)))),
+        // Each game view is built INSIDE its host closure, fresh
+        // for that window — no pre-built view is re-hosted.
+        let games: [(String, () -> AnyView)] = [
+            ("Word Trio", { AnyView(WordleView(selectedDate: .constant(today))) }),
+            ("Group Four", { AnyView(ConnectionsView(selectedDate: .constant(today))) }),
+            ("Draft Five", { AnyView(DraftFiveView(selectedDate: .constant(today))) }),
+            ("Rare Six", { AnyView(RareSixView(selectedDate: .constant(today))) }),
+            ("Odd One", { AnyView(OddOneView(selectedDate: .constant(today))) }),
+            ("Twin Two", { AnyView(TwinTwoView(selectedDate: .constant(today))) }),
         ]
-        for (name, game) in games {
+        for (name, makeGame) in games {
             LayoutMetrics.reset()
             guard let window = hostForLayout({ top, bottom in
                 TabView {
-                    game
+                    makeGame()
                         .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
                         .toolbar(.hidden, for: .tabBar)
                 }
