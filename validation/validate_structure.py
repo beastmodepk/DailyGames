@@ -841,6 +841,15 @@ check("Draft Five taken-check: screenshot scenario pinned by unit test (TEACHER 
       "testDraftFiveTakenCheck" in tests_src
       and "taken.contains(AnswerMatcher.normalize(matched.canonical))" in df_src,
       "")
+check("Draft Five House escalation (2026-12-03): House pick in round r scores 10 x r (10/20/30/40/50, max 150) — board, total, result, share and history all read the stored scaled points; pre-escalation saves re-scored on load; player scoring untouched; explainer line states it plainly",
+      "static func housePoints(round: Int) -> Int { 10 * round }" in df_src
+      and "nextHouseDraftPick(category: category, taken: taken" in df_src
+      and "nextHouseDraftPick(category: category, taken: [], round: 1)" in df_src
+      and "housePoints(round: $0.offset + 1)" in df_src
+      and "scores more each round: 10, 20, 30, 40, 50" in df_src
+      and "house.tier.points" not in df_src
+      and "func testDraftFiveHouseEscalation" in tests_src,
+      "")
 # Date pager: the full date NEVER truncates (user screenshot,
 # 2026-12-02: "Wednesday, December..." on one line) — it wraps
 # to two lines and shrinks gracefully, in the one shared pager

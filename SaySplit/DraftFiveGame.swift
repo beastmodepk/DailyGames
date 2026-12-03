@@ -7,10 +7,14 @@ import SwiftUI
 // matching rules as Rare Six — see AnswerGames.swift); the House
 // takes the next most obvious remaining answer; and so on —
 // H, P, H, P, H, P, H, P, H, P — until the player's five-answer
-// lineup is complete. Scoring is rarity: the House keeps stealing
-// (Matching rules live in AnswerGames.swift.)
-// the cheap obvious answers, so the player's total (max 500) rewards
-// the rare picks it leaves behind.
+// lineup is complete. Scoring: the PLAYER scores rarity (the
+// printed tiers, max 500) — the House keeps stealing the cheap
+// obvious answers, so the player's total rewards the rare picks
+// it leaves behind. The HOUSE no longer scores the printed
+// tier of its pick: it ESCALATES (the user's order, 2026-12-03)
+// — its pick in round r scores 10 × r (10 / 20 / 30 / 40 / 50,
+// max 150), so the longer the draft runs, the more its obvious
+// steals are worth.
 //
 // The day's category rotates exactly as in the Muse testbed:
 // bank[dayNumber % 14]. Banks are ordered most-obvious first. The expanded banks
@@ -90,6 +94,25 @@ enum DraftFiveEngine {
     /// the first bank entry, in bank order, that nobody has taken.
     static func nextHousePick(category: DraftFiveCategory, taken: Set<String>) -> BankedAnswer? {
         category.bank.first { !taken.contains(AnswerMatcher.normalize($0.canonical)) }
+    }
+
+    /// The House's score for its pick in round r (1-based): the
+    /// escalation (the user's order, 2026-12-03) — 10 × r, so
+    /// its five picks score 10 / 20 / 30 / 40 / 50 (House max
+    /// 150), NOT the answer's printed tier. The PLAYER's scoring
+    /// is unchanged (the printed rarity tiers).
+    static func housePoints(round: Int) -> Int { 10 * round }
+
+    /// The House's next pick as a DraftPick carrying its
+    /// escalated round points (round = the pick's 1-based
+    /// position in the House's lineup). The board, the House
+    /// total, the end-of-game result, the share text and the
+    /// history all read these stored points, so they all show
+    /// the scaled values.
+    static func nextHouseDraftPick(category: DraftFiveCategory, taken: Set<String>, round: Int) -> DraftPick? {
+        nextHousePick(category: category, taken: taken).map {
+            DraftPick(canonical: $0.canonical, points: housePoints(round: round))
+        }
     }
 
     /// The board's slots for one side: exactly lineupSize
@@ -245,7 +268,7 @@ struct DraftFiveView: View {
             return "Draft complete — the final lineups are on the board."
         }
         let left = DraftFiveData.lineupSize - dayState.playerPicks.count
-        return "Your pick — \(left) to go. The House takes the most obvious answer after every pick; rarer picks score more."
+        return "Your pick — \(left) to go. The House takes the most obvious answer after every pick — and scores more each round: 10, 20, 30, 40, 50."
     }
 
     /// THE persistent draft board (2026-12-02 redesign): both
@@ -256,7 +279,9 @@ struct DraftFiveView: View {
     /// placeholders. Fixed height by construction, so it fits
     /// the fixed column with the keyboard up and never scrolls.
     /// At the end of the draft this same board IS the final
-    /// lineup (the share card reads the same dayState).
+    /// lineup (the share card reads the same dayState). House
+    /// slots show the ESCALATED round points (10 × round), the
+    /// player's slots their rarity tiers.
     private var draftBoard: some View {
         HStack(alignment: .top, spacing: 10) {
             boardColumn(title: "You", picks: dayState.playerPicks,
@@ -442,8 +467,9 @@ struct DraftFiveView: View {
         typed = ""
         message = ""
         if !dayState.finished,
-           let house = DraftFiveEngine.nextHousePick(category: category, taken: taken) {
-            dayState.housePicks.append(DraftPick(canonical: house.canonical, points: house.tier.points))
+           let house = DraftFiveEngine.nextHouseDraftPick(category: category, taken: taken,
+                                                          round: dayState.housePicks.count + 1) {
+            dayState.housePicks.append(house)
         }
         DraftFiveProgress.save(dayState, date: selectedDate)
         refreshAccess()
@@ -465,11 +491,26 @@ struct DraftFiveView: View {
 
     /// Loads the day's draft, restoring saved picks. A fresh board
     /// opens with the House's first pick already taken, visibly.
+    /// A draft saved before the House escalation (2026-12-03)
+    /// stored its House picks at their printed tiers: they are
+    /// re-scored to the escalated round points on load (canonical
+    /// answers untouched, the mapping is by lineup position, and
+    /// re-scoring an already-escalated save is a no-op), so the
+    /// board, totals, result and share text all speak the scaled
+    /// values for every draft, old or new.
     private func loadGame() {
         var state = DraftFiveProgress.load(date: selectedDate)
+        let rescored = state.housePicks.enumerated().map {
+            DraftPick(canonical: $0.element.canonical,
+                      points: DraftFiveEngine.housePoints(round: $0.offset + 1))
+        }
+        if rescored != state.housePicks {
+            state.housePicks = rescored
+            DraftFiveProgress.save(state, date: selectedDate)
+        }
         if state.playerPicks.isEmpty && state.housePicks.isEmpty,
-           let house = DraftFiveEngine.nextHousePick(category: category, taken: []) {
-            state.housePicks.append(DraftPick(canonical: house.canonical, points: house.tier.points))
+           let house = DraftFiveEngine.nextHouseDraftPick(category: category, taken: [], round: 1) {
+            state.housePicks.append(house)
             DraftFiveProgress.save(state, date: selectedDate)
         }
         dayState = state

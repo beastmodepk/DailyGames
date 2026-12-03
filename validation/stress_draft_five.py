@@ -25,10 +25,14 @@ Assertions per case: A and B agree on the outcome (accepted with the
 same canonical + points, or refused with the same reason class);
 accepted points equal the bank tier of the matched entry; refusals
 never change state; every House pick is the most obvious remaining
-answer. At each draft's end: exactly 5 player actions, exactly 5
-House picks, no canonical taken twice, player total == sum of pick
-tiers (passes count 0), house total == sum of its tiers, and the
-game ends exactly at the player's 5th action — never earlier.
+answer. The HOUSE scores the escalation (2026-12-03): its pick in
+round r is worth 10 x r — exactly 10/20/30/40/50 in order, House
+maximum 150 — NOT the answer's printed tier; the PLAYER still
+scores the printed tiers. At each draft's end: exactly 5 player
+actions, exactly 5 House picks, no canonical taken twice, player
+total == sum of pick tiers (passes count 0), house points ==
+[10, 20, 30, 40, 50] and house total == 150, and the game ends
+exactly at the player's 5th action — never earlier.
 
 Seeded RNG 20261201, fully reproducible. Exit code 0 only if every
 case passes. Part of the per-game stress-bed push rule: see README
@@ -177,13 +181,14 @@ class EngineA:
     def _house_open(self):
         e = self._next_house()
         if e:
-            self.house.append((e["answer"], e["tier"]))
+            # House escalation: round r scores 10 x r, not the tier.
+            self.house.append((e["answer"], 10 * (len(self.house) + 1)))
 
     def _after_action(self):
         if len(self.player) < 5:
             e = self._next_house()
             if e:
-                self.house.append((e["answer"], e["tier"]))
+                self.house.append((e["answer"], 10 * (len(self.house) + 1)))
 
     @property
     def finished(self):
@@ -231,13 +236,14 @@ class EngineB:
     def _house_open(self):
         e = self._next_house()
         if e:
-            self.house.append((e["answer"], e["tier"]))
+            # House escalation: round r scores 10 x r, not the tier.
+            self.house.append((e["answer"], 10 * (len(self.house) + 1)))
 
     def _after_action(self):
         if len(self.player) < 5:
             e = self._next_house()
             if e:
-                self.house.append((e["answer"], e["tier"]))
+                self.house.append((e["answer"], 10 * (len(self.house) + 1)))
 
     @property
     def finished(self):
@@ -391,6 +397,11 @@ def main():
                         fail("house skipped an obvious answer",
                              f"{name}: {earlier} was free before {hn}")
             counts["house sequences verified"] += 1
+            if [p for _, p in a.house] != [10 * (i + 1)
+                                           for i in range(len(a.house))]:
+                fail("house escalation broken",
+                     f"{name}: house points {[p for _, p in a.house]}")
+            counts["house escalation verified"] += 1
         if a.finished:
             counts["drafts completed"] += 1
             if len(a.player) != 5 or len(a.house) != 5:
@@ -406,7 +417,10 @@ def main():
             if ptotal != sum(tier_of[normalize(c)] if c != PASS_MARKER else 0
                              for c, _ in a.player):
                 fail("player total mismatch", f"{name}: {ptotal}")
-            if htotal != sum(tier_of[normalize(c)] for c, _ in a.house):
+            if [p for _, p in a.house] != [10, 20, 30, 40, 50]:
+                fail("house round points mismatch",
+                     f"{name}: {[p for _, p in a.house]}")
+            if htotal != 150:
                 fail("house total mismatch", f"{name}: {htotal}")
             for c, p in a.player:
                 if c == PASS_MARKER and p != 0:

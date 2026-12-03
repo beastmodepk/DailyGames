@@ -1315,6 +1315,30 @@ final class SaySplitTests: XCTestCase {
         XCTAssertEqual(ProHardBank.answers.last, "AVIAN")
     }
 
+    func testDraftFiveHouseEscalation() {
+        // The House escalation (2026-12-03): its pick in round r
+        // scores 10 × r — 10 / 20 / 30 / 40 / 50, max 150 — NOT
+        // the answer's printed tier. The player is unchanged.
+        XCTAssertEqual((1...5).map { DraftFiveEngine.housePoints(round: $0) },
+                       [10, 20, 30, 40, 50])
+        let category = DraftFiveData.all[0]
+        var taken: Set<String> = []
+        var rounds: [Int] = []
+        var picked: [String] = []
+        for round in 1...5 {
+            let pick = DraftFiveEngine.nextHouseDraftPick(category: category, taken: taken, round: round)
+            XCTAssertNotNil(pick)
+            rounds.append(pick!.points)
+            picked.append(pick!.canonical)
+            taken.insert(AnswerMatcher.normalize(pick!.canonical))
+        }
+        XCTAssertEqual(rounds, [10, 20, 30, 40, 50])
+        XCTAssertEqual(rounds.reduce(0, +), 150)
+        // The picks themselves are still the most obvious answers
+        // in bank order — only their points changed.
+        XCTAssertEqual(picked, category.bank.prefix(5).map { $0.canonical })
+    }
+
     // MARK: - Layout MEASUREMENT (2026-12-03): the date at the very top, proven
 
     /// The pager-at-the-top fix is verified by MEASUREMENT, not by
