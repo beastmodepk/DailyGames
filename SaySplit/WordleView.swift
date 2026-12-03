@@ -137,23 +137,22 @@ struct WordleView: View {
     /// keeps the scaffold's top clearance (safe-area + 24 in
     /// ContentView, unchanged); the selector sits directly under it.
     private var header: some View {
-        // The revamp's glass pill segmented control: a glass
-        // capsule track, the selected level a lit glass pill
-        // inside it. Same state, same onChange — only the
-        // clothes changed from the system segmented picker.
+        // The Dot Matrix segmented control: a dotted capsule
+        // track, the selected level a SOLID WHITE pill with
+        // black text inside it (the design's one inversion).
+        // Same state, same onChange — only the clothes changed
+        // from the system segmented picker.
         HStack(spacing: 0) {
             ForEach(WordDifficulty.allCases) { d in
                 Button { difficulty = d } label: {
                     Text(d.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(difficulty == d ? Color.white : Color.secondary)
+                        .foregroundStyle(difficulty == d ? Color.black : Color.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 7)
                         .background {
                             if difficulty == d {
-                                Capsule()
-                                    .fill(Color.white.opacity(0.14))
-                                    .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                                Capsule().fill(Color.white)
                             }
                         }
                 }
@@ -162,8 +161,7 @@ struct WordleView: View {
             }
         }
         .padding(3)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+        .dottedSurface(cornerRadius: 999)
         .onChange(of: difficulty) { _, _ in loadGame() }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
@@ -178,21 +176,19 @@ struct WordleView: View {
     /// the board, blocked (see blockedBoard); Pro owners play it.
     private var hardModeToggle: some View {
         VStack(spacing: 6) {
-            // The same glass pill segmented control as the level
-            // selector (revamp) — two segments, Hard / Pro Hard.
+            // The same Dot Matrix segmented control as the level
+            // selector — two segments, Hard / Pro Hard.
             HStack(spacing: 0) {
                 ForEach([false, true], id: \.self) { pro in
                     Button { proHard = pro } label: {
                         Text(pro ? "Pro Hard" : "Hard")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(proHard == pro ? Color.white : Color.secondary)
+                            .foregroundStyle(proHard == pro ? Color.black : Color.secondary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 7)
                             .background {
                                 if proHard == pro {
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.14))
-                                        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                                    Capsule().fill(Color.white)
                                 }
                             }
                     }
@@ -200,8 +196,7 @@ struct WordleView: View {
                 }
             }
             .padding(3)
-            .background(Capsule().fill(Color.white.opacity(0.06)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+            .dottedSurface(cornerRadius: 999)
             .onChange(of: proHard) { _, _ in loadGame() }
             if proHard {
                 Text("Pro Hard: every answer has a look-alike twin — one letter off.")
@@ -225,7 +220,7 @@ struct WordleView: View {
                     .font(.caption.bold())
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .glassSurface(cornerRadius: 999)
+                    .dottedSurface(cornerRadius: 999)
             }
     }
 
@@ -304,9 +299,9 @@ struct WordleView: View {
             if finished {
                 Text(won ? "You got it in \(guesses.count)!" : "Out of guesses — the word was \(answer)")
                     .font(.headline)
-                    .foregroundStyle(won ? .green : .red)
+                    .foregroundStyle(won ? AppTheme.green : AppTheme.red)
             } else if !message.isEmpty {
-                Text(message).font(.subheadline).foregroundStyle(.orange)
+                Text(message).font(.subheadline).foregroundStyle(AppTheme.amber)
             } else {
                 Text(" ")
                     .font(.headline)
@@ -353,30 +348,29 @@ struct WordleView: View {
             .font(.system(size: min(34, tileSide * 0.55), weight: .bold))
             .minimumScaleFactor(0.7)
             .background {
-                RoundedRectangle(cornerRadius: 13)
+                RoundedRectangle(cornerRadius: 8)
                     .fill(fill(for: state))
             }
             .overlay {
                 if state == .unknown {
-                    RoundedRectangle(cornerRadius: 13)
-                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
                 }
             }
             .foregroundStyle(state == .unknown ? Color.primary : Color.white)
-            .shadow(color: Color.black.opacity(state == .unknown ? 0 : 0.25), radius: 3, x: 0, y: 2)
     }
 
-    /// Tile fills (modern revamp): the calm palette's hues as
-    /// top-down GRADIENTS — correct in the green gradient,
-    /// present in the amber, absent in smoked-glass grey; an
-    /// unscored tile is plain glass with a hairline edge. Same
-    /// states, same meaning — the hues now carry light.
+    /// Tile fills (Dot Matrix): FLAT SOLID state colours —
+    /// correct in the flat green, present in the flat amber,
+    /// absent in the flat tile grey #262626; an unscored tile
+    /// is bare black inside its dotted border. Same states,
+    /// same meaning — no gradients, no shadows.
     private func fill(for state: LetterState) -> AnyShapeStyle {
         switch state {
-        case .unknown: return AnyShapeStyle(Color.white.opacity(0.05))
-        case .absent: return AnyShapeStyle(AppTheme.greyGradient)
-        case .present: return AnyShapeStyle(AppTheme.amberGradient)
-        case .correct: return AnyShapeStyle(AppTheme.greenGradient)
+        case .unknown: return AnyShapeStyle(Color.clear)
+        case .absent: return AnyShapeStyle(AppTheme.absentTile)
+        case .present: return AnyShapeStyle(AppTheme.amber)
+        case .correct: return AnyShapeStyle(AppTheme.green)
         }
     }
 
@@ -511,18 +505,19 @@ struct WordleKeyView: View {
     let action: () -> Void
 
     private var keyFill: AnyShapeStyle {
-        // The board tiles' gradients, shared (modern revamp): a
-        // scored key wears its state's gradient; a plain key is
-        // the key gradient — a whisper of top light over glass.
+        // The board tiles' FLAT state colours, shared (Dot
+        // Matrix): a scored key fills solid with its state's
+        // colour — the absent key in the key grey #333333; a
+        // plain key is bare black inside its dotted border.
         switch state {
-        case .correct: return AnyShapeStyle(AppTheme.greenGradient)
-        case .present: return AnyShapeStyle(AppTheme.amberGradient)
-        case .absent: return AnyShapeStyle(AppTheme.greyGradient)
-        case nil, .unknown: return AnyShapeStyle(AppTheme.keyGradient)
+        case .correct: return AnyShapeStyle(AppTheme.green)
+        case .present: return AnyShapeStyle(AppTheme.amber)
+        case .absent: return AnyShapeStyle(AppTheme.absentKey)
+        case nil, .unknown: return AnyShapeStyle(Color.clear)
         }
     }
     private var foregroundColor: Color {
-        state == nil ? Color.primary : Color.white
+        state == nil ? Color.white : Color.white
     }
 
     var body: some View {
@@ -531,16 +526,20 @@ struct WordleKeyView: View {
             Text(label)
                 .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
                 .background {
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: 10)
                         .fill(keyFill)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
-                        )
+                        .overlay {
+                            // The dotted outline belongs to the
+                            // UNFILLED key; a state-filled key is
+                            // solid, edge to edge.
+                            if state == nil || state == .unknown {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+                            }
+                        }
                 }
                 .foregroundStyle(foregroundColor)
-                .shadow(color: Color.black.opacity(0.35), radius: 3, x: 0, y: 2)
-                .font(.title3.bold())
+                .font(.system(size: 17, weight: .bold, design: .monospaced))
         }
     }
 }
@@ -549,6 +548,12 @@ struct WordleKeyView: View {
 struct WordleSpecialKeyView: View {
     let title: String
     let tint: Color
+    /// The OK-key treatment (Dot Matrix): the submit keys —
+    /// ENTER, ✓ — are ACTIONS, so they wear the one red as a
+    /// solid fill. Draft Five's PASS key is the exception: it
+    /// keeps the dotted outline and wears red as its LABEL
+    /// (the spec's "PASS label"), so redFill stays false there.
+    var redFill: Bool = false
     /// Row height: 54 at natural size, matching WordleKeyView;
     /// the flexible-height mode grows it with the letter rows.
     var height: CGFloat = 54
@@ -559,16 +564,17 @@ struct WordleSpecialKeyView: View {
             Text(title)
                 .frame(width: 58, height: height)
                 .background {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(AppTheme.keyGradient)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
-                        )
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(redFill ? AppTheme.red : Color.clear)
+                        .overlay {
+                            if !redFill {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+                            }
+                        }
                 }
-                .foregroundStyle(tint)
-                .shadow(color: Color.black.opacity(0.35), radius: 3, x: 0, y: 2)
-                .font(.subheadline.bold())
+                .foregroundStyle(redFill ? Color.white : tint)
+                .font(.system(size: 13, weight: .bold, design: .monospaced))
         }
     }
 }
