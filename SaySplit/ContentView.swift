@@ -37,7 +37,9 @@ import AuthenticationServices
 ///      iPhone's status area is at least that tall (notch 47,
 ///      Dynamic Island 59), so the title can never collide with the
 ///      status bar even if both inset sources fail.
-/// Header = resolved-top + 24; content end = resolved-bottom + 10
+/// Header = resolved-top + ChromeInsets.topGap (6 — the date
+/// pager pinned to the very top, user's order 2026-12-02);
+/// content end = resolved-bottom + 10
 /// above the fan menu's button bar — the bar is a layout
 /// participant under the TabView, so the +10 is a breathing gap,
 /// not a clearance allowance — mirroring the Muse web app's
@@ -66,6 +68,21 @@ import AuthenticationServices
 /// in-game state changes. The probe also now reports only when the
 /// insets actually change, so layout churn no longer writes state
 /// (and re-renders this scaffold) on every pass.
+
+/// The ONE gap between the safe area and the top of every game
+/// screen (user's order, 2026-12-02: "bring the dates all the
+/// way up at the heading in all the games" — the old +24 left a
+/// band of dead space above the date pager in every game, most
+/// visible over the dark backdrop). The scaffold's
+/// resolvedTopInset and Seven Skies' overlaid pager BOTH add
+/// this constant to the safe-area top, so the shared
+/// DatePagerView sits at the identical, minimal distance under
+/// the status bar in every game — pinned to the very top, no
+/// game leaving a gap above it.
+enum ChromeInsets {
+    static let topGap: CGFloat = 6
+}
+
 struct ContentView: View {
     /// The tabs; selection is explicit state, never TabView's
     /// internal default (see header comment).
@@ -176,7 +193,7 @@ struct ContentView: View {
     /// Largest trustworthy top inset; 47pt floor when both the
     /// GeometryReader and the window report 0 (see header comment).
     private func resolvedTopInset(geometryTop: CGFloat) -> CGFloat {
-        resolvedSafeTop(geometryTop: geometryTop) + 24
+        resolvedSafeTop(geometryTop: geometryTop) + ChromeInsets.topGap
     }
 
     private func resolvedBottomInset(geometryBottom: CGFloat) -> CGFloat {

@@ -1115,15 +1115,33 @@ check("Seven Skies: exclusion bands project through bandY (top = safe + 58, bott
 # and two had no full-height frame at all, while Seven Skies
 # overlaid its pager 16pt higher than the scaffold's inset.
 # Every game root is now full-height and TOP-anchored, and the
-# Skies state column uses the scaffold's own safe+24 top.
-check("Date headings aligned: every game root is full-height + TOP-anchored; Seven Skies' overlaid pager uses the scaffold's safe+24 top",
+# Skies state column uses the scaffold's own shared top gap.
+check("Date headings aligned: every game root is full-height + TOP-anchored; Seven Skies' overlaid pager uses the scaffold's shared top gap",
       ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in wordle_src_full
       and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in conn_src
       and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in draft_src_full
       and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in rs_src_full
       and ".frame(maxWidth: .infinity, maxHeight: .infinity)" not in rs_src_full.replace(
           ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)", "")
-      and ".padding(.top, safeTopInset + 24)" in swift_block(skies_src_full, "private var stateColumn"),
+      and ".padding(.top, safeTopInset + ChromeInsets.topGap)" in swift_block(skies_src_full, "private var stateColumn"),
+      "")
+
+# Date at the VERY TOP (user, 2026-12-02: "we need to bring
+# the dates all the way up at the heading in all the games" —
+# his Build 411 screenshots still showed the pager sitting
+# below a band of dead space): the +24 breathing gap is gone.
+# ONE constant — ChromeInsets.topGap, a minimal 6pt — is added
+# to the safe-area top by the scaffold's resolvedTopInset
+# (which pads all four in-flow game tabs identically) AND by
+# Seven Skies' overlaid state column, so the shared pager is
+# the first thing under the status bar at the identical
+# position in every game, with no game leaving a gap above it.
+check("Date at the very top: one minimal shared top gap (ChromeInsets.topGap = 6) drives the scaffold inset for all four padded game tabs and Seven Skies' overlaid pager alike",
+      "static let topGap: CGFloat = 6" in content_src
+      and "resolvedSafeTop(geometryTop: geometryTop) + ChromeInsets.topGap" in content_src
+      and content_src.count("resolvedTopInset(geometryTop: proxy.safeAreaInsets.top)") == 4
+      and ".padding(.top, safeTopInset + ChromeInsets.topGap)" in swift_block(skies_src_full, "private var stateColumn")
+      and "safeTopInset + 24" not in skies_src_full,
       "")
 
 # Word Trio board is HEIGHT-sized (user screenshot, 2026-12-02:

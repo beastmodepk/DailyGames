@@ -529,11 +529,12 @@ struct SevenSkiesView: View {
             }
         }
         // The pager sits at the SAME top position as every other
-        // game's (fix: date headings aligned, 2026-12-02): the tab
-        // scaffold insets the other games by safe-area + 24, so the
-        // overlaid column uses safeTopInset + 24 too — it used to
-        // sit 16pt higher than everyone else's date.
-        .padding(.top, safeTopInset + 24)
+        // game's — the very top (user's order, 2026-12-02: dates
+        // all the way up at the heading): the tab scaffold insets
+        // the other games by safe-area + ChromeInsets.topGap, so
+        // the overlaid column adds the SAME shared gap to its
+        // safe-area top. One constant, one position, every game.
+        .padding(.top, safeTopInset + ChromeInsets.topGap)
         .padding(.bottom, bottomInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
