@@ -799,12 +799,14 @@ check("Shared keyboard: GameKeyboardView is the ONLY keyboard layout; Word Trio 
       "")
 # The display bar is a readout, not a field (user, 2026-12-02:
 # the old bar "still reads as a system text field"): no caret
-# rectangle, no system-field chrome — it wears the keys' fill.
+# rectangle, no system-field chrome — it wears the keys' fill
+# family (flat gray before the revamp; glass white 6% + hairline
+# since the modern revamp, 2026-12-03).
 bar_block = kb_src.split("struct AnswerDisplayBar: View")[1]
 check("Display bar: no caret, no system-field chrome — a readout strip in the keys' own fill, pinned as one unit with the keyboard in both games",
       "Rectangle()" not in bar_block
       and "secondarySystemBackground" not in bar_block
-      and "Color.gray.opacity(0.15)" in bar_block,
+      and "Color.white.opacity(0.06)" in bar_block,
       "")
 df_body = swift_block(df_src, "var body: some View {")
 df_card = swift_block(df_src, "private var categoryCard")
