@@ -672,13 +672,13 @@ BANKS_DIR = os.path.join(os.path.dirname(ROOT), "word-games-banks")
 
 r6_banks = load_game_banks("RareSixGame.swift")
 r6_dist = {10: 6, 25: 6, 40: 6, 60: 6, 85: 6, 100: 6}
-r6_ok = len(r6_banks) == 14
+r6_ok = len(r6_banks) == 66
 for name, bank in r6_banks:
     dist = Counter(a["tier"] for a in bank)
     r6_ok = r6_ok and len(bank) == 36 \
         and all(dist[t] == n for t, n in r6_dist.items()) \
         and all(a["tier"] in TIERS and a["answer"] for a in bank)
-check("Rare Six banks: 14 prompts x 36 answers, exactly 6 per tier",
+check("Rare Six banks: 66 prompts x 36 answers, exactly 6 per tier",
       r6_ok, f"counts={[len(b) for _, b in r6_banks]}")
 r6_clean, r6_clean_detail = banks_clean(r6_banks)
 check("Rare Six banks: no duplicate canonical answers, no alias collisions (normalised)",
@@ -698,7 +698,7 @@ check("Rare Six audited fixes: Cat @10 in fish-eaters, Eagle absent; Nachos @25 
       and "Cornflakes" in corn_map.get("Corn Flakes", {}).get("aliases", []),
       "")
 check("Rare Six rotation anchor: prompt index 11 = 'Name a colour someone might paint a bedroom wall' (2026-11-30, dayNumber 20787 % 14)",
-      len(r6_banks) == 14 and r6_banks[11][0] == "Name a colour someone might paint a bedroom wall", "")
+      len(r6_banks) == 66 and r6_banks[11][0] == "Name a colour someone might paint a bedroom wall", "")
 
 r6_src = open(os.path.join(ROOT, "SaySplit", "RareSixGame.swift")).read()
 check("Rare Six wiring: opt-in case (title, timed-game summary, OFF default), tab, deep link, widget status row, own progress keys, 6 prompts / 600 max",

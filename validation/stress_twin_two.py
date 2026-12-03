@@ -2,7 +2,7 @@
 """Word Games — Twin Two stress test bed (5,000 cases).
 
 Simulated days over the Twin Two banks — the Rare Six bank set
-(14 prompts x 36 pre-scored answers), parsed directly from
+(66 prompts x 36 pre-scored answers), parsed directly from
 SaySplit/RareSixGame.swift. Each submitted answer attempt is ONE
 case; days run until 5,000 cases have been played. The game is
 implemented twice:
@@ -280,7 +280,7 @@ def ambiguous_probes(bank):
 def main():
     rng = random.Random(SEED)
     banks = parse_banks()
-    if len(banks) != 14 or any(len(b) != 36 for _, b in banks):
+    if len(banks) != 66 or any(len(b) != 36 for _, b in banks):
         print(f"RESULT: FAIL — banks parsed: {len(banks)} prompts, "
               f"counts={[len(b) for _, b in banks]}")
         return 1
