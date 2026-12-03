@@ -154,7 +154,7 @@ struct DraftFiveView: View {
     private var category: DraftFiveCategory { DraftFiveData.daily(date: selectedDate) }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             DatePagerView(selectedDate: $selectedDate)
 
             // No free-games counter on the game screen — only the
@@ -290,12 +290,12 @@ struct DraftFiveView: View {
             boardColumn(title: "The House", picks: dayState.housePicks,
                         total: dayState.houseTotal, tint: AppTheme.red)
         }
-        .padding(12)
+        .padding(10)
         .dottedSurface(cornerRadius: 14)
     }
 
     private func boardColumn(title: String, picks: [DraftPick], total: Int, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Circle()
                     .fill(tint.opacity(0.8))
@@ -346,7 +346,7 @@ struct DraftFiveView: View {
                 Spacer(minLength: 2)
             }
         }
-        .frame(height: 22)
+        .frame(height: 19)
         .padding(.horizontal, 6)
         .background(tint.opacity(pick == nil ? 0.04 : 0.10),
                     in: RoundedRectangle(cornerRadius: 10))
