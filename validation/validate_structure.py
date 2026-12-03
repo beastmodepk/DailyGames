@@ -991,9 +991,24 @@ check("Wheel: nav items are Word Trio + enabled games + Account LAST; wheel abov
 # where iOS ignores it. The hiding must be declared on EACH tab's
 # root content (6 tabs) — and the wheel-mode bottom inset is
 # taller (+116) than the tab-mode one (+96), matching the dock.
-check("Wheel regression: tab-bar hiding declared per tab content (x6), never only on the TabView; wheel-mode bottom inset matches the dock height",
+check("Wheel regression: tab-bar hiding declared per tab content (x6), never only on the TabView; wheel-mode bottom inset is breathing room only (dock is in the layout)",
       content_src.count(".toolbar(useWheel ? .hidden : .visible, for: .tabBar)") >= 6
-      and "max(geometryBottom, windowBottomInset) + (useWheel ? 116 : 96)" in content_src,
+      and "max(geometryBottom, windowBottomInset) + (useWheel ? 10 : 96)" in content_src,
+      "")
+# Regression pins for the overlay build (user screenshots,
+# 2026-12-02 19:53): as a ZStack overlay the dock floated over
+# scrolling content (ghosted double edge on Account) and covered
+# the keyboards' bottom rows; and the strip never scrolled to the
+# current game because the slots carried no .id() for
+# ScrollViewReader to target. The dock is now a VStack layout
+# participant under the TabView, slimmed, slots .id()'d.
+wheel_slot_blk = swift_block(content_src, "private func wheelSlot(_ tab: Tab, proxy: ScrollViewProxy)")
+check("Wheel regression: dock is a layout participant (VStack, no ZStack overlay), slimmed (52pt slots, 62pt strip), slots carry .id(tab) so scrollTo works",
+      "VStack(spacing: 0)" in content_src
+      and "ZStack(alignment: .bottom)" not in content_src
+      and "wheelSlotSize: CGFloat { 52 }" in content_src
+      and swift_block(content_src, "private var wheelBar: some View {").count(".frame(height: 62)") >= 1
+      and ".id(tab)" in wheel_slot_blk,
       "")
 check("Wheel: snap-scrolling circular slots, centred slot enlarged/accented, plain current-game name above the strip, equip-on-settle writes the SAME selectedTab a tab tap writes",
       "private var wheelBar" in content_src
@@ -1007,6 +1022,31 @@ check("Wheel: deep links / widget game ids resolve regardless of nav mode (handl
       "private func handleDeepLink(_ url: URL)" in content_src
       and "if useWheel, wheelPosition != new { wheelPosition = new }" in content_src
       and 'case "wordTrio":' in content_src and 'case "rareSeven":' in content_src,
+      "")
+
+# Rare Six prompt wrap (user screenshot, 2026-12-02: "Name a
+# country where cars drive o…"): the prompt label must render
+# WHOLE — full multi-line height pinned by fixedSize, and the
+# card holds layout priority over the flexible resolved list.
+rs_src_full = open(os.path.join(ROOT, "SaySplit", "RareSixGame.swift")).read()
+rs_card_blk = swift_block(rs_src_full, "private func promptCard(idx: Int)")
+check("Rare Six: prompt renders whole (fixedSize full-height label, card layoutPriority over the resolved list; resolved rows wrap too)",
+      rs_card_blk.count(".fixedSize(horizontal: false, vertical: true)") >= 1
+      and ".layoutPriority(1)" in rs_card_blk
+      and rs_src_full.count(".fixedSize(horizontal: false, vertical: true)") >= 2,
+      "")
+
+# Account sign-in (user's standing decision, 2026-12-02): Sign
+# in with Apple is the ONLY sign-in button — the Google/Email
+# stub buttons are removed (email login is out of the product;
+# Google stays out until genuinely configured).
+acct_src_full = open(os.path.join(ROOT, "SaySplit", "AccountView.swift")).read()
+check("Account: Apple is the only sign-in button (no Google/Email stubs, no pending-provider alert machinery)",
+      "SignInWithAppleButton" in acct_src_full
+      and "Continue with Google" not in acct_src_full
+      and "Continue with Email" not in acct_src_full
+      and "SecondarySignInButton" not in acct_src_full
+      and "pendingProvider" not in acct_src_full,
       "")
 
 # Header order (user's order, 2026-12-01): the DATE PAGER sits
