@@ -330,7 +330,9 @@ struct DraftFiveView: View {
     /// this round's pick while the House still takes its scheduled
     /// pick, leaves a "Passed" slot in the lineup, and has no
     /// limit), any refusal message, and the in-app custom keyboard
-    /// (AnswerKeyboardView — its submit key is labelled DRAFT).
+    /// (AnswerKeyboardView — its submit key is a ✓ check, same
+    /// as Rare Six; the word DRAFT came off the key on the
+    /// user's order, 2026-12-02).
     /// No system TextField, no focus, no system keyboard: nothing
     /// here can shrink or scroll the game away (see the body).
     private var entrySection: some View {
@@ -349,7 +351,7 @@ struct DraftFiveView: View {
                     Button("Pass") { passRound() }
                         .buttonStyle(.bordered)
                 }
-                AnswerKeyboardView(text: $typed, submitTitle: "DRAFT") { submitPick() }
+                AnswerKeyboardView(text: $typed, submitTitle: "✓") { submitPick() }
             }
         }
     }

@@ -160,8 +160,9 @@ enum AnswerMatcher {
 /// (54pt, state-tinted in Word Trio, plain in the answer games),
 /// and the wide WordleSpecialKeyView submit key + ⌫ flanking the
 /// bottom letter row, exactly where Word Trio puts ENTER and ⌫.
-/// The submit key keeps each game's own label ("ENTER" / "DRAFT"
-/// / "✓") at the same size and in the same place. The answer
+/// The submit key keeps each game's own label ("ENTER" in
+/// Word Trio, "✓" in both answer games) at the same size and in
+/// the same place. The answer
 /// games add ONE thing Word Trio doesn't need — the wide SPACE
 /// row underneath (answers are free text and often multi-word,
 /// "Fennec Fox", board-game titles) — drawn by this same
