@@ -1413,15 +1413,37 @@ final class SaySplitTests: XCTestCase {
         }
     }
 
+    /// Windows created by earlier layout tests in this run —
+    /// retired (hidden, content removed) before each new host so
+    /// their views stop reporting frames into LayoutMetrics and
+    /// cannot pollute a later test's samples.
+    private static var retiredLayoutWindows: [UIWindow] = []
+
     /// Hosts `build`'s view in a real window attached to the app's
     /// window scene (real device size, real safe areas), passing
     /// the window's measured safe-area insets to the builder (the
     /// scaffold replica needs them), pumps the run loop until the
     /// layout reporters have fired, and returns the window.
     private func hostForLayout<V: View>(_ build: (CGFloat, CGFloat) -> V) -> UIWindow? {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene }).first else { return nil }
+        // The scene may not exist yet if the host app is still
+        // launching — spin briefly for it instead of failing.
+        var scene: UIWindowScene?
+        let sceneDeadline = Date(timeIntervalSinceNow: 5.0)
+        while scene == nil && Date() < sceneDeadline {
+            scene = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene }).first
+            if scene == nil {
+                RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+            }
+        }
+        guard let scene else { return nil }
+        for old in Self.retiredLayoutWindows {
+            old.isHidden = true
+            old.rootViewController = nil
+        }
+        Self.retiredLayoutWindows.removeAll()
         let window = UIWindow(windowScene: scene)
+        Self.retiredLayoutWindows.append(window)
         window.frame = scene.coordinateSpace.bounds
         window.rootViewController = UIHostingController(rootView: Color.clear)
         window.makeKeyAndVisible()
