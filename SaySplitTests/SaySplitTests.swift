@@ -1015,27 +1015,12 @@ final class SaySplitTests: XCTestCase {
         resetPremiumState()
     }
 
-    // MARK: - Pro content (Group Four Pro puzzles + Word Trio Pro Hard)
+    // MARK: - Pro content (Word Trio Pro Hard; Group Four decoys are the standard set)
 
-    func testProConnectionsPuzzlesWellFormed() {
-        XCTAssertEqual(ProConnectionsPuzzles.all.count, 14)
-        for puzzle in ProConnectionsPuzzles.all {
-            XCTAssertEqual(puzzle.groups.count, 4)
-            XCTAssertEqual(puzzle.groups.map { $0.level }, [0, 1, 2, 3])
-            let words = puzzle.allWords
-            XCTAssertEqual(words.count, 16)
-            XCTAssertEqual(Set(words.map { $0.lowercased() }).count, 16,
-                           "16 unique words per Pro puzzle")
-            for group in puzzle.groups {
-                XCTAssertEqual(group.words.count, 4)
-            }
-        }
-    }
-
-    func testProConnectionsDecoysDocumentedAndPlaced() {
-        XCTAssertEqual(ProConnectionsPuzzles.decoys.count, 14)
-        for (puzzle, decoys) in zip(ProConnectionsPuzzles.all, ProConnectionsPuzzles.decoys) {
-            XCTAssertEqual(decoys.count, 2, "exactly 2 decoys per Pro puzzle")
+    func testConnectionsDecoysDocumentedAndPlaced() {
+        XCTAssertEqual(ConnectionsPuzzles.decoys.count, 14)
+        for (puzzle, decoys) in zip(ConnectionsPuzzles.all, ConnectionsPuzzles.decoys) {
+            XCTAssertEqual(decoys.count, 2, "exactly 2 decoys per puzzle")
             let finalGroup = puzzle.groups[3]
             for decoy in decoys {
                 XCTAssertTrue(finalGroup.words.contains(decoy.word),
@@ -1050,11 +1035,11 @@ final class SaySplitTests: XCTestCase {
         }
     }
 
-    func testProConnectionsDailyMatchesStandardRotationSlot() {
-        // Same index formula as the standard set: same date, same slot.
+    func testConnectionsDailyRotationSlot() {
+        // Daily slot: abs(dayNumber) % 14 — 2026-11-30 is day 20787, slot 11.
         let date = Date(timeIntervalSince1970: 20787 * 86400 + 43200) // 2026-11-30
-        XCTAssertEqual(ProConnectionsPuzzles.daily(date: date).groups.map { $0.category },
-                       ProConnectionsPuzzles.all[11].groups.map { $0.category })
+        XCTAssertEqual(ConnectionsPuzzles.daily(date: date).groups.map { $0.category },
+                       ConnectionsPuzzles.all[11].groups.map { $0.category })
         XCTAssertEqual(ConnectionsPuzzles.daily(date: date).groups.count, 4)
     }
 

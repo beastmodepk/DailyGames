@@ -35,93 +35,79 @@ enum ConnectionsLogic {
     }
 }
 
+/// One documented decoy in a puzzle: the word genuinely
+/// belongs to `home` (the final group) and plausibly appears to
+/// fit `mimic` (another category in the same puzzle).
+struct ConnectionsDecoy: Equatable {
+    let word: String
+    let home: String
+    let mimic: String
+}
+
+/// THE Group Four puzzle set — since 2026-12-02 this is the
+/// decoy set for everyone (user's order: "Hard becomes the
+/// game"). The old standard set and the Normal/Hard selector are
+/// retired; there is no Pro gate on Group Four. Every puzzle's
+/// final group hides 2 decoys — words that look like they belong
+/// to another group in the same puzzle (the audited decoy table
+/// below; validate_structure.py and the Group Four stress bed
+/// audit both tables).
 enum ConnectionsPuzzles {
-    static let all: [ConnectionsPuzzle] = [
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Fruits", words: ["APPLE","BANANA","GRAPE","PEACH"], level: 0),
-            ConnectionsGroup(category: "Animals", words: ["TIGER","LION","BEAR","WOLF"], level: 1),
-            ConnectionsGroup(category: "In the sky", words: ["SUN","MOON","STAR","CLOUD"], level: 2),
-            ConnectionsGroup(category: "___ cake", words: ["PAN","CUP","CHEESE","CARROT"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Kitchen items", words: ["SPOON","FORK","KNIFE","PLATE"], level: 0),
-            ConnectionsGroup(category: "Sports", words: ["SOCCER","TENNIS","GOLF","RUGBY"], level: 1),
-            ConnectionsGroup(category: "Weather", words: ["RAIN","SNOW","WIND","HAIL"], level: 2),
-            ConnectionsGroup(category: "___ board", words: ["CARD","SKATE","SURF","KEY"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Colors", words: ["RED","BLUE","GREEN","BLACK"], level: 0),
-            ConnectionsGroup(category: "Body parts", words: ["HAND","FOOT","HEAD","NOSE"], level: 1),
-            ConnectionsGroup(category: "In a classroom", words: ["DESK","BOOK","PEN","RULER"], level: 2),
-            ConnectionsGroup(category: "___ fish", words: ["GOLD","JELLY","STAR","CAT"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Trees", words: ["OAK","PINE","MAPLE","PALM"], level: 0),
-            ConnectionsGroup(category: "Planets", words: ["MARS","VENUS","EARTH","SATURN"], level: 1),
-            ConnectionsGroup(category: "Drinks", words: ["COFFEE","TEA","JUICE","MILK"], level: 2),
-            ConnectionsGroup(category: "___ berry", words: ["BLUE","STRAW","CRAN","BLACK"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Metals", words: ["GOLD","SILVER","IRON","COPPER"], level: 0),
-            ConnectionsGroup(category: "Instruments", words: ["PIANO","GUITAR","DRUM","FLUTE"], level: 1),
-            ConnectionsGroup(category: "Seasons", words: ["SPRING","SUMMER","AUTUMN","WINTER"], level: 2),
-            ConnectionsGroup(category: "___ dog", words: ["HOT","CORN","BULL","WATCH"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Flowers", words: ["ROSE","TULIP","DAISY","LILY"], level: 0),
-            ConnectionsGroup(category: "Birds", words: ["EAGLE","ROBIN","OWL","CROW"], level: 1),
-            ConnectionsGroup(category: "Jobs", words: ["DOCTOR","TEACHER","CHEF","PILOT"], level: 2),
-            ConnectionsGroup(category: "___ light", words: ["SUN","MOON","TRAFFIC","SPOT"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Vegetables", words: ["CARROT","POTATO","ONION","CORN"], level: 0),
-            ConnectionsGroup(category: "Shapes", words: ["CIRCLE","SQUARE","OVAL","HEART"], level: 1),
-            ConnectionsGroup(category: "Gems", words: ["RUBY","PEARL","OPAL","JADE"], level: 2),
-            ConnectionsGroup(category: "___ room", words: ["BED","BATH","CLASS","MUSH"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Ocean animals", words: ["SHARK","WHALE","CRAB","SHRIMP"], level: 0),
-            ConnectionsGroup(category: "Desserts", words: ["CAKE","PIE","COOKIE","BROWNIE"], level: 1),
-            ConnectionsGroup(category: "Countries", words: ["FRANCE","SPAIN","ITALY","JAPAN"], level: 2),
-            ConnectionsGroup(category: "___ ball", words: ["BASE","FOOT","BASKET","SNOW"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Furniture", words: ["CHAIR","TABLE","SOFA","LAMP"], level: 0),
-            ConnectionsGroup(category: "Feelings", words: ["HAPPY","SAD","ANGRY","CALM"], level: 1),
-            ConnectionsGroup(category: "Transport", words: ["CAR","BUS","TRAIN","PLANE"], level: 2),
-            ConnectionsGroup(category: "___ print", words: ["BLUE","FOOT","FINGER","NEWS"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Insects", words: ["ANT","BEE","WASP","MOTH"], level: 0),
-            ConnectionsGroup(category: "In the kitchen cupboard", words: ["SALT","PEPPER","CUMIN","BASIL"], level: 1),
-            ConnectionsGroup(category: "Tools", words: ["HAMMER","DRILL","SAW","WRENCH"], level: 2),
-            ConnectionsGroup(category: "___ fly", words: ["BUTTER","DRAGON","HOUSE","FIRE"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Breakfast foods", words: ["EGG","BACON","TOAST","WAFFLE"], level: 0),
-            ConnectionsGroup(category: "School subjects", words: ["MATH","ART","HISTORY","MUSIC"], level: 1),
-            ConnectionsGroup(category: "Pets", words: ["DOG","CAT","FISH","BIRD"], level: 2),
-            ConnectionsGroup(category: "___ man", words: ["BAT","SPIDER","SUPER","IRON"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Bodies of water", words: ["RIVER","LAKE","OCEAN","POND"], level: 0),
-            ConnectionsGroup(category: "Clothing", words: ["SHIRT","PANTS","DRESS","HAT"], level: 1),
-            ConnectionsGroup(category: "Music genres", words: ["ROCK","JAZZ","POP","BLUES"], level: 2),
-            ConnectionsGroup(category: "___ top", words: ["TABLE","LAP","COUNTER","MOUNTAIN"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Games", words: ["CHESS","CLUE","RISK","LIFE"], level: 0),
-            ConnectionsGroup(category: "Card suits", words: ["HEART","SPADE","CLUB","DIAMOND"], level: 1),
-            ConnectionsGroup(category: "Citrus fruits", words: ["LEMON","LIME","ORANGE","GRAPEFRUIT"], level: 2),
-            ConnectionsGroup(category: "___ stick", words: ["CHOP","LIP","GLOW","YARD"], level: 3),
-        ]),
-        ConnectionsPuzzle(groups: [
-            ConnectionsGroup(category: "Holidays", words: ["CHRISTMAS","DIWALI","EASTER","HANUKKAH"], level: 0),
-            ConnectionsGroup(category: "Classic elements", words: ["FIRE","WATER","EARTH","AIR"], level: 1),
-            ConnectionsGroup(category: "Directions", words: ["NORTH","SOUTH","EAST","WEST"], level: 2),
-            ConnectionsGroup(category: "___ phone", words: ["SMART","CELL","HEAD","EAR"], level: 3),
-        ]),
+    // Compact authoring, one string per puzzle: groups separated
+    // by "|", each "Category:WORD,WORD,WORD,WORD", in tier order
+    // 0,1,2,3. The final (tier 3) group hides the 2 decoys listed
+    // in decoyRaw.
+private static let raw: [String] = [
+        "Fruits:APPLE,MANGO,PEACH,PLUM|Birds:EAGLE,ROBIN,OWL,CROW|___ bell:DOOR,DUMB,TACO,COW|Follow 'black':BERRY,BIRD,BOARD,JACK",
+        "Farm animals:COW,PIG,SHEEP,GOAT|Breakfast drinks:COFFEE,TEA,COCOA,MILK|Living-room furniture:SOFA,ARMCHAIR,LAMP,RUG|Words after 'red':BULL,CARPET,HERRING,TAPE",
+        "Trees:OAK,MAPLE,BIRCH,ELM|Planets:MARS,VENUS,JUPITER,MERCURY|Desserts:CAKE,COOKIE,BROWNIE,FUDGE|Follow 'apple':PINE,PIE,SAUCE,CIDER",
+        "Precious metals:GOLD,SILVER,BRONZE,PLATINUM|Olympic sports:SWIMMING,FENCING,ARCHERY,ROWING|Weather:SNOW,WIND,HAIL,SLEET|Follow 'heavy':METAL,RAIN,DUTY,HEART",
+        "Insects:ANT,BEE,WASP,MOTH|Flowers:ROSE,TULIP,DAISY,LILY|Dairy products:MILK,CHEESE,YOGURT,CREAM|___ fly:BUTTER,DRAGON,HOUSE,FIRE",
+        "Vegetables:CARROT,ONION,CORN,PEAS|Shapes:CIRCLE,SQUARE,OVAL,TRIANGLE|Gems:RUBY,PEARL,OPAL,JADE|Follow 'sweet':POTATO,HEART,TEA,TOOTH",
+        "Ocean animals:SHARK,WHALE,SHRIMP,OCTOPUS|Desserts:CAKE,PIE,COOKIE,BROWNIE|Kitchen items:SPOON,FORK,KNIFE,PLATE|___ cake:PAN,CHEESE,CRAB,RICE",
+        "Furniture:SOFA,LAMP,DESK,STOOL|Body parts:HAND,FOOT,HEAD,NOSE|Transport:CAR,BUS,TRAIN,PLANE|Follow 'arm':CHAIR,PIT,BAND,WRESTLE",
+        "Breakfast foods:EGG,BACON,TOAST,WAFFLE|Farm animals:COW,PIG,SHEEP,GOAT|Accessories:HAT,SCARF,GLOVES,BELT|___ dog:HOT,CORN,BULL,WATCH",
+        "Bodies of water:RIVER,LAKE,OCEAN,POND|Clothing:SHIRT,PANTS,DRESS,HAT|Music genres:ROCK,JAZZ,POP,BLUES|Follow 'rock':BAND,POOL,SALT,BOTTOM",
+        "Farm animals:PIG,SHEEP,GOAT,HORSE|Jobs:DOCTOR,TEACHER,CHEF,PILOT|Citrus fruits:LEMON,LIME,ORANGE,GRAPEFRUIT|Follow 'mad':SCIENTIST,COW,HATTER,MAX",
+        "Holidays:CHRISTMAS,DIWALI,EASTER,HANUKKAH|Classic elements:FIRE,WATER,EARTH,AIR|Sports:SOCCER,TENNIS,GOLF,RUGBY|Follow 'snow':DAY,BALL,MAN,FLAKE",
+        "Kitchen items:FORK,KNIFE,PLATE,MUG|Sports:SOCCER,GOLF,RUGBY,BOXING|Weather:RAIN,SNOW,WIND,HAIL|Follow 'table':SPOON,TENNIS,CLOTH,SALT",
+        "Colors:RED,GREEN,BLACK,YELLOW|Body parts:HAND,HEAD,NOSE,ELBOW|In a classroom:DESK,BOOK,PEN,RULER|___ print:BLUE,FOOT,NEWS,VOICE",
     ]
+
+    // One string per puzzle: "WORD~home~mimic|WORD~home~mimic".
+private static let decoyRaw: [String] = [
+        "BERRY~Follow 'black'~Fruits|BIRD~Follow 'black'~Birds",
+        "BULL~Words after 'red'~Farm animals|CARPET~Words after 'red'~Living-room furniture",
+        "PINE~Follow 'apple'~Trees|PIE~Follow 'apple'~Desserts",
+        "METAL~Follow 'heavy'~Precious metals|RAIN~Follow 'heavy'~Weather",
+        "BUTTER~___ fly~Dairy products|HOUSE~___ fly~Insects",
+        "POTATO~Follow 'sweet'~Vegetables|HEART~Follow 'sweet'~Shapes",
+        "CRAB~___ cake~Ocean animals|PAN~___ cake~Kitchen items",
+        "CHAIR~Follow 'arm'~Furniture|PIT~Follow 'arm'~Body parts",
+        "BULL~___ dog~Farm animals|WATCH~___ dog~Accessories",
+        "BAND~Follow 'rock'~Music genres|POOL~Follow 'rock'~Bodies of water",
+        "SCIENTIST~Follow 'mad'~Jobs|COW~Follow 'mad'~Farm animals",
+        "DAY~Follow 'snow'~Holidays|BALL~Follow 'snow'~Sports",
+        "SPOON~Follow 'table'~Kitchen items|TENNIS~Follow 'table'~Sports",
+        "BLUE~___ print~Colors|FOOT~___ print~Body parts",
+    ]
+
+    static let all: [ConnectionsPuzzle] = raw.map { line in
+        let groups = line.components(separatedBy: "|").enumerated().map { idx, part in
+            let kv = part.split(separator: ":", maxSplits: 1)
+            return ConnectionsGroup(category: String(kv[0]),
+                                    words: kv[1].components(separatedBy: ","),
+                                    level: idx)
+        }
+        return ConnectionsPuzzle(groups: groups)
+    }
+
+    static let decoys: [[ConnectionsDecoy]] = decoyRaw.map { line in
+        line.components(separatedBy: "|").map { entry in
+            let parts = entry.components(separatedBy: "~")
+            return ConnectionsDecoy(word: parts[0], home: parts[1], mimic: parts[2])
+        }
+    }
 
     static func daily(date: Date = Date()) -> ConnectionsPuzzle {
         let day = Int(date.timeIntervalSince1970 / 86400)
@@ -140,7 +126,6 @@ struct ConnectionsView: View {
     @State private var message = ""
     @State private var finished = false
     @State private var won = false
-    @State private var proMode = false
     @State private var access: PremiumSnapshot
 
     init(selectedDate: Binding<Date>) {
@@ -168,29 +153,8 @@ struct ConnectionsView: View {
             Spacer(minLength: 0)
 
             if access.canPlay {
-                VStack(spacing: 12) {
-                    modeToggle
-                    if proMode && !access.isPro {
-                        // Item D: Hard is visible but BLOCKED for
-                        // non-Pro — the perks card sits ON TOP of the
-                        // puzzle (above it, same screen) and the
-                        // puzzle itself renders underneath, dimmed
-                        // and non-interactive. A ScrollView keeps
-                        // card + board reachable on smaller phones.
-                        ScrollView {
-                            VStack(spacing: 12) {
-                                ProPerksCard {
-                                    PremiumAccess.buyProTestPurchase()
-                                    refreshAccess()
-                                }
-                                blockedBoard
-                            }
-                        }
-                    } else {
-                        gameGroup
-                    }
-                }
-                .padding(.horizontal)
+                gameGroup
+                    .padding(.horizontal)
             } else {
                 ProLockView(gameTitle: "Group Four") {
                     PremiumAccess.buyProTestPurchase()
@@ -212,47 +176,6 @@ struct ConnectionsView: View {
     }
 
     /// Title at the very top (where the date used to be).
-    /// Normal / Hard switch (Item D presentation; Hard is the Pro
-    /// decoy set). In every Hard puzzle the final group hides 2 words
-    /// that look like they belong to another group in the same puzzle
-    /// (the audited decoy table lives in ProGames.swift). Hard
-    /// progress is saved separately from the Normal board. Non-Pro
-    /// users can open Hard and see the puzzle, blocked (see
-    /// blockedBoard); Pro owners play it normally.
-    private var modeToggle: some View {
-        VStack(spacing: 6) {
-            Picker("Puzzle set", selection: $proMode) {
-                Text("Normal").tag(false)
-                Text("Hard").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: proMode) { _, _ in loadGame() }
-            if proMode {
-                Text("Hard: the last group hides 2 decoys — words that look like they belong elsewhere.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-        }
-    }
-
-    /// The Hard board as a non-Pro user sees it: the real puzzle,
-    /// rendered visible yet non-interactive — input disabled, dimmed
-    /// and softened, with a lock chip over it. The perks card above
-    /// it (in the body) carries the upgrade pitch and purchase.
-    private var blockedBoard: some View {
-        gameGroup
-            .disabled(true)
-            .opacity(0.5)
-            .blur(radius: 1.2)
-            .overlay {
-                Label("Pro only", systemImage: "lock.fill")
-                    .font(.caption.bold())
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .glassSurface(cornerRadius: 999)
-            }
-    }
-
     private var gameGroup: some View {
         VStack(spacing: 12) {
             Text("Create four groups of four · Mistakes left: \(max(0, 4 - mistakes))")
@@ -336,25 +259,20 @@ struct ConnectionsView: View {
         saveProgress()
         if finished {
             GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
-                               game: proMode ? "Group Four Pro" : "Group Four",
+                               game: "Group Four",
                                detail: won ? "Solved" : "Out of mistakes",
                                won: won)
-            if !proMode {
-                // Finished: today's remaining Group Four reminders are cancelled.
-                // (Pro boards don't drive the standard board's reminders.)
-                ReminderScheduler.cancelRemainingToday(for: .groupFour)
-                ReminderScheduler.sync()
-            }
+            // Finished: today's remaining Group Four reminders are cancelled.
+            ReminderScheduler.cancelRemainingToday(for: .groupFour)
+            ReminderScheduler.sync()
         }
     }
 
     /// Loads the puzzle for the selected date, restoring that date's
     /// solved groups / mistakes if it was already played.
     private func loadGame() {
-        puzzle = proMode ? ProConnectionsPuzzles.daily(date: selectedDate)
-                         : ConnectionsPuzzles.daily(date: selectedDate)
-        let saved = proMode ? ProConnectionsProgress.load(date: selectedDate, puzzle: puzzle)
-                            : ConnectionsProgress.load(date: selectedDate, puzzle: puzzle)
+        puzzle = ConnectionsPuzzles.daily(date: selectedDate)
+        let saved = ConnectionsProgress.load(date: selectedDate, puzzle: puzzle)
         if let saved {
             solved = saved.solved
             remaining = saved.remaining
@@ -370,18 +288,16 @@ struct ConnectionsView: View {
     }
 
     private func saveProgress() {
-        if proMode {
-            ProConnectionsProgress.save(date: selectedDate, solved: solved, remaining: remaining,
-                                        mistakes: mistakes, finished: finished, won: won)
-        } else {
-            ConnectionsProgress.save(date: selectedDate, solved: solved, remaining: remaining,
-                                     mistakes: mistakes, finished: finished, won: won)
-        }
+        ConnectionsProgress.save(date: selectedDate, solved: solved, remaining: remaining,
+                                 mistakes: mistakes, finished: finished, won: won)
     }
 }
 
-/// Per-date Group Four progress, keyed "connections.<yyyy-MM-dd>.*".
-/// Solved groups are stored by category name and re-matched to the date's puzzle.
+/// Per-date Group Four progress, keyed "connections2.<yyyy-MM-dd>.*"
+/// (bumped at the decoy fold, 2026-12-02: the old "connections."
+/// keys hold retired standard-set state whose remaining words do
+/// not belong to these puzzles). Solved groups are stored by
+/// category name and re-matched to the date's puzzle.
 enum ConnectionsProgress {
     struct Saved {
         let solved: [ConnectionsGroup]
@@ -391,7 +307,7 @@ enum ConnectionsProgress {
         let won: Bool
     }
     private static func key(_ field: String, date: Date) -> String {
-        "acct.\(AuthManager.currentStorageKey).connections.\(GameCalendar.key(for: date)).\(field)"
+        "acct.\(AuthManager.currentStorageKey).connections2.\(GameCalendar.key(for: date)).\(field)"
     }
     static func load(date: Date, puzzle: ConnectionsPuzzle) -> Saved? {
         let d = UserDefaults.standard
