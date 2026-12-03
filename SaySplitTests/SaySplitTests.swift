@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import UIKit
 @testable import SaySplit
 
 final class SaySplitTests: XCTestCase {
@@ -781,6 +783,66 @@ final class SaySplitTests: XCTestCase {
         let encoded = try? JSONEncoder().encode(oneHit)
         let roundTripped = encoded.flatMap { try? JSONDecoder().decode(SevenSkiesFlight.self, from: $0) }
         XCTAssertEqual(roundTripped, oneHit)
+    }
+
+    /// Plane visibility (user, Build 411: "bring back the
+    /// plane"): the sprite's code existed and ran — but the
+    /// white fuselage on the pale sky read as GONE. This test
+    /// proves the plane actually PAINTS: it rasterises the
+    /// sprite over the flight sky gradient with ImageRenderer
+    /// and counts the dark-slate pixels (outline, cockpit,
+    /// deepened metal, shadow) inside the plane's bounding box,
+    /// for every ladder stage. A sprite that draws nothing — or
+    /// washes out — fails here, not on the user's phone.
+    @MainActor
+    func testSevenSkiesPlaneActuallyRenders() {
+        for stage in 0...5 {
+            let view = Canvas { ctx, size in
+                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
+                    Gradient(colors: [Color(red: 0.62, green: 0.78, blue: 0.90),
+                                      Color(red: 0.83, green: 0.90, blue: 0.96)]),
+                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+                PlaneSprite.draw(&ctx, center: CGPoint(x: size.width / 2, y: size.height / 2),
+                                 stage: stage, bank: 0, now: 0, reduceMotion: true)
+            }
+            .frame(width: 200, height: 120)
+
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            guard let image = renderer.uiImage, let cg = image.cgImage else {
+                XCTFail("stage \(stage): ImageRenderer produced no image")
+                continue
+            }
+            let width = cg.width
+            let height = cg.height
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            guard let bitmap = CGContext(
+                data: &pixels, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else {
+                XCTFail("stage \(stage): could not create a bitmap context")
+                continue
+            }
+            bitmap.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+            // The plane's box: centre ± ~45pt horizontally,
+            // ± ~25pt vertically (at 2x: ±90 / ±50 px).
+            var dark = 0
+            let cx = width / 2
+            let cy = height / 2
+            for y in max(0, cy - 50)..<min(height, cy + 50) {
+                for x in max(0, cx - 90)..<min(width, cx + 90) {
+                    let i = (y * width + x) * 4
+                    if pixels[i] < 110 && pixels[i + 1] < 150 && pixels[i + 2] < 180 {
+                        dark += 1
+                    }
+                }
+            }
+            XCTAssertGreaterThan(dark, 60,
+                                 "stage \(stage): the plane must paint a readable dark edge against the sky (found \(dark) dark pixels)")
+        }
     }
 
     /// Progression per 100 points (user's order, 2026-12-02:

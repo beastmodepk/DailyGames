@@ -462,6 +462,25 @@ check("Seven Skies: Rare catches % excludes storm cells from numerator AND denom
       "sched.filter { $0.tier >= 40 && $0.tier != 60 }" in skies_src
       and "flight.caughtIndices.filter { sched[$0].tier >= 40 && sched[$0].tier != 60 }" in skies_src,
       "")
+# Bring back the plane (user, Build 411): the sprite was drawn
+# every frame but READ as gone — white fuselage + pale metal +
+# a 0.65-strength outline over a pale sky gradient is no
+# contrast at stage 0. The sprite now carries a slate drop
+# shadow, deepened metal, a full-strength outline and a 1.2x
+# scale; it is drawn LAST in the flight canvas (over the
+# phenomena); and a rasterising unit test counts real non-sky
+# pixels for every stage — rendering is proven, not presumed.
+_flight_blk = skies_src.split("struct SevenSkiesFlightView")[1]
+check("Seven Skies: the plane actually renders — drop shadow + deepened metal + full outline on the sprite, drawn last in the flight canvas, rasterising pixel-count unit test for all stages",
+      "shadow.fill(fuselage, with: .color(slate.opacity(0.22)))" in skies_src
+      and "Color(red: 0.42, green: 0.55, blue: 0.66)" in skies_src
+      and "ctx.stroke(fuselage, with: .color(slate), lineWidth: 1.6)" in skies_src
+      and "ctx.scaleBy(x: 1.2, y: 1.2)" in skies_src
+      and _flight_blk.index("drawPhenomenon(&context, p, center:")
+          < _flight_blk.index("PlaneSprite.draw(&context, center: planePoint")
+      and "testSevenSkiesPlaneActuallyRenders" in tests_src
+      and "ImageRenderer" in tests_src,
+      "")
 # Drawn plane + progression + personal best (user, 2026-12-02):
 # PlaneSprite replaces the emoji; the 6-stage ladder (SCORE ->
 # stage -> speed x1.0..x1.5 — per 100 points since the user's

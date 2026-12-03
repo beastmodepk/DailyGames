@@ -402,15 +402,42 @@ final class SevenSkiesEngine: ObservableObject {
 /// (SevenSkiesProgression): contrail → slate-teal livery → twin
 /// contrails → glow → gold jets. Drawn around `center`; `bank`
 /// is radians, positive = nose down (diving to a lower lane).
+///
+/// VISIBILITY (user, Build 411: "bring back the plane"): the
+/// sprite WAS drawn every frame — but a white fuselage with
+/// pale sky-toned metal over a pale sky gradient has almost no
+/// contrast at stage 0 (no contrail, glow or livery yet), so on
+/// the phone it read as GONE. The sprite now carries a soft
+/// drop shadow, a deepened metal and a full-strength outline,
+/// and is drawn a touch larger — it cannot wash out against
+/// the sky at any stage. testSevenSkiesPlaneActuallyRenders
+/// rasterises it and counts real non-sky pixels to prove it.
 enum PlaneSprite {
     static func draw(_ context: inout GraphicsContext, center: CGPoint,
                      stage: Int, bank: Double, now: Double, reduceMotion: Bool) {
         var ctx = context
         ctx.translateBy(x: center.x, y: center.y)
         ctx.rotate(by: .radians(bank))
+        ctx.scaleBy(x: 1.2, y: 1.2)
 
         let slate = Color(red: 0.31, green: 0.50, blue: 0.60)   // #4E8098
-        let plainMetal = Color(red: 0.62, green: 0.70, blue: 0.78)
+        let plainMetal = Color(red: 0.42, green: 0.55, blue: 0.66)
+
+        // The fuselage path, built once: the drop shadow below
+        // fills it first, the body fill further down reuses it.
+        var fuselage = Path()
+        fuselage.move(to: CGPoint(x: -27, y: -1))
+        fuselage.addQuadCurve(to: CGPoint(x: 24, y: -4), control: CGPoint(x: 2, y: -9))
+        fuselage.addQuadCurve(to: CGPoint(x: 28, y: 1), control: CGPoint(x: 28, y: -3))
+        fuselage.addQuadCurve(to: CGPoint(x: -27, y: 4), control: CGPoint(x: 0, y: 8))
+        fuselage.closeSubpath()
+
+        // Drop shadow: the fuselage silhouette in slate, offset
+        // down-right — the edge that keeps the white body
+        // readable against the pale sky at every stage.
+        var shadow = ctx
+        shadow.translateBy(x: 2, y: 3)
+        shadow.fill(fuselage, with: .color(slate.opacity(0.22)))
 
         // Glow (stage 4+): a soft halo behind everything.
         if stage >= 4 {
@@ -460,15 +487,12 @@ enum PlaneSprite {
         fin.closeSubpath()
         ctx.fill(fin, with: .color(stage >= 2 ? slate : plainMetal))
 
-        // Fuselage: a smooth side-on teardrop, nose at +x.
-        var body = Path()
-        body.move(to: CGPoint(x: -27, y: -1))
-        body.addQuadCurve(to: CGPoint(x: 24, y: -4), control: CGPoint(x: 2, y: -9))
-        body.addQuadCurve(to: CGPoint(x: 28, y: 1), control: CGPoint(x: 28, y: -3))
-        body.addQuadCurve(to: CGPoint(x: -27, y: 4), control: CGPoint(x: 0, y: 8))
-        body.closeSubpath()
-        ctx.fill(body, with: .color(.white))
-        ctx.stroke(body, with: .color(slate.opacity(0.65)), lineWidth: 1.2)
+        // Fuselage: the smooth side-on teardrop built above,
+        // nose at +x — white fill, FULL-strength slate outline
+        // (the washed-out 0.65 outline was part of the
+        // invisibility problem).
+        ctx.fill(fuselage, with: .color(.white))
+        ctx.stroke(fuselage, with: .color(slate), lineWidth: 1.6)
 
         // Livery stripe (stage 2+).
         if stage >= 2 {
