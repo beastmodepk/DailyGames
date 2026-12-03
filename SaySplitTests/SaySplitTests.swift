@@ -1201,6 +1201,109 @@ final class SaySplitTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "acct.guest.premium.playedDates"), "2026-12-03")
     }
 
+    // MARK: - Odd One (ported from the Muse prototype)
+
+    func testOddOnePuzzleAudit() {
+        // 14 authored puzzles; each has exactly 4 group words and
+        // an impostor that is NOT one of them; all five words
+        // unique; connection + fake connection present.
+        XCTAssertEqual(OddOneData.puzzles.count, 14)
+        for puzzle in OddOneData.puzzles {
+            XCTAssertEqual(puzzle.group.count, 4, puzzle.connection)
+            XCTAssertFalse(puzzle.group.contains(puzzle.impostor), puzzle.impostor)
+            XCTAssertEqual(Set(puzzle.group + [puzzle.impostor]).count, 5, puzzle.connection)
+            XCTAssertFalse(puzzle.connection.isEmpty)
+            XCTAssertFalse(puzzle.fakeConnection.isEmpty)
+        }
+    }
+
+    func testOddOneRotation() {
+        // abs(dayNumber) % 14 — 2026-11-30 is dayNumber 20787 → 11.
+        let d = { (day: Int) in Date(timeIntervalSince1970: TimeInterval(day * 86400 + 43200)) }
+        XCTAssertEqual(OddOneData.puzzleIndex(date: d(20787)), 11)
+        XCTAssertEqual(OddOneData.daily(date: d(20787)).impostor, "Monsoon")
+        XCTAssertEqual(OddOneData.daily(date: d(20788)).impostor, "Bamboo")
+        XCTAssertEqual(OddOneData.daily(date: d(20790)).impostor, "Pluto")
+        XCTAssertEqual(OddOneData.daily(date: d(20812)).impostor, "Switzerland")
+    }
+
+    func testOddOneWordOrderParityWithMuse() {
+        // Fixtures generated from the Muse testbed itself
+        // (hashString + seededShuffle over "<date>|oddOne"): the
+        // Swift FNV-1a + mulberry32 shuffle must reproduce the
+        // exact per-date word order.
+        let fixtures: [(String, Int, [String])] = [
+            ("2026-11-30", 11, ["Spring", "Summer", "Winter", "Monsoon", "Autumn"]),
+            ("2026-12-01", 12, ["Bamboo", "Maple", "Oak", "Pine", "Birch"]),
+            ("2026-12-02", 13, ["Arizona", "Alaska", "California", "Texas", "Florida"]),
+            ("2026-12-03", 0, ["Mars", "Pluto", "Mercury", "Venus", "Jupiter"]),
+            ("2026-12-25", 8, ["Switzerland", "Italy", "France", "Spain", "Germany"]),
+            ("2027-01-15", 1, ["Violin", "Cello", "Double Bass", "Guitar", "Viola"]),
+        ]
+        for (dateKey, index, expected) in fixtures {
+            let puzzle = OddOneData.puzzles[index]
+            let words = SeededShuffle.shuffle(puzzle.group + [puzzle.impostor],
+                                              seed: SeededShuffle.fnv1a("\(dateKey)|oddOne"))
+            XCTAssertEqual(words, expected, dateKey)
+        }
+    }
+
+    func testOddOneScoring() {
+        var state = OddOneDayState(puzzleIndex: 0)
+        XCTAssertEqual(state.points, 0)
+        XCTAssertFalse(state.decided)
+        state.picked = "Pluto"; state.solved = true
+        XCTAssertEqual(state.points, 100)
+        state.solved = false
+        XCTAssertEqual(state.points, 0)
+    }
+
+    // MARK: - Twin Two (ported from the Muse prototype)
+
+    func testTwinTwoPromptParityWithRareSix() {
+        // Twin Two's prompt index = dayNumber % 14, which is also
+        // the FIRST prompt of the day's Rare Six six.
+        for day in [20787, 20788, 20800, 20812, 21000] {
+            let date = Date(timeIntervalSince1970: TimeInterval(day * 86400 + 43200))
+            XCTAssertEqual(TwinTwoData.promptIndex(date: date), day % 14)
+            XCTAssertEqual(TwinTwoData.dailyPrompt(date: date).prompt,
+                           RareSixData.dailyPrompts(date: date).first?.prompt)
+        }
+    }
+
+    func testTwinTwoMatcher() {
+        let bank = RareSixData.all[1].bank  // stringed instruments
+        // Exact + alias.
+        if case .matched(let e) = TwinTwoMatcher.match("Guitar", in: bank) {
+            XCTAssertEqual(e.canonical, "Guitar"); XCTAssertEqual(e.tier.points, 10)
+        } else { XCTFail("Guitar must match exactly") }
+        if case .matched(let e) = TwinTwoMatcher.match("bass", in: bank) {
+            XCTAssertEqual(e.canonical, "Double Bass")
+        } else { XCTFail("the Bass alias must match Double Bass") }
+        // Guarded fuzzy: one edit, first letter kept.
+        if case .matched(let e) = TwinTwoMatcher.match("Guitarr", in: bank) {
+            XCTAssertEqual(e.canonical, "Guitar")
+        } else { XCTFail("Guitarr must fuzzy-match Guitar") }
+        // Ambiguous fuzzy: "Lure" is one edit from both Lyre and
+        // Lute — refused as ambiguous, never silently first-hit.
+        XCTAssertEqual(TwinTwoMatcher.match("Lure", in: bank), .ambiguous)
+        // Unknown + too-short-to-fuzzy.
+        XCTAssertEqual(TwinTwoMatcher.match("Banana", in: bank), .none)
+        XCTAssertEqual(TwinTwoMatcher.match("Oud", in: bank), .matched(bank.first { $0.canonical == "Oud" }!))
+    }
+
+    func testTwinTwoScoring() {
+        var state = TwinTwoDayState(promptIndex: 0)
+        XCTAssertFalse(state.finished)
+        state.results.append(TwinTwoResult(given: "Guitar", matched: "Guitar", tier: 10))
+        XCTAssertEqual(state.total, 10)
+        XCTAssertFalse(state.finished)
+        state.results.append(TwinTwoResult(given: "Nyckelharpa", matched: "Nyckelharpa", tier: 100))
+        XCTAssertEqual(state.total, 110)
+        XCTAssertTrue(state.finished)
+        XCTAssertLessThanOrEqual(state.total, TwinTwoData.maxTotal)
+    }
+
     func testProHardDailySelectionMirrorsMuse() {
         // Muse testbed: abs(dayNumber * 31 + 202) % 195 over the same
         // bank order. 2026-11-30 is dayNumber 20787 and deals MAGNA.
