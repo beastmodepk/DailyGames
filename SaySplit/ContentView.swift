@@ -172,10 +172,21 @@ extension View {
     /// through this single helper so the treatment can never
     /// drift per game; the layout tests measure through it too.
     func gameTabChrome(top: CGFloat, bottom: CGFloat) -> some View {
+        // ORDER IS THE FIX (measured in CI, 2026-12-03): the
+        // padding must come FIRST and ignoresSafeArea LAST.
+        // With the order reversed (ignoresSafeArea inside,
+        // padding outside) the outer padding view still respects
+        // the safe area, so the content starts at the safe-area
+        // top AND THEN takes the full resolved inset as padding
+        // — the safe area counted twice, the pager a measured
+        // 68pt below the safe-area top instead of 6. With this
+        // order the whole padded view extends to the window's
+        // edges and the padding (the resolved inset, safe area
+        // + topGap) is the ONLY offset: pager gap == topGap.
         self
-            .ignoresSafeArea(edges: [.top, .bottom])
             .padding(.top, top)
             .padding(.bottom, bottom)
+            .ignoresSafeArea(edges: [.top, .bottom])
     }
 }
 
