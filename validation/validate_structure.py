@@ -697,8 +697,9 @@ check("Rare Six audited fixes: Cat @10 in fish-eaters, Eagle absent; Nachos @25 
       and not any(a["answer"] == "Arepas" or "Arepas" in a["aliases"] for a in corn)
       and "Cornflakes" in corn_map.get("Corn Flakes", {}).get("aliases", []),
       "")
-check("Rare Six rotation anchor: prompt index 11 = 'Name a colour someone might paint a bedroom wall' (2026-11-30, dayNumber 20787 % 14)",
-      len(r6_banks) == 66 and r6_banks[11][0] == "Name a colour someone might paint a bedroom wall", "")
+check("Rare Six bank order anchor: the original 14 keep their indices (index 11 = 'Name a colour someone might paint a bedroom wall') — the deal's parity fixtures are indexed against this order",
+      len(r6_banks) == 66 and r6_banks[11][0] == "Name a colour someone might paint a bedroom wall"
+      and r6_banks[0][0] == "Name a country where cars drive on the left-hand side of the road", "")
 
 r6_src = open(os.path.join(ROOT, "SaySplit", "RareSixGame.swift")).read()
 check("Rare Six wiring: opt-in case (title, timed-game summary, OFF default), tab, deep link, widget status row, own progress keys, 6 prompts / 600 max",
@@ -711,6 +712,16 @@ check("Rare Six wiring: opt-in case (title, timed-game summary, OFF default), ta
       and "RareSixProgress.load" in daily_src
       and "raresix" in r6_src and "promptsPerDay = 6" in r6_src
       and "maxTotal = 600" in r6_src,
+      "")
+check("Rare Six deal (2026-12-03): seeded block deal — 11-day blocks, FNV-1a 'raresix-block-<b>' seeded shuffle of the whole bank, boundary repair against the previous block, daily indices dealt 6/day; NO sliding window remains; parity fixtures + rolling-window proof in the unit tests",
+      "static let blockDays = 11" in r6_src
+      and "static func blockPermutation" in r6_src
+      and "repairPermutation" in r6_src
+      and "static func dailyPromptIndices" in r6_src
+      and 'SeededShuffle.fnv1a("raresix-block-\\(b)")' in r6_src
+      and "abs(day) % all.count" not in r6_src
+      and "func testRareSixDealFixtures" in tests_src
+      and "func testRareSixDealNoRepeatWithinTenDays" in tests_src,
       "")
 
 # Answer entry (2026-12-02 rebuild — the user's own direction:
@@ -1379,8 +1390,8 @@ check("Odd One engine: rotation abs(dayNumber) % 14, FNV-1a + mulberry32 seeded 
       and ".oddone.recorded." in odd_src
       and "testOddOneWordOrderParityWithMuse" in tests_src,
       "")
-check("Twin Two engine: prompt index ((day % 14) + 14) % 14 over the Rare Six bank set (banks shared, not copied), max 200, Muse matcher with the three slot-preserving refusals verbatim (ambiguous / unknown / duplicate by canonical), own progress + recorded keys",
-      "((day % count) + count) % count" in twin_src
+check("Twin Two engine: prompt = the day's FIRST dealt prompt of the Rare Six block deal (banks shared, not copied), max 200, Muse matcher with the three slot-preserving refusals verbatim (ambiguous / unknown / duplicate by canonical), own progress + recorded keys",
+      "RareSixData.dailyPromptIndices(date: date)[0]" in twin_src
       and "RareSixData.all[promptIndex(date: date)]" in twin_src
       and "static let maxTotal = 200" in twin_src
       and "That could match more than one answer — be a little more specific." in twin_src

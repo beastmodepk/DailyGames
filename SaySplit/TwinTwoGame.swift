@@ -10,9 +10,10 @@ import SwiftUI
 //
 // The banks are the Rare Six bank set verbatim (TWIN_TWO_PROMPTS
 // == RARE_SIX_PROMPTS in the Muse testbed — same prompts, answers,
-// tiers and aliases), and the daily prompt is prompt index =
-// dayNumber % 14 — which is also the FIRST prompt of the day's
-// Rare Six six (their rotation starts at the same index).
+// tiers and aliases), and the daily prompt is the FIRST prompt of
+// the day's Rare Six six under the shared seeded block deal (see
+// RareSixData) — so Twin Two inherits the enlarged bank and the
+// no-repeat-within-10-days guarantee with it.
 //
 // Matching is the Muse testbed's matchRareSixAnswer exactly:
 // exact/alias first (case, whitespace and punctuation normalised),
@@ -34,13 +35,12 @@ enum TwinTwoData {
     static let answersPerDay = 2
     static let maxTotal = 200
 
-    /// The day's prompt index: ((dayNumber % 14) + 14) % 14 — the
-    /// Muse testbed's twinTwoPromptIndexFor, over the Rare Six
-    /// prompt set.
+    /// The day's prompt index: the FIRST index of the day's
+    /// Rare Six deal (RareSixData.dailyPromptIndices) — Twin Two
+    /// draws from the same seeded block system, defined as the
+    /// day's first dealt prompt, identical on both platforms.
     static func promptIndex(date: Date) -> Int {
-        let day = Int(date.timeIntervalSince1970 / 86400)
-        let count = RareSixData.all.count
-        return ((day % count) + count) % count
+        RareSixData.dailyPromptIndices(date: date)[0]
     }
 
     static func dailyPrompt(date: Date) -> RareSixPrompt {

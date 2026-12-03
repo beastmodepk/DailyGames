@@ -17,8 +17,10 @@ import SwiftUI
 // user spotted the repeats), embedded here and exported to
 // ~/workspace/word-games-banks/rare-six-bank.json, which the Muse
 // testbed embeds — one bank, both platforms. Daily
-// selection mirrors the Muse testbed: start = dayNumber % 14,
-// then six consecutive prompts, wrapping. Progress is keyed
+// selection mirrors the Muse testbed: the seeded block deal
+// (see RareSixData.blockPermutation — a block of 11 days deals
+// the whole bank once, boundary-repaired so no prompt repeats
+// within any rolling 10-day window). Progress is keyed
 // "raresix.<yyyy-MM-dd>" per account + date.
 
 struct RareSixPrompt: Equatable {
@@ -104,12 +106,99 @@ enum RareSixData {
         RareSixPrompt(prompt: $0.0, bank: BankParser.parse($0.1))
     }
 
-    /// The day's six prompts: start at dayNumber % count and take
-    /// six in a row, wrapping to the start of the set.
-    static func dailyPrompts(date: Date) -> [RareSixPrompt] {
+    /// Days per deal block: the whole bank (66 prompts) dealt
+    /// six a day = 11 days per block.
+    static let blockDays = 11
+
+    private static var cachedBlock: (block: Int, permutation: [Int])?
+
+    /// The block's final permutation of bank indices. Block 0 is
+    /// the plain seeded shuffle; every later block is that
+    /// block's seeded shuffle BOUNDARY-REPAIRED against the
+    /// previous block's final permutation (see
+    /// repairPermutation), so the chain is computed forward from
+    /// block 0 — a shuffle plus a short repair scan per block —
+    /// and the latest block is cached for repeat calls.
+    static func blockPermutation(_ block: Int) -> [Int] {
+        guard block >= 0 else {
+            // Pre-1970 dates never occur in the app (the pager
+            // reaches back five days); the deal is defined for
+            // dayNumber >= 0.
+            return SeededShuffle.shuffle(Array(0..<all.count),
+                                         seed: SeededShuffle.fnv1a("raresix-block-\(block)"))
+        }
+        if let cachedBlock, cachedBlock.block == block {
+            return cachedBlock.permutation
+        }
+        var previous: [Int]?
+        var start = 0
+        if let cachedBlock, cachedBlock.block < block {
+            previous = cachedBlock.permutation
+            start = cachedBlock.block + 1
+        }
+        var permutation: [Int] = []
+        for b in start...block {
+            let base = SeededShuffle.shuffle(Array(0..<all.count),
+                                             seed: SeededShuffle.fnv1a("raresix-block-\(b)"))
+            permutation = previous.map { repairPermutation(base, previous: $0) } ?? base
+            previous = permutation
+        }
+        cachedBlock = (block, permutation)
+        return permutation
+    }
+
+    /// The boundary repair (deterministic — the same scan order
+    /// on both platforms, so the permutations are identical):
+    /// for each of the new block's first nine days (day j), any
+    /// dealt prompt that the previous block dealt on its days
+    /// j+2...10 — the prompts within nine days of it — is
+    /// swapped with the nearest later prompt that is not itself
+    /// in conflict for day j and whose own day creates no new
+    /// conflict. After the repair, a prompt dealt on the
+    /// previous block's last days cannot reappear until it is
+    /// at least ten days later: NO prompt repeats within any
+    /// rolling 10-day window, across block boundaries included.
+    private static func repairPermutation(_ permutation: [Int], previous: [Int]) -> [Int] {
+        func conflictSet(day j: Int) -> Set<Int> {
+            Set(previous[((j + 2) * promptsPerDay)...])
+        }
+        var out = permutation
+        for i in 0..<((blockDays - 2) * promptsPerDay) {
+            let j = i / promptsPerDay
+            let conflicts = conflictSet(day: j)
+            guard conflicts.contains(out[i]) else { continue }
+            var swapped = false
+            for k in (i + 1)..<out.count {
+                if conflicts.contains(out[k]) { continue }
+                let kj = k / promptsPerDay
+                if kj < blockDays - 2 && conflictSet(day: kj).contains(out[i]) { continue }
+                out.swapAt(i, k)
+                swapped = true
+                break
+            }
+            if !swapped {
+                for k in (i + 1)..<out.count where !conflicts.contains(out[k]) {
+                    out.swapAt(i, k)
+                    break
+                }
+            }
+        }
+        return out
+    }
+
+    /// The day's six prompt indices, in deal order.
+    static func dailyPromptIndices(date: Date) -> [Int] {
         let day = Int(date.timeIntervalSince1970 / 86400)
-        let start = abs(day) % all.count
-        return (0..<promptsPerDay).map { all[(start + $0) % all.count] }
+        let block = day >= 0 ? day / blockDays : (day - (blockDays - 1)) / blockDays
+        let offset = day - block * blockDays
+        let permutation = blockPermutation(block)
+        let start = offset * promptsPerDay
+        return Array(permutation[start..<(start + promptsPerDay)])
+    }
+
+    /// The day's six prompts, in deal order.
+    static func dailyPrompts(date: Date) -> [RareSixPrompt] {
+        dailyPromptIndices(date: date).map { all[$0] }
     }
 }
 

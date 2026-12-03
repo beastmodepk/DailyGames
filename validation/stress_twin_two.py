@@ -21,9 +21,14 @@ implemented twice:
     Levenshtein, ambiguity counted over canonical sets, day flow
     kept in a plain list.
 
-The day's prompt: index = dayNumber % 14 over the Rare Six set.
+The day's prompt: the FIRST dealt prompt of the day's Rare Six
+six under the shared seeded block deal (2026-12-03 — see the
+Rare Six bed for the deal's full description; Twin Two inherits
+the enlarged 66-prompt bank and the no-repeat guarantee with
+it). Nine parity fixtures from the reference implementation
+pin both engines' prompt picks before the cases run.
 Assertions per case: A and B agree on the prompt (and that it is
-the FIRST prompt of the day's Rare Six six — rotation parity with
+the FIRST prompt of the day's Rare Six six — deal parity with
 Rare Six) and on the outcome (accepted with the same canonical +
 tier, duplicate, ambiguous, or unknown); accepted points equal
 the bank tier; refusals never change state; a finished day has
@@ -164,24 +169,120 @@ class MatcherB:
 
 # ---------------------------------------------------------------- engines
 
-def prompt_index_a(day_number, count):
-    return ((day_number % count) + count) % count
+PROMPTS_PER_DAY = PROMPTS_PER_DAY_RARE_SIX  # the Rare Six deal's name
+
+# ------------------------------------------------------------- the deal
+# The seeded block deal, implemented twice (see the header). The
+# primitives are pinned by the parity fixtures below, which were
+# generated from the reference implementation (the Muse
+# testbed's maths) — if the hash, the PRNG or the shuffle drift
+# in either engine, the fixtures fail before a single case runs.
+
+N_PROMPTS = 66
+BLOCK_DAYS = 11
+
+# dayNumber -> the day's six dealt bank indices (reference values).
+DEAL_FIXTURES = {
+    20779: [22, 62, 56, 14, 51, 58],
+    20787: [43, 54, 53, 1, 61, 18],
+    20789: [5, 38, 12, 52, 59, 3],
+    20790: [51, 28, 62, 56, 0, 57],
+    20791: [44, 15, 16, 33, 58, 26],
+    20800: [47, 13, 52, 12, 2, 43],
+    20801: [33, 15, 57, 56, 58, 0],
+    21000: [37, 4, 7, 33, 40, 65],
+    22000: [59, 34, 12, 44, 29, 39],
+}
 
 
-def prompt_index_b(day_number, count):
-    # Rare Six rotation start: abs(dayNumber) % count — the bed's
-    # day numbers are positive, where the two formulas agree.
-    return abs(day_number) % count
+def fnv1a_a(s):
+    h = 2166136261
+    for ch in s:  # seed strings are pure ASCII
+        h ^= ord(ch)
+        h = (h * 16777619) & 0xFFFFFFFF
+    return h
+
+
+def shuffle_a(items, seed):
+    a = seed & 0xFFFFFFFF
+    arr = list(items)
+    for i in range(len(arr) - 1, 0, -1):
+        a = (a + 0x6D2B79F5) & 0xFFFFFFFF
+        t = a
+        t = ((t ^ (t >> 15)) * (t | 1)) & 0xFFFFFFFF
+        t = t ^ ((t + (((t ^ (t >> 7)) * (t | 61)) & 0xFFFFFFFF))
+                 & 0xFFFFFFFF)
+        j = int((t ^ (t >> 14)) / 4294967296.0 * (i + 1))
+        arr[i], arr[j] = arr[j], arr[i]
+    return arr
+
+
+def _conflicts_a(prev, j):
+    return set(prev[(j + 2) * PROMPTS_PER_DAY:])
+
+
+def _repair_a(perm, prev):
+    out = list(perm)
+    for i in range((BLOCK_DAYS - 2) * PROMPTS_PER_DAY):
+        j = i // PROMPTS_PER_DAY
+        conflicts = _conflicts_a(prev, j)
+        if out[i] not in conflicts:
+            continue
+        swapped = False
+        for k in range(i + 1, N_PROMPTS):
+            if out[k] in conflicts:
+                continue
+            kj = k // PROMPTS_PER_DAY
+            if kj < BLOCK_DAYS - 2 and out[i] in _conflicts_a(prev, kj):
+                continue
+            out[i], out[k] = out[k], out[i]
+            swapped = True
+            break
+        if not swapped:
+            for k in range(i + 1, N_PROMPTS):
+                if out[k] in conflicts:
+                    continue
+                out[i], out[k] = out[k], out[i]
+                swapped = True
+                break
+        if not swapped:
+            raise AssertionError(f"repair failed at position {i}")
+    return out
+
+
+_chain_a = []
+
+
+def block_permutation_a(block):
+    while len(_chain_a) <= block:
+        b = len(_chain_a)
+        base = shuffle_a(range(N_PROMPTS), fnv1a_a(f"raresix-block-{b}"))
+        _chain_a.append(_repair_a(base, _chain_a[b - 1]) if b > 0 else base)
+    return _chain_a[block]
+
+
+def daily_indices_a(day_number):
+    block = day_number // BLOCK_DAYS
+    offset = day_number - block * BLOCK_DAYS
+    perm = block_permutation_a(block)
+    return perm[offset * PROMPTS_PER_DAY:(offset + 1) * PROMPTS_PER_DAY]
+
+
+def prompt_index_a(day_number):
+    return daily_indices_a(day_number)[0]
+
+
+def prompt_index_b(day_number):
+    return daily_indices_b(day_number)[0]
 
 
 def rare_six_first_prompt(banks, day_number):
-    start = abs(day_number) % len(banks)
-    return banks[start][0]
+    return banks[daily_indices_a(day_number)[0]][0]
 
 
 class DayA:
     def __init__(self, banks, day_number):
-        self.prompt, self.bank = banks[prompt_index_a(day_number, len(banks))]
+        self.prompt, self.bank = banks[prompt_index_a(day_number)]
         self.results = []  # (given, canonical, tier)
 
     @property
@@ -206,7 +307,7 @@ class DayA:
 
 class DayB:
     def __init__(self, banks, day_number):
-        self.prompt, bank = banks[prompt_index_b(day_number, len(banks))]
+        self.prompt, bank = banks[prompt_index_b(day_number)]
         self.matcher = MatcherB(bank)
         self.locked = []  # [canonical, tier]
 
@@ -295,6 +396,17 @@ def main():
         print(f"RESULT: FAIL — at case {cases}")
         sys.exit(1)
 
+    # Deal preamble: Twin Two's prompt is the day's FIRST dealt
+    # index — both engines must hit the reference fixtures.
+    for day, expected in DEAL_FIXTURES.items():
+        if prompt_index_a(day) != expected[0]:
+            fail("deal fixture (engine A)",
+                 f"day {day}: {prompt_index_a(day)} != {expected[0]}")
+        if prompt_index_b(day) != expected[0]:
+            fail("deal fixture (engine B)",
+                 f"day {day}: {prompt_index_b(day)} != {expected[0]}")
+    counts["deal fixtures verified"] += len(DEAL_FIXTURES)
+
     while cases < CASES:
         day_number = 20787 + day_no
         day_no += 1
@@ -302,7 +414,7 @@ def main():
         if a.prompt != b.prompt:
             fail("prompt divergence", f"day {day_number}")
         if a.prompt != rare_six_first_prompt(banks, day_number):
-            fail("rare six rotation parity",
+            fail("rare six deal parity",
                  f"day {day_number}: {a.prompt!r}")
         bank = dict(banks)[a.prompt]
 
@@ -400,7 +512,7 @@ def main():
         print(f"  PASS  {name_}  {counts[name_]}")
     print(f"RESULT: PASS — {counts['total']}/5,000 answer checks, "
           f"{counts['days completed']} days completed, "
-          f"pair scoring + rotation parity verified on every case")
+          f"pair scoring + deal parity verified on every case")
     return 0
 
 

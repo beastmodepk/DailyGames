@@ -593,16 +593,57 @@ final class SaySplitTests: XCTestCase {
 
     // MARK: - Rare Six (the timed prompt game)
 
-    /// Rare Six rotation anchor: 2026-11-30 is dayNumber 20787,
-    /// 20787 % 14 = 11, so the day deals prompts 11,12,13,0,1,2 —
-    /// the same six the Muse testbed deals.
-    func testRareSixDailyRotationAnchor() {
-        let date = Date(timeIntervalSince1970: 20787 * 86400 + 3600)
-        let prompts = RareSixData.dailyPrompts(date: date)
-        XCTAssertEqual(prompts.count, 6)
-        XCTAssertEqual(prompts[0].prompt, RareSixData.all[11].prompt)
-        XCTAssertEqual(prompts[3].prompt, RareSixData.all[0].prompt)
-        XCTAssertEqual(prompts[5].prompt, RareSixData.all[2].prompt)
+    /// Rare Six deal fixtures (2026-12-03): the seeded block
+    /// deal's exact dealt indices for a spread of dayNumbers,
+    /// generated from the reference implementation of the deal
+    /// (the Muse testbed's maths — FNV-1a + mulberry32
+    /// Fisher-Yates block permutations with the boundary
+    /// repair). Includes both sides of two block boundaries
+    /// (20789/20790 and 20800/20801). Twin Two's prompt is the
+    /// day's FIRST dealt index.
+    func testRareSixDealFixtures() {
+        let fixtures: [(Int, [Int])] = [
+            (20779, [22, 62, 56, 14, 51, 58]),
+            (20787, [43, 54, 53, 1, 61, 18]),
+            (20789, [5, 38, 12, 52, 59, 3]),
+            (20790, [51, 28, 62, 56, 0, 57]),
+            (20791, [44, 15, 16, 33, 58, 26]),
+            (20800, [47, 13, 52, 12, 2, 43]),
+            (20801, [33, 15, 57, 56, 58, 0]),
+            (21000, [37, 4, 7, 33, 40, 65]),
+            (22000, [59, 34, 12, 44, 29, 39]),
+        ]
+        for (day, expected) in fixtures {
+            let date = Date(timeIntervalSince1970: TimeInterval(day) * 86400 + 43200)
+            XCTAssertEqual(RareSixData.dailyPromptIndices(date: date), expected, "day \(day)")
+            XCTAssertEqual(RareSixData.dailyPrompts(date: date).map { $0.prompt },
+                           expected.map { RareSixData.all[$0].prompt }, "day \(day)")
+            XCTAssertEqual(TwinTwoData.promptIndex(date: date), expected[0], "twin day \(day)")
+        }
+    }
+
+    /// The deal's headline guarantee: across ~27 blocks, EVERY
+    /// rolling 10-day window deals 60 distinct prompts (no
+    /// repeat within any 10 days), and every 11-day block deals
+    /// the whole bank exactly once.
+    func testRareSixDealNoRepeatWithinTenDays() {
+        var stream: [Int] = []
+        for day in 20300..<20600 {
+            let date = Date(timeIntervalSince1970: TimeInterval(day) * 86400 + 43200)
+            stream += RareSixData.dailyPromptIndices(date: date)
+        }
+        XCTAssertEqual(stream.count, 300 * 6)
+        for start in 0..<(300 - 10) {
+            let window = stream[(start * 6)..<((start + 10) * 6)]
+            XCTAssertEqual(Set(window).count, 60, "10-day window starting at stream day \(start)")
+        }
+        // Aligned blocks: 20300 is not a block boundary, so check
+        // whole-bank coverage on the block containing it via the
+        // permutation itself.
+        for block in [1845, 1846, 1870] {
+            XCTAssertEqual(Set(RareSixData.blockPermutation(block)).count, 66,
+                           "block \(block) is a full permutation")
+        }
     }
 
     /// The audited bank fixes (the banks are the audited set):
@@ -619,10 +660,10 @@ final class SaySplitTests: XCTestCase {
         XCTAssertNil(AnswerMatcher.match("Arepas", in: corn.bank))
     }
 
-    /// Rare Six banks: 14 prompts x 36 answers; a day state
+    /// Rare Six banks: 66 prompts x 36 answers; a day state
     /// round-trips and totals are the sum of resolved prompts.
     func testRareSixBasics() {
-        XCTAssertEqual(RareSixData.all.count, 14)
+        XCTAssertEqual(RareSixData.all.count, 66)
         for prompt in RareSixData.all {
             XCTAssertEqual(prompt.bank.count, 36, prompt.prompt)
         }
@@ -1261,11 +1302,12 @@ final class SaySplitTests: XCTestCase {
     // MARK: - Twin Two (ported from the Muse prototype)
 
     func testTwinTwoPromptParityWithRareSix() {
-        // Twin Two's prompt index = dayNumber % 14, which is also
-        // the FIRST prompt of the day's Rare Six six.
+        // Twin Two's prompt is the FIRST prompt of the day's
+        // Rare Six six under the shared seeded block deal.
         for day in [20787, 20788, 20800, 20812, 21000] {
             let date = Date(timeIntervalSince1970: TimeInterval(day * 86400 + 43200))
-            XCTAssertEqual(TwinTwoData.promptIndex(date: date), day % 14)
+            XCTAssertEqual(TwinTwoData.promptIndex(date: date),
+                           RareSixData.dailyPromptIndices(date: date)[0])
             XCTAssertEqual(TwinTwoData.dailyPrompt(date: date).prompt,
                            RareSixData.dailyPrompts(date: date).first?.prompt)
         }
