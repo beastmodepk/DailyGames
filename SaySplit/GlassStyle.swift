@@ -1,201 +1,163 @@
 import SwiftUI
 
-/// The modern design system (user-approved revamp, 2026-12-03 —
-/// the HTML preview he signed off, applied app-wide). The old
-/// look — flat bordered slabs on a system background — is gone:
-///   • Backdrop: near-black #0A0C10 with a faint radial glow of
-///     the accent at the top (see AppBackdrop).
-///   • Surfaces: translucent GLASS — white ~5% fill, hairline
-///     white ~8% borders, generous radii (20–24 on cards) — via
-///     `glassSurface`, which on iOS 26 renders the native Liquid
-///     Glass and elsewhere the same recipe by hand.
-///   • Accent: a GRADIENT, slate-teal lifted — #6FB3CE →
-///     #4E8098 — on primary buttons, the MENU orb, the Pro card
-///     tint and the progress bar.
-///   • Keys and tiles: subtle top-down gradient fills, radius
-///     ~12–13, soft shadows. Game colours (green / amber / grey)
-///     are gradients of the same hues, so game MEANING survives
-///     the restyle untouched — only the clothes changed.
-///   • Type: small uppercase micro-labels (MicroLabel) for
-///     section eyebrows; big confident numerals for scores.
+/// The DOT MATRIX design system (user-approved, 2026-12-03 —
+/// the page-by-page HTML preview he signed off with "all good
+/// send it", replacing the glass revamp of the same day). The
+/// language, applied app-wide:
+///   • Ground: true black #0B0B0B everywhere (Seven Skies gets
+///     a night-sky radial in the same family — its own file).
+///   • Borders: DOTTED — white at ~40% — instead of solid card
+///     borders, via `dottedSurface`; corner radius ~12–14 on
+///     cards.
+///   • Type: MONOSPACE for labels and chrome, letter-spaced,
+///     with underscore styling (WORD_TRIO, SOLVED_IN_3,
+///     FREE_GAMES_USED); bold sans for headlines, prompts,
+///     scores and tile letters.
+///   • ONE accent: red #E5322D, reserved for actions and
+///     alerts — the MENU pill, ✓/OK keys, SUBMIT, BUY PRO,
+///     the PASS label, the pager's chevrons, the impostor's
+///     outline, storm outlines, the Account progress blocks.
+///   • Game states are FLAT SOLID fills — no gradients
+///     anywhere: green #3E7C46, amber #B98A2F, grey #262626
+///     (tiles) / #333333 (keys). A selected Group Four tile is
+///     solid white with black text; solved rows are solid
+///     green; the impostor row wears a red outline.
 ///
-/// The app renders in the DARK scheme throughout (the approved
-/// design is a dark design): ContentView and the onboarding root
-/// pin .preferredColorScheme(.dark), so the adaptive colours
-/// resolve to the design's values on every device. Seven Skies
-/// keeps its own pale sky — its in-sky text and HUD chips are
-/// explicit colours by design, untouched by the scheme.
+/// The app renders in the DARK scheme throughout (the design
+/// is a dark design): ContentView and the onboarding root pin
+/// .preferredColorScheme(.dark).
 enum AppTheme {
-    /// #0A0C10 — the backdrop's near-black.
-    static let background = Color(red: 0.039, green: 0.047, blue: 0.063)
-    /// #6FB3CE — the accent gradient's light end.
-    static let accentLight = Color(red: 0.435, green: 0.702, blue: 0.808)
-    /// #4E8098 — the accent gradient's deep end (the suite's
-    /// long-standing slate-teal, #4E8098).
-    static let accentDeep = Color(red: 0.306, green: 0.502, blue: 0.596)
+    /// #0B0B0B — the ground, true black.
+    static let background = Color(red: 0.043, green: 0.043, blue: 0.043)
+    /// #E5322D — the ONE accent: actions and alerts only.
+    static let red = Color(red: 0.898, green: 0.196, blue: 0.176)
+    /// #3E7C46 — the "correct / scored" green, flat.
+    static let green = Color(red: 0.243, green: 0.486, blue: 0.275)
+    /// #B98A2F — the "present / warning" amber, flat.
+    static let amber = Color(red: 0.725, green: 0.541, blue: 0.184)
+    /// #262626 — the "absent" grey for board TILES, flat.
+    static let absentTile = Color(red: 0.149, green: 0.149, blue: 0.149)
+    /// #333333 — the "absent" grey for keyboard KEYS, flat.
+    static let absentKey = Color(red: 0.200, green: 0.200, blue: 0.200)
 
-    /// The accent gradient: primary buttons, the MENU orb, the
-    /// fan's selected circle, the Pro card, the progress bar.
-    static var accentGradient: LinearGradient {
-        LinearGradient(colors: [accentLight, accentDeep],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// The dotted border ink: white at ~40%.
+    static let dotted = Color.white.opacity(0.40)
+    /// Quiet chrome text (the pager's TODAY, secondary labels).
+    static let dimText = Color.white.opacity(0.55)
+
+    /// The dotted stroke itself: a hairline of round-capped
+    /// dots — dash ~0 with a round cap reads as a dotted line,
+    /// never a dashed one.
+    static var dottedStroke: StrokeStyle {
+        StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.01, 5.5])
     }
 
-    /// The "correct" green as a top-down gradient (the approved
-    /// preview's values, #5FAE7E → #3E8E5F).
-    static var greenGradient: LinearGradient {
-        LinearGradient(colors: [Color(red: 0.373, green: 0.682, blue: 0.494),
-                                Color(red: 0.243, green: 0.557, blue: 0.373)],
-                       startPoint: .top, endPoint: .bottom)
-    }
-
-    /// The "present" amber as a top-down gradient (#E3B959 →
-    /// #C99A35).
-    static var amberGradient: LinearGradient {
-        LinearGradient(colors: [Color(red: 0.890, green: 0.725, blue: 0.349),
-                                Color(red: 0.788, green: 0.604, blue: 0.208)],
-                       startPoint: .top, endPoint: .bottom)
-    }
-
-    /// The "absent" grey as a top-down gradient — translucent
-    /// white, so it reads as smoked glass over the backdrop.
-    static var greyGradient: LinearGradient {
-        LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.13)],
-                       startPoint: .top, endPoint: .bottom)
-    }
-
-    /// A plain keyboard key: a whisper of top light over glass.
-    static var keyGradient: LinearGradient {
-        LinearGradient(colors: [Color.white.opacity(0.13), Color.white.opacity(0.07)],
-                       startPoint: .top, endPoint: .bottom)
-    }
-
-    /// A top-down gradient of any flat game colour: the colour
-    /// lifted toward white at the top, itself at the bottom —
-    /// the light every tile now carries.
-    static func gradient(_ base: Color) -> LinearGradient {
-        LinearGradient(colors: [lifted(base), base], startPoint: .top, endPoint: .bottom)
-    }
-
-    /// `base` mixed toward white by `amount` (0...1).
-    static func lifted(_ base: Color, by amount: CGFloat = 0.16) -> Color {
-        let ui = UIColor(base)
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        guard ui.getRed(&r, green: &g, blue: &b, alpha: &a) else { return base }
-        return Color(red: Double(r + (1 - r) * amount),
-                     green: Double(g + (1 - g) * amount),
-                     blue: Double(b + (1 - b) * amount),
-                     opacity: Double(a))
+    /// Monospace, the chrome voice: labels, the menu, counters.
+    static func mono(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
+        .system(size: size, weight: weight, design: .monospaced)
     }
 }
 
-/// A glass surface (the revamp's card recipe): on iOS 26 the
-/// native `glassEffect` (real Liquid Glass — translucency,
-/// refraction, specular edge); on earlier systems the same look
-/// by hand — white 5% fill + a hairline white 8% border.
-/// Identical layout on both branches. Functional game colours
-/// are NOT glassed (they carry meaning and use AppTheme's
-/// gradients instead).
-struct GlassSurface: ViewModifier {
-    var cornerRadius: CGFloat = 20
-    var tint: Color? = nil
+/// A dotted surface (the Dot Matrix card recipe): a flat fill
+/// (clear by default — the black ground shows through) inside
+/// a dotted white-40% border. Put padding INSIDE the view
+/// first, then this — it replaces the glass recipe wholesale:
+/// no translucency, no refraction, no gradients.
+struct DottedSurface: ViewModifier {
+    var cornerRadius: CGFloat = 14
+    var fill: Color = .clear
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(glassVariant, in: RoundedRectangle(cornerRadius: cornerRadius))
-        } else {
-            content
-                .background(Color.white.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: cornerRadius))
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius)
-                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-                )
-        }
-    }
-
-    @available(iOS 26.0, *)
-    private var glassVariant: Glass {
-        if let tint { return .regular.tint(tint.opacity(0.25)) }
-        return .regular
+        content
+            .background(fill, in: RoundedRectangle(cornerRadius: cornerRadius))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+            )
     }
 }
 
 extension View {
-    /// Applies a glass surface. Put padding INSIDE the view
-    /// first, then this — it replaces the old
-    /// `.background(gray).clipShape().shadow()` card recipe.
-    func glassSurface(cornerRadius: CGFloat = 20, tint: Color? = nil) -> some View {
-        modifier(GlassSurface(cornerRadius: cornerRadius, tint: tint))
+    /// Applies a dotted surface — the Dot Matrix card.
+    func dottedSurface(cornerRadius: CGFloat = 14, fill: Color = .clear) -> some View {
+        modifier(DottedSurface(cornerRadius: cornerRadius, fill: fill))
     }
 }
 
-/// The primary button of the revamp: the label (which carries
-/// its own frame/padding, as the old .borderedProminent labels
-/// did) over the accent gradient, white text, a soft accent
-/// shadow. Replaces .borderedProminent on the app's own actions
-/// (lock-ins, shares, purchases, take-off) — system-styled
-/// buttons no longer set the app's tone.
-struct GradientButtonStyle: ButtonStyle {
-    var gradient: LinearGradient = AppTheme.accentGradient
-    var cornerRadius: CGFloat = 16
+/// A horizontal dotted rule (the menu bar's top edge, the
+/// sheet's top edge, row separators in the menu list): a 2pt
+/// band carrying one row of dots.
+struct DottedRule: View {
+    var color: Color = AppTheme.dotted
+
+    var body: some View {
+        GeometryReader { geo in
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 1))
+                path.addLine(to: CGPoint(x: geo.size.width, y: 1))
+            }
+            .stroke(color, style: AppTheme.dottedStroke)
+        }
+        .frame(height: 2)
+    }
+}
+
+/// The primary button of Dot Matrix: the label over FLAT red,
+/// white text — no gradient, no shadow. Replaces the glass
+/// era's gradient style on the app's own actions (lock-ins,
+/// shares, purchases, take-off, submit blocks).
+struct RedButtonStyle: ButtonStyle {
+    var cornerRadius: CGFloat = 14
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(Color.white)
-            .background(gradient, in: RoundedRectangle(cornerRadius: cornerRadius))
-            .shadow(color: AppTheme.accentDeep.opacity(0.35), radius: 10, y: 4)
+            .background(AppTheme.red, in: RoundedRectangle(cornerRadius: cornerRadius))
             .opacity(configuration.isPressed ? 0.75 : 1)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
 }
 
-/// The secondary pill of the revamp (Group Four's Shuffle /
-/// Deselect): glass fill, hairline border, accent-light text.
+/// The secondary pill of Dot Matrix (Group Four's Shuffle /
+/// Deselect): a dotted capsule outline, monospace white text.
 /// The style supplies the pill's padding — its labels are bare
 /// text, unlike the primary buttons'.
-struct GlassPillButtonStyle: ButtonStyle {
+struct DottedPillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(AppTheme.accentLight)
+            .font(AppTheme.mono(12))
+            .foregroundStyle(Color.white)
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
-            .background(Color.white.opacity(0.07), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            .overlay(
+                Capsule().strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+            )
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
-/// A section eyebrow in the revamp's type system: 11pt,
-/// semibold, uppercase, letter-spaced, quiet grey — "TODAY'S
-/// CATEGORY", "PROMPT 4 OF 6 · SCORE 20", "PRO".
+/// A section eyebrow in the Dot Matrix type system: monospace,
+/// uppercase, letter-spaced, in the ONE red — "TODAY'S
+/// CATEGORY", "PROMPT 4 OF 6 · SCORE 20", "PRO // STATUS".
 struct MicroLabel: View {
     let text: String
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
-            .tracking(1.1)
+            .font(AppTheme.mono(10.5))
+            .tracking(2.2)
             .textCase(.uppercase)
-            .foregroundStyle(Color.white.opacity(0.55))
+            .foregroundStyle(AppTheme.red)
     }
 }
 
-/// The app's backdrop (the revamp): near-black #0A0C10 with a
-/// faint radial glow of the accent bleeding down from the top —
-/// the depth the glass surfaces sit over. Paints edge-to-edge,
-/// so no unpainted black can ever show through a shrunken
-/// layout (the guarantee the old backdrop also kept).
+/// The app's backdrop (Dot Matrix): true black #0B0B0B, flat —
+/// no glow, no gradient. Paints edge-to-edge, so no unpainted
+/// void can ever show through a shrunken layout (the guarantee
+/// every backdrop in this app has kept).
 struct AppBackdrop: View {
     var body: some View {
-        ZStack {
-            AppTheme.background
-            RadialGradient(
-                colors: [AppTheme.accentLight.opacity(0.20), Color.clear],
-                center: .top, startRadius: 0, endRadius: 430
-            )
-        }
-        .ignoresSafeArea()
+        AppTheme.background
+            .ignoresSafeArea()
     }
 }
