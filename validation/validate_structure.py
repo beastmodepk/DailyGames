@@ -704,7 +704,7 @@ r6_src = open(os.path.join(ROOT, "SaySplit", "RareSixGame.swift")).read()
 check("Rare Six wiring: opt-in case (title, timed-game summary, OFF default), tab, deep link, widget status row, own progress keys, 6 prompts / 600 max",
       'case .rareSix: return "Rare Six"' in access_src
       and 'case .rareSix: return "6 prompts a day, 25 seconds each — rarer answers score more."' in access_src
-      and 'case .draftFive, .rareSix, .rareSeven: return false' in access_src
+      and 'case .draftFive, .rareSix, .rareSeven, .oddOne, .twinTwo: return false' in access_src
       and 'Label("Rare Six", systemImage: "text.badge.star")' in content_src
       and 'case "rareSix":' in content_src
       and 'id: "rareSix", title: "Rare Six"' in daily_src
@@ -950,14 +950,19 @@ check("Onboarding reminders merge: NO standalone reminders toggle on screen 2; t
       and "ReminderScheduler.requestPermissionThenSync()" in ob_src,
       "")
 ob_positions = [ob_src.index(f'title: "{t}"') for t in
-                ["Word Trio", "Group Four", "Draft Five", "Rare Six", "Seven Skies"]]
-check("Onboarding picker (iOS): only the five iOS games in the approved order, Word Trio pre-ticked, picks write the Profile enable settings, name saved on finish",
+                ["Odd One", "Twin Two", "Word Trio", "Group Four", "Draft Five", "Rare Six", "Seven Skies"]]
+check("Onboarding picker (iOS): all seven games in the approved order — Odd One + Twin Two at the TOP, then Word Trio (pre-ticked), Group Four, Draft Five, Rare Six, Seven Skies; picks write the Profile enable settings, name saved on finish",
       ob_positions == sorted(ob_positions)
-      and 'title: "Odd One"' not in ob_src and 'title: "Twin Two"' not in ob_src
+      and ".oddOne: false, .twinTwo: false" in ob_src
+      and 'emoji: "🕵️", title: "Odd One"' in ob_src
+      and 'emoji: "👯", title: "Twin Two"' in ob_src
       and "@State private var wordTrioPicked = true" in ob_src
       and "GameAccess.setEnabled" in ob_src
       and "auth.setDisplayName(name)" in ob_src and "func setDisplayName" in auth_src,
       "")
+
+odd_src = open(os.path.join(ROOT, "SaySplit", "OddOneGame.swift")).read()
+twin_src = open(os.path.join(ROOT, "SaySplit", "TwinTwoGame.swift")).read()
 
 # Free-games model (user's change, 2026-12-02): the cap is 20 free
 # GAMES counted per (game, date) — never days. These checks pin the
@@ -995,12 +1000,17 @@ check("Free games: refusal keyed on the games count — canPlay(game:on:) consul
       and "PremiumAccess.recordPlayed(game: .rareSix, date:" in rs_src
       and "PremiumAccess.canPlay(game: .rareSix, on:" in rs_src
       and "PremiumAccess.recordPlayed(game: .rareSeven, date:" in skies_src
-      and "PremiumAccess.canPlay(game: .rareSeven, on:" in skies_src,
+      and "PremiumAccess.canPlay(game: .rareSeven, on:" in skies_src
+      and "PremiumAccess.recordPlayed(game: .oddOne, date:" in odd_src
+      and "PremiumAccess.canPlay(game: .oddOne, on:" in odd_src
+      and "PremiumAccess.recordPlayed(game: .twinTwo, date:" in twin_src
+      and "PremiumAccess.canPlay(game: .twinTwo, on:" in twin_src,
       "")
 check("Free games: migration derives the pool from proven per-game records (recorded flags, Group Four progress dates, finished-game history) behind a one-time flag",
       "migratePlayedGamesIfNeeded" in wg_src
       and '"wordle.recorded."' in wg_src and '"draftfive.recorded."' in wg_src
       and '"raresix.recorded."' in wg_src and '"sevenskies.recorded."' in wg_src
+      and '"oddone.recorded."' in wg_src and '"twintwo.recorded."' in wg_src
       and '"connections."' in wg_src and "GameHistory.entries()" in wg_src
       and "playedGamesMigrated" in wg_src,
       "")
@@ -1028,7 +1038,7 @@ publishing_src = open(os.path.join(ROOT, "docs", "PUBLISHING.md")).read()
 check("Rename: display name 'Daily Games' in both plists, Account header/About/Pro card, widget strings, reminder title, README + PUBLISHING titles",
       "<string>Daily Games</string>" in plist_src
       and "<string>Daily Games</string>" in widget_plist_src
-      and 'Text("Daily Games")' in acct_src and "Daily Games — five daily games" in acct_src
+      and 'Text("Daily Games")' in acct_src and "Daily Games — seven daily games" in acct_src
       and 'Text("Daily Games Pro")' in acct_src
       and 'Text("Daily Games")' in widget_src and "Daily Games — Today" in widget_src
       and 'content.title = "Daily Games"' in reminders_src
@@ -1071,11 +1081,15 @@ check("Games list control: circle button per game (green + tick on, hollow off),
       and ".disabled(locked)" in acct_src,
       "")
 check("Reminders merge: scheduling covers every game id, derived from enablement — the scheduler never consults the legacy ReminderSettings",
-      "case wordTrio, groupFour, draftFive, rareSix, rareSeven" in reminders_src
+      "case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo" in reminders_src
       and "static var enabledReminderGames" in reminders_src
       and "ReminderSettings" not in scheduler_src
       and "isDraftFiveFinished" in reminders_src and "isRareSixFinished" in reminders_src
       and "isSevenSkiesFinished" in reminders_src
+      and "isOddOneFinished" in reminders_src and "isTwinTwoFinished" in reminders_src
+      and "Odd One is ready" in reminders_src and "Twin Two is ready" in reminders_src
+      and "GameAccess.isEnabled(.oddOne)" in reminders_src
+      and "GameAccess.isEnabled(.twinTwo)" in reminders_src
       and "Draft Five is ready" in reminders_src and "Rare Six is ready" in reminders_src
       and "Seven Skies is ready" in reminders_src,
       "")
@@ -1083,7 +1097,9 @@ check("Reminders merge: enabling a game primes permission (Profile toggle path),
       "ReminderScheduler.requestPermissionThenSync()" in access_src
       and "ReminderScheduler.cancelRemainingToday(for: .draftFive)" in df_src
       and "ReminderScheduler.cancelRemainingToday(for: .rareSix)" in rs_src
-      and "ReminderScheduler.cancelRemainingToday(for: .rareSeven)" in skies_src,
+      and "ReminderScheduler.cancelRemainingToday(for: .rareSeven)" in skies_src
+      and "ReminderScheduler.cancelRemainingToday(for: .oddOne)" in odd_src
+      and "ReminderScheduler.cancelRemainingToday(for: .twinTwo)" in twin_src,
       "")
 
 # Fan menu (user-approved ARC SWEEP, 2026-12-02 — supersedes
@@ -1108,7 +1124,7 @@ check("Fan: the wheel strip and the tab pill are GONE — no scrollTo / ScrollVi
       and "WheelOffsetKey" not in content_src
       and "ScrollViewReader" not in content_src
       and "scrollTo" not in content_src
-      and content_src.count(".toolbar(.hidden, for: .tabBar)") == 6,
+      and content_src.count(".toolbar(.hidden, for: .tabBar)") == 8,
       "")
 check("Fan: closed MENU button bar is a layout participant under the TabView; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+68)",
       "menuBar(safeBottom:" in content_src
@@ -1174,7 +1190,9 @@ check("Headings off: no game-title heading on any game screen (Group Four / Draf
       'Text("Group Four")' not in conn_src
       and 'Text("Draft Five")' not in draft_src_full
       and 'Text("Rare Six")' not in rs_src_full
-      and 'Text("Seven Skies")' not in skies_src_full,
+      and 'Text("Seven Skies")' not in skies_src_full
+      and 'Text("Odd One")' not in odd_src
+      and 'Text("Twin Two")' not in twin_src,
       "")
 check("Shared date: exactly one @State selectedDate in ContentView, bound into all five games; no game keeps its own date state; every game screen opens with the shared pager",
       content_src.count("@State private var selectedDate") == 1
@@ -1214,7 +1232,9 @@ check("Date headings aligned: every game root is full-height + TOP-anchored; Sev
       and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in rs_src_full
       and ".frame(maxWidth: .infinity, maxHeight: .infinity)" not in rs_src_full.replace(
           ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)", "")
-      and ".padding(.top, safeTopInset + ChromeInsets.topGap)" in swift_block(skies_src_full, "private var stateColumn"),
+      and ".padding(.top, safeTopInset + ChromeInsets.topGap)" in swift_block(skies_src_full, "private var stateColumn")
+      and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in odd_src
+      and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in twin_src,
       "")
 
 # Date at the VERY TOP (user, 2026-12-02: "we need to bring
@@ -1230,7 +1250,7 @@ check("Date headings aligned: every game root is full-height + TOP-anchored; Sev
 check("Date at the very top: one minimal shared top gap (ChromeInsets.topGap = 6) drives the scaffold inset for all four padded game tabs and Seven Skies' overlaid pager alike",
       "static let topGap: CGFloat = 6" in content_src
       and "resolvedSafeTop(geometryTop: geometryTop) + ChromeInsets.topGap" in content_src
-      and content_src.count("resolvedTopInset(geometryTop: proxy.safeAreaInsets.top)") == 4
+      and content_src.count("resolvedTopInset(geometryTop: proxy.safeAreaInsets.top)") == 6
       and ".padding(.top, safeTopInset + ChromeInsets.topGap)" in swift_block(skies_src_full, "private var stateColumn")
       and "safeTopInset + 24" not in skies_src_full,
       "")
@@ -1285,6 +1305,62 @@ check("Word Trio: date pager ABOVE the Easy/Medium/Hard selector in the header",
       < wt_body.index("\n            header\n"),
       "")
 
+# Odd One + Twin Two (ported from the Muse prototypes, 2026-12-03):
+# both games join the suite with the full integration surface —
+# opt-in cases defaulting OFF, tabs + fan items + deep links,
+# widget status rows, merged reminders, free-games pool counting,
+# onboarding rows at the TOP of the picker, and their own
+# dedicated stress beds.
+oo_puzzles = []
+for m in re.finditer(r'OddOnePuzzle\(group: \[(.*?)\],\s*connection: "(.*?)",\s*'
+                     r'impostor: "(.*?)",\s*fakeConnection: "(.*?)"\)', odd_src, re.S):
+    oo_puzzles.append((re.findall(r'"(.*?)"', m.group(1)), m.group(2), m.group(3), m.group(4)))
+oo_audit_ok = len(oo_puzzles) == 14
+for group, connection, impostor, fake in oo_puzzles:
+    oo_audit_ok = oo_audit_ok and len(group) == 4 and impostor not in group \
+        and len(set(group + [impostor])) == 5 and bool(connection) and bool(fake)
+check("Odd One puzzles: 14 authored puzzles x (4 group + 1 impostor), exactly one impostor each, connection + fake connection present",
+      oo_audit_ok, f"puzzles={len(oo_puzzles)}")
+check("Odd One anchors: puzzle 0 = planets/Pluto, puzzle 11 = seasons/Monsoon (2026-11-30, dayNumber 20787 % 14), puzzle 13 = coastal states/Arizona",
+      len(oo_puzzles) == 14 and oo_puzzles[0][2] == "Pluto"
+      and oo_puzzles[11][2] == "Monsoon" and oo_puzzles[13][2] == "Arizona", "")
+check("Odd One engine: rotation abs(dayNumber) % 14, FNV-1a + mulberry32 seeded shuffle over '<date>|oddOne', 100 points, select-then-confirm lock-in, reveal (connection + alibi) only after the pick, own progress + recorded keys",
+      "abs(day) % puzzles.count" in odd_src
+      and "2166136261" in odd_src and "0x6D2B79F5" in odd_src
+      and 'fnv1a("\\(GameCalendar.key(for: date))|oddOne")' in odd_src
+      and "static let points = 100" in odd_src
+      and "Lock it in" in odd_src and "The impostor's alibi" in odd_src
+      and ".oddone.\\(GameCalendar.key(for: date))" in odd_src
+      and ".oddone.recorded." in odd_src
+      and "testOddOneWordOrderParityWithMuse" in tests_src,
+      "")
+check("Twin Two engine: prompt index ((day % 14) + 14) % 14 over the Rare Six bank set (banks shared, not copied), max 200, Muse matcher with the three slot-preserving refusals verbatim (ambiguous / unknown / duplicate by canonical), own progress + recorded keys",
+      "((day % count) + count) % count" in twin_src
+      and "RareSixData.all[promptIndex(date: date)]" in twin_src
+      and "static let maxTotal = 200" in twin_src
+      and "That could match more than one answer — be a little more specific." in twin_src
+      and "Not one of the scored answers — try another." in twin_src
+      and "is already locked in — pick a different second answer." in twin_src
+      and "case .ambiguous" in twin_src and "TwinTwoMatcher" in twin_src
+      and ".twintwo.\\(GameCalendar.key(for: date))" in twin_src
+      and ".twintwo.recorded." in twin_src
+      and "AnswerKeyboardView(text: $typed, submitTitle: \"✓\")" in twin_src,
+      "")
+check("Odd One + Twin Two wiring: opt-in cases (titles, summaries, OFF defaults), tabs + fan nav order (after Seven Skies, before Account), deep links, widget status rows",
+      'case .oddOne: return "Odd One"' in access_src
+      and 'case .twinTwo: return "Twin Two"' in access_src
+      and 'case .oddOne: return "Five words, four belong — spot the impostor. One pick decides the day."' in access_src
+      and "case .twinTwo: return \"One prompt, two answers — the pair's rarity tiers add up (max 200).\"" in access_src
+      and 'Label("Odd One", systemImage: "eye.fill")' in content_src
+      and 'Label("Twin Two", systemImage: "person.2.fill")' in content_src
+      and 'case "oddOne":' in content_src and 'case "twinTwo":' in content_src
+      and "if gamePrefs.isEnabled(.oddOne) { items.append(.oddOne) }" in content_src
+      and "if gamePrefs.isEnabled(.twinTwo) { items.append(.twinTwo) }" in content_src
+      and 'id: "oddOne", title: "Odd One"' in daily_src
+      and 'id: "twinTwo", title: "Twin Two"' in daily_src
+      and "OddOneProgress.load" in daily_src and "TwinTwoProgress.load" in daily_src,
+      "")
+
 print()
 failed = [r for r in results if not r[1]]
 print(f"TOTAL: {len(results)} checks, {len(results)-len(failed)} passed, {len(failed)} failed")
@@ -1298,6 +1374,8 @@ if failed:
 #   Draft Five  validation/stress_draft_five.py  (5,000 actions)
 #   Seven Skies validation/stress_seven_skies.py (5,000 schedules)
 #   Rare Six    validation/stress_rare_six.py    (5,000 prompt plays)
+#   Odd One     validation/stress_odd_one.py     (5,000 pick checks)
+#   Twin Two    validation/stress_twin_two.py    (5,000 answer checks)
 # Default behavior is unchanged: fast structural checks only. The
 # push rule requires validate_structure.py --full (all five beds
 # green) + both green GitHub workflows before any push counts as done.
@@ -1309,6 +1387,8 @@ if "--full" in sys.argv:
         ("Draft Five", "stress_draft_five.py"),
         ("Seven Skies", "stress_seven_skies.py"),
         ("Rare Six", "stress_rare_six.py"),
+        ("Odd One", "stress_odd_one.py"),
+        ("Twin Two", "stress_twin_two.py"),
         ("Free games model", "stress_free_games.py"),
     ]
     worst = 0
@@ -1323,6 +1403,6 @@ if "--full" in sys.argv:
             worst = rc if worst == 0 else worst
     if worst == 0:
         print()
-        print("== --full: all five stress beds PASS (5,000/5,000 each) ==")
+        print("== --full: all seven stress beds PASS (5,000/5,000 each) ==")
     sys.exit(worst)
 sys.exit(0)

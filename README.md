@@ -212,7 +212,7 @@ Playing never requires an account — signed-out play is stored as "guest".
   — including exact-token audits of the Draft Five banks, the Pro
   content audits, Seven Skies seeded-schedule parity fixtures, and
   exact-token audits of the Rare Six banks against their exported
-  JSON — plus all five stress beds at 5,000/5,000
+  JSON — plus all seven stress beds at 5,000/5,000
   each); the real compile and
   tests run in CI.
 - **Push rule (every push, no exceptions):** before pushing, run
@@ -224,8 +224,12 @@ Playing never requires an account — signed-out play is stored as "guest".
   refusals), `stress_draft_five.py` (Draft Five drafts),
   `stress_seven_skies.py` (Seven Skies seeded skies + scoring sims),
   `stress_rare_six.py` (Rare Six prompt plays through the real
-  matcher, incl. timer expiries).
-  `--full` runs the structural checks and all five beds back to back
+  matcher, incl. timer expiries), `stress_odd_one.py` (Odd One
+  picks — rotation, Muse word-order parity, exactly-one-impostor
+  audit, 100/0 scoring), `stress_twin_two.py` (Twin Two answer
+  attempts — pair scoring, duplicate/ambiguous/unknown refusals,
+  prompt parity with Rare Six).
+  `--full` runs the structural checks and all seven beds back to back
   and reports each bed separately. A push is not "done" until the
   full gate passes AND both GitHub workflows (build + release) are
   green after the push. Adding a new game means adding its 5,000-case
