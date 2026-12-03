@@ -106,12 +106,12 @@ struct ProPerksCard: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
             }
-            .buttonStyle(GradientButtonStyle())
+            .buttonStyle(RedButtonStyle())
             Text("Test purchase — no charge")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .padding(14)
-        .glassSurface(cornerRadius: 22)
+        .dottedSurface(cornerRadius: 14)
     }
 }

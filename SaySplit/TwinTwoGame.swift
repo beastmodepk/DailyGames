@@ -201,7 +201,7 @@ struct TwinTwoView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .glassSurface(cornerRadius: 22)
+        .dottedSurface(cornerRadius: 14)
     }
 
     /// The two answer slots, side by side: a locked answer shows
@@ -237,7 +237,7 @@ struct TwinTwoView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .glassSurface(cornerRadius: 16)
+        .dottedSurface(cornerRadius: 12)
         .overlay {
             // An open slot wears the preview's dashed hairline —
             // an invitation, not a card.
@@ -266,7 +266,7 @@ struct TwinTwoView: View {
                 .foregroundStyle(result.tier >= 60
                                  ? Color(red: 0.45, green: 0.62, blue: 0.47) : .primary)
             Text("+\(result.tier)")
-                .font(.system(size: 40, weight: .heavy, design: .rounded))
+                .font(AppTheme.mono(40, weight: .bold))
                 .foregroundStyle(result.tier >= 60
                                  ? Color(red: 0.45, green: 0.62, blue: 0.47) : .primary)
             Button { reveal = nil } label: {
@@ -275,11 +275,11 @@ struct TwinTwoView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
             }
-            .buttonStyle(GradientButtonStyle(cornerRadius: 999))
+            .buttonStyle(RedButtonStyle(cornerRadius: 999))
         }
         .frame(maxWidth: .infinity)
         .padding(20)
-        .glassSurface(cornerRadius: 22)
+        .dottedSurface(cornerRadius: 14)
     }
 
     private var resultsSection: some View {
@@ -298,7 +298,7 @@ struct TwinTwoView: View {
                             .foregroundStyle(.secondary)
                     }
                     .padding(10)
-                    .glassSurface(cornerRadius: 16)
+                    .dottedSurface(cornerRadius: 12)
                 }
             }
 
@@ -308,7 +308,7 @@ struct TwinTwoView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(GradientButtonStyle())
+            .buttonStyle(RedButtonStyle())
         }
         .padding(.vertical, 8)
     }

@@ -244,7 +244,7 @@ struct OddOneView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(GradientButtonStyle())
+                .buttonStyle(RedButtonStyle())
                 if !message.isEmpty {
                     Text(message)
                         .font(.subheadline)
@@ -274,33 +274,47 @@ struct OddOneView: View {
         .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(rowBackground(word, isImpostor: isImpostor),
-                    in: RoundedRectangle(cornerRadius: 17))
+                    in: RoundedRectangle(cornerRadius: 12))
         .overlay {
-            if !dayState.decided && selected == word {
-                RoundedRectangle(cornerRadius: 17)
-                    .strokeBorder(AppTheme.accentLight, lineWidth: 2)
+            if !dayState.decided {
+                // Live rows wear the dotted outline (Dot
+                // Matrix); the selected row's ring is solid
+                // white over it.
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+                if selected == word {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(Color.white, lineWidth: 2)
+                }
+            }
+            if dayState.decided && isImpostor && !dayState.solved {
+                // The missed impostor: the design's alert — a
+                // red outline, no fill.
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(AppTheme.red, lineWidth: 2)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 17))
+        .contentShape(RoundedRectangle(cornerRadius: 12))
         .onTapGesture {
             if !dayState.decided { selected = word }
         }
         .accessibilityLabel("Word \(word)")
     }
 
-    /// Row fills (modern revamp): on the reveal the group words
-    /// wear the green gradient and the impostor a soft red wash;
-    /// in play a selected row tints accent-light, the rest are
-    /// plain glass.
+    /// Row fills (Dot Matrix): on the reveal the group words
+    /// wear the FLAT green and a found impostor with them; a
+    /// missed impostor stays bare under its red outline (see
+    /// wordRow); in play a selected row tints faintly, the
+    /// rest are bare black in the dotted outline.
     private func rowBackground(_ word: String, isImpostor: Bool) -> AnyShapeStyle {
         if dayState.decided {
-            return isImpostor
-                ? AnyShapeStyle(Color(red: 0.94, green: 0.46, blue: 0.42).opacity(0.16))
-                : AnyShapeStyle(AppTheme.greenGradient)
+            return isImpostor && !dayState.solved
+                ? AnyShapeStyle(Color.clear)
+                : AnyShapeStyle(AppTheme.green)
         }
         return selected == word
-            ? AnyShapeStyle(AppTheme.accentLight.opacity(0.18))
-            : AnyShapeStyle(Color.white.opacity(0.06))
+            ? AnyShapeStyle(Color.white.opacity(0.10))
+            : AnyShapeStyle(Color.clear)
     }
 
     /// The reveal: outcome + points, the real connection, and the
@@ -340,10 +354,10 @@ struct OddOneView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(GradientButtonStyle())
+            .buttonStyle(RedButtonStyle())
         }
         .padding(16)
-        .glassSurface(cornerRadius: 22)
+        .dottedSurface(cornerRadius: 14)
     }
 
     private var shareText: String {

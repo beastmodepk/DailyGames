@@ -69,53 +69,43 @@ struct AccountView: View {
 
     // MARK: - Premium
 
+    /// The free-games meter's used count (0–20), from the same
+    /// fraction the counter text is built from.
+    private var usedBlocks: Int {
+        min(20, max(0, Int((premiumFraction * 20).rounded())))
+    }
+
     private var premiumSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Revamp type: the section eyebrow is a micro-label.
-            Text("Pro")
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(1.1)
-                .textCase(.uppercase)
-                .foregroundStyle(Color.white.opacity(0.55))
+            // Dot Matrix type: the section eyebrow is the red
+            // mono micro-label.
+            MicroLabel("Pro // Status")
             Text(premiumCounter)
-                .font(.subheadline)
+                .font(AppTheme.mono(13))
                 .foregroundStyle(Color.secondary)
-            // Slim free-games progress bar under the counter
-            // (approved mockup, 2026-12-02): filled to
-            // freeGamesUsed / 20, no extra text. The fill is the
-            // accent gradient (revamp).
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.12))
-                    Capsule().fill(AppTheme.accentGradient)
-                        .frame(width: geo.size.width * premiumFraction)
+            // The free-games meter (Dot Matrix, approved
+            // 2026-12-03): a row of 20 small blocks under the
+            // counter — used blocks in the one red, the rest
+            // faint. No extra text.
+            HStack(spacing: 3) {
+                ForEach(0..<20, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(i < usedBlocks ? AppTheme.red : Color.white.opacity(0.12))
+                        .frame(height: 10)
                 }
             }
-            .frame(height: 6)
             Text("First 20 games free. Then Pro covers every game, unlimited — $3/year.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
 
-            // The Pro card (revamp): a gradient-TINTED glass card
-            // — accent light at the top-left fading to plain
-            // glass — with a hairline edge.
+            // The Pro card (Dot Matrix): a plain dotted surface.
             ProRow(owned: proOwned) {
                 PremiumAccess.buyProTestPurchase()
                 refreshPremium()
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 4)
-            .background {
-                RoundedRectangle(cornerRadius: 22)
-                    .fill(LinearGradient(
-                        colors: [AppTheme.accentLight.opacity(0.20),
-                                 Color.white.opacity(0.05)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing))
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 22)
-                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-            }
+            .dottedSurface(cornerRadius: 14)
         }
     }
 
@@ -162,7 +152,7 @@ struct AccountView: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .glassSurface(cornerRadius: 20)
+                .dottedSurface(cornerRadius: 14)
             }
         }
     }
@@ -209,7 +199,7 @@ struct AccountView: View {
     /// Display only: it is not a control.
     private func bellIndicator(on: Bool) -> some View {
         Image(systemName: on ? "bell.fill" : "bell")
-            .foregroundStyle(on ? AppTheme.accentLight : Color.secondary)
+            .foregroundStyle(on ? AppTheme.red : Color.secondary)
             .accessibilityHidden(true)
     }
 
@@ -220,10 +210,10 @@ struct AccountView: View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(on ? Color.green : Color.clear)
+                    .fill(on ? AppTheme.green : Color.clear)
                     .frame(width: 28, height: 28)
                     .overlay(
-                        Circle().stroke(on ? Color.green : Color.secondary, lineWidth: 2)
+                        Circle().stroke(on ? AppTheme.green : Color.secondary, lineWidth: 2)
                     )
                 if on {
                     Image(systemName: "checkmark")
@@ -272,7 +262,7 @@ struct AccountView: View {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .glassSurface(cornerRadius: 20)
+                    .dottedSurface(cornerRadius: 14)
                 }
 
                 // Clear history (user's self-serve button,
@@ -340,7 +330,7 @@ private struct SignedInSection: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 ZStack {
-                    Circle().fill(Color.green.opacity(0.25))
+                    Circle().fill(AppTheme.green.opacity(0.25))
                     Text(initials)
                         .font(.headline)
                         .foregroundStyle(Color.primary)
@@ -370,10 +360,10 @@ private struct SignedInSection: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 54)
             }
-            .glassSurface(cornerRadius: 20)
+            .dottedSurface(cornerRadius: 14)
         }
         .padding(12)
-        .glassSurface(cornerRadius: 20)
+        .dottedSurface(cornerRadius: 14)
     }
 
     private var initials: String {
@@ -408,7 +398,7 @@ private struct ProRow: View {
             Spacer()
             if owned {
                 Image(systemName: "checkmark.seal.fill")
-                    .foregroundStyle(Color.green)
+                    .foregroundStyle(AppTheme.green)
                     .font(.title3)
             } else {
                 Button(action: onBuy) {
@@ -419,7 +409,7 @@ private struct ProRow: View {
                     .padding(.vertical, 4)
                     .padding(.horizontal, 14)
                 }
-                .buttonStyle(GradientButtonStyle(cornerRadius: 999))
+                .buttonStyle(RedButtonStyle(cornerRadius: 999))
             }
         }
         .padding(.vertical, 10)
@@ -434,7 +424,7 @@ private struct HistoryRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: entry.won ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(entry.won ? Color.green : Color.red)
+                .foregroundStyle(entry.won ? AppTheme.green : AppTheme.red)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.game).font(.headline)
                 Text(entry.detail)
