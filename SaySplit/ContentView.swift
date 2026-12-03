@@ -500,6 +500,17 @@ struct ContentView: View {
 
             menuSheetOverlay(safeBottom: max(proxy.safeAreaInsets.bottom, windowBottomInset))
             }
+            // The scaffold itself runs INTO the bottom safe
+            // area (Dot Matrix flush bar, measured fix
+            // 2026-12-03): without this the whole column stops
+            // at the safe-area line and the bar's background
+            // ends 34pt above the screen's bottom edge — the
+            // layout test measured exactly that gap. The bar
+            // pads its CONTENT by the safe-area bottom, so the
+            // home indicator still clears it; only the black
+            // reaches the edge. (Top is untouched: the pager's
+            // measured position is a different, older fix.)
+            .ignoresSafeArea(edges: .bottom)
         }
         // The modern design is a DARK design (user-approved
         // revamp, 2026-12-03): the whole app pins the dark
