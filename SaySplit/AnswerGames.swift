@@ -351,10 +351,16 @@ struct AnswerSpaceKeyView: View {
         Button(action: action) {
             Text("SPACE")
                 .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-                .background(Color.gray.opacity(0.15))
+                .background {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(AppTheme.keyGradient)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
+                        )
+                }
                 .foregroundStyle(Color.primary)
-                .cornerRadius(8)
-                .shadow(color: Color.black.opacity(0.06), radius: 2, x: 0, y: 1)
+                .shadow(color: Color.black.opacity(0.35), radius: 3, x: 0, y: 2)
                 .font(.subheadline.bold())
         }
     }
@@ -385,7 +391,11 @@ struct AnswerDisplayBar: View {
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 52)
-        .background(Color.gray.opacity(0.15))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .background(Color.white.opacity(0.06),
+                    in: RoundedRectangle(cornerRadius: 15))
+        .overlay(
+            RoundedRectangle(cornerRadius: 15)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+        )
     }
 }
