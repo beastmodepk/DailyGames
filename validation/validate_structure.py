@@ -1442,6 +1442,24 @@ check("Account page: History is a collapsible card too — closed by default, Sh
       and 'Button(historyExpanded ? "Hide" : "Show")' in acct_src
       and "if historyExpanded" in acct_src and "if gamesExpanded" in acct_src,
       "")
+_auth_src = open(os.path.join(ROOT, "SaySplit", "AuthManager.swift")).read()
+check("Clear history: button inside the History card, exact confirmation copy, wired to the scoped clear (user's self-serve route, 2026-12-03)",
+      'Text("Clear history")' in acct_src
+      and acct_src.index('Text("Clear history")') > acct_src.index("private var historySection")
+      and '"Clear all history? This can\'t be undone."' in acct_src
+      and 'Button("Clear", role: .destructive)' in acct_src
+      and 'Button("Cancel", role: .cancel)' in acct_src
+      and "AccountHistoryClear.clear()" in acct_src,
+      "")
+check("Clear history: the clear path empties exactly the active account's history/progress stores — namespace sweep preserving games.enabled + Pro ownership, plus the history.<account> store; no other account touched",
+      "enum AccountHistoryClear" in _auth_src
+      and '"games.enabled."' in _auth_src and '"premium.proOwned"' in _auth_src and '"premium.owned."' in _auth_src
+      and '"history.\\(storageKey)"' in _auth_src
+      and 'key.hasPrefix(ns)' in _auth_src,
+      "")
+check("Fresh start: THIS build carries a NEW one-time marker (20261203), distinct from the 20261202 build's, so the ordered clean slate fires exactly once on first launch",
+      'markerKey = "freshstart.reset.20261203.v1"' in open(os.path.join(ROOT, "SaySplit", "SaySplitApp.swift")).read(),
+      "")
 check("Price: $3/year EVERYWHERE — no $3/month or $3/mo string anywhere in the app sources (Account, lock screens, Pro perks, comments included)",
       "$3/month" not in all_src and "$3/mo" not in all_src
       and "$3/year — every game, unlimited play" in acct_src

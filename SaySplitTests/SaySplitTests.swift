@@ -1242,6 +1242,61 @@ final class SaySplitTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "acct.guest.premium.playedDates"), "2026-12-03")
     }
 
+    func testClearHistoryWipesOnlyCurrentAccount() {
+        // The Clear history button's contract: the ACTIVE
+        // account's plays / progress / stats / history and the
+        // free-games counter are emptied; sign-in state,
+        // enabled-games choices and Pro ownership survive; every
+        // OTHER account's namespace is byte-untouched.
+        let suiteName = "clearhistory.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Alice (the active account): history-bearing stores…
+        defaults.set("wordTrio|2026-12-01,rareSix|2026-12-02", forKey: "acct.alice.premium.playedGames")
+        defaults.set("2026-12-01", forKey: "acct.alice.premium.playedDates")
+        defaults.set(true, forKey: "acct.alice.premium.playedGamesMigrated")
+        defaults.set("x", forKey: "acct.alice.wordle.2026-12-01.easy")
+        defaults.set(3, forKey: "acct.alice.wordstats.easy.played")
+        defaults.set("x", forKey: "acct.alice.raresix.2026-12-02")
+        defaults.set(Data([1, 2, 3]), forKey: "history.alice")
+        // …and the stores that are NOT history and must survive.
+        defaults.set(true, forKey: "acct.alice.premium.proOwned")
+        defaults.set(true, forKey: "acct.alice.premium.owned.wordTrio")
+        defaults.set(false, forKey: "acct.alice.games.enabled.rareSix")
+        // Bob and the guest: everything must survive.
+        defaults.set("draftFive|2026-12-01", forKey: "acct.bob.premium.playedGames")
+        defaults.set(Data([4, 5]), forKey: "history.bob")
+        defaults.set("x", forKey: "acct.guest.wordle.2026-12-01.easy")
+        // App-level state: untouched by an account clear.
+        defaults.set("alice", forKey: "auth.accountId")
+        defaults.set(true, forKey: "onboarding.completed.v1")
+
+        let removed = AccountHistoryClear.clear(defaults: defaults, storageKey: "alice")
+
+        // Alice's counter inputs are gone (⇒ free-games counter 0).
+        XCTAssertNil(defaults.string(forKey: "acct.alice.premium.playedGames"))
+        XCTAssertNil(defaults.string(forKey: "acct.alice.premium.playedDates"))
+        XCTAssertNil(defaults.object(forKey: "acct.alice.premium.playedGamesMigrated"))
+        XCTAssertNil(defaults.string(forKey: "acct.alice.wordle.2026-12-01.easy"))
+        XCTAssertNil(defaults.object(forKey: "acct.alice.wordstats.easy.played"))
+        XCTAssertNil(defaults.string(forKey: "acct.alice.raresix.2026-12-02"))
+        XCTAssertNil(defaults.data(forKey: "history.alice"))
+        XCTAssertTrue(removed.contains("history.alice"))
+        // Survivors: Pro, ownership flags, enabled games, auth, onboarding.
+        XCTAssertTrue(defaults.bool(forKey: "acct.alice.premium.proOwned"))
+        XCTAssertTrue(defaults.bool(forKey: "acct.alice.premium.owned.wordTrio"))
+        XCTAssertEqual(defaults.object(forKey: "acct.alice.games.enabled.rareSix") as? Bool, false)
+        XCTAssertEqual(defaults.string(forKey: "auth.accountId"), "alice")
+        XCTAssertTrue(defaults.bool(forKey: "onboarding.completed.v1"))
+        // Other accounts: byte-untouched.
+        XCTAssertEqual(defaults.string(forKey: "acct.bob.premium.playedGames"), "draftFive|2026-12-01")
+        XCTAssertEqual(defaults.data(forKey: "history.bob"), Data([4, 5]))
+        XCTAssertEqual(defaults.string(forKey: "acct.guest.wordle.2026-12-01.easy"), "x")
+        // Clearing again is a no-op that removes nothing.
+        XCTAssertEqual(AccountHistoryClear.clear(defaults: defaults, storageKey: "alice"), [])
+    }
+
     // MARK: - Odd One (ported from the Muse prototype)
 
     func testOddOnePuzzleAudit() {
