@@ -145,8 +145,17 @@ enum LayoutMetrics {
     }
 
     static func reportKeyboard(frame: CGRect, letterHeight: CGFloat) {
-        keyboardFrame = frame
-        keyboardLetterHeight = letterHeight
+        // Several keyboards can coexist in one hosted surface
+        // (every tab the scaffold builds carries one). The sample
+        // that matters is the GROWN one — Word Trio's flexible
+        // keyboard is the only one whose rows exceed the standard
+        // 54 — so keep the largest letter height reported and
+        // its frame; a standard keyboard reporting later must
+        // not overwrite the grown sample with 54.
+        if letterHeight >= (keyboardLetterHeight ?? -1) {
+            keyboardFrame = frame
+            keyboardLetterHeight = letterHeight
+        }
         keyboardSamples += 1
     }
 }
