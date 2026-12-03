@@ -255,7 +255,7 @@ struct DraftFiveView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .glassSurface(cornerRadius: 22)
+        .dottedSurface(cornerRadius: 14)
     }
 
     /// Whose turn it is, in words: turns resolve instantly (the
@@ -285,13 +285,13 @@ struct DraftFiveView: View {
     private var draftBoard: some View {
         HStack(alignment: .top, spacing: 10) {
             boardColumn(title: "You", picks: dayState.playerPicks,
-                        total: dayState.playerTotal, tint: .green)
+                        total: dayState.playerTotal, tint: AppTheme.green)
             Divider()
             boardColumn(title: "The House", picks: dayState.housePicks,
-                        total: dayState.houseTotal, tint: .red)
+                        total: dayState.houseTotal, tint: AppTheme.red)
         }
         .padding(12)
-        .glassSurface(cornerRadius: 22)
+        .dottedSurface(cornerRadius: 14)
     }
 
     private func boardColumn(title: String, picks: [DraftPick], total: Int, tint: Color) -> some View {
@@ -303,10 +303,10 @@ struct DraftFiveView: View {
                 Text(title)
                     .font(.subheadline.bold())
                 Spacer(minLength: 2)
-                // Revamp type: the running total is a big
-                // confident numeral, not a caption.
+                // Dot Matrix type: the running total is a big
+                // mono numeral, not a caption.
                 Text("\(total) pts")
-                    .font(.system(size: 16, weight: .heavy))
+                    .font(AppTheme.mono(16, weight: .bold))
                     .foregroundStyle(.primary)
             }
             ForEach(Array(DraftFiveEngine.slots(picks: picks).enumerated()), id: \.offset) { index, slot in
@@ -368,7 +368,7 @@ struct DraftFiveView: View {
     private var entrySection: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !message.isEmpty {
-                Text(message).font(.subheadline).foregroundStyle(.orange)
+                Text(message).font(.subheadline).foregroundStyle(AppTheme.amber)
             }
             // Display bar + keyboard are ONE unit: the bar sits
             // directly on the keyboard at the keyboard's own tight
@@ -383,8 +383,7 @@ struct DraftFiveView: View {
                             .font(.title3.bold())
                             .frame(width: 48, height: 48)
                     }
-                    .buttonStyle(GradientButtonStyle(gradient: AppTheme.greenGradient,
-                                                     cornerRadius: 15))
+                    .buttonStyle(RedButtonStyle(cornerRadius: 12))
                     .accessibilityLabel("Submit pick")
                 }
                 // The wide bottom-left key IS Pass here: the
@@ -400,7 +399,7 @@ struct DraftFiveView: View {
                  ? "You out-drafted the House, \(dayState.playerTotal)–\(dayState.houseTotal)!"
                  : "Final lineup: \(dayState.playerTotal) of \(DraftFiveData.maxTotal)")
                 .font(.headline)
-                .foregroundStyle(dayState.playerTotal > dayState.houseTotal ? .green : .primary)
+                .foregroundStyle(dayState.playerTotal > dayState.houseTotal ? AppTheme.green : .primary)
 
             ShareLink(item: shareText) {
                 Label("Share lineup", systemImage: "square.and.arrow.up")
@@ -408,7 +407,7 @@ struct DraftFiveView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(GradientButtonStyle())
+            .buttonStyle(RedButtonStyle())
         }
     }
 
