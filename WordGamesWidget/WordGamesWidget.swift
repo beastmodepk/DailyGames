@@ -108,21 +108,27 @@ private struct SmallView: View {
     let snapshot: WidgetSnapshot
 
     var body: some View {
+        // Dot Matrix language (2026-12-03): mono title, white
+        // text on the black ground, done marks in the one red.
         VStack(alignment: .leading, spacing: 6) {
-            Text("Daily Games")
-                .font(.headline)
+            Text("Daily_Games")
+                .font(.system(size: 15, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.white)
             Text("\(snapshot.doneCount) of \(snapshot.games.count) done today")
                 .font(.title3.bold())
+                .foregroundStyle(Color.white)
             HStack(spacing: 5) {
                 ForEach(snapshot.games, id: \.id) { game in
                     Image(systemName: game.done ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(game.done ? Color.green : Color.secondary)
+                        .foregroundStyle(game.done
+                                         ? Color(red: 0.898, green: 0.196, blue: 0.176)
+                                         : Color.white.opacity(0.45))
                 }
             }
             if snapshot.doneCount == snapshot.games.count {
                 Text("All done — nice.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.white.opacity(0.55))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -139,25 +145,28 @@ private struct MediumView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text("Daily Games — today")
-                    .font(.headline)
+                Text("Daily_Games — today")
+                    .font(.system(size: 15, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.white)
                 Spacer()
                 Text("\(snapshot.doneCount)/\(snapshot.games.count)")
                     .font(.subheadline.bold())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.white.opacity(0.55))
             }
             ForEach(snapshot.games, id: \.id) { game in
                 Link(destination: URL(string: "wordgames://game/\(game.id)")!) {
                     HStack(spacing: 8) {
                         Image(systemName: game.done ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(game.done ? Color.green : Color.secondary)
+                            .foregroundStyle(game.done
+                                             ? Color(red: 0.898, green: 0.196, blue: 0.176)
+                                             : Color.white.opacity(0.45))
                         Text(game.title)
                             .font(.subheadline.bold())
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Color.white)
                         Spacer()
                         Text(game.done ? "Done" : "Play")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.white.opacity(0.55))
                     }
                 }
             }
@@ -171,7 +180,7 @@ struct WordGamesWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "WordGamesWidget", provider: Provider()) { entry in
             WidgetRootView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(Color(red: 0.043, green: 0.043, blue: 0.043), for: .widget)
         }
         .configurationDisplayName("Daily Games — Today")
         .description("Which of today's games you've finished — tap to jump straight in.")
