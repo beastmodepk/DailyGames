@@ -40,6 +40,15 @@ two independent ways — a running sum over catches in time order and
 a recount from the recorded catch list grouped by tier — and the
 two must agree, with per-tier counts consistent.
 
+STORM HAZARD (2026-12-02, the user's order: "make the storm cloud
+lose points not add"): a tier-60 contact is a HIT, never a catch —
+it subtracts 25 points from the flight total, floored at 0, and
+never enters the catch list (so it can never be a best catch or a
+rare catch either). The sims apply exactly that rule and assert a
+storm index never appears among the catches. The generator itself
+is untouched: the parity fixtures above still pin the schedule,
+storm cells included.
+
 Progression cross-checks (2026-12-02): the per-flight ladder —
 stage = min(grabs, 5), speed = 1 + 0.1 * stage — is asserted for
 every prefix of every simulated flight's catch sequence (stage
@@ -172,21 +181,33 @@ def main():
                     lane = max(0, min(4, lane + rng.choice([-1, 1])))
                 path.append(lane)
             caught = []
-            running = 0
+            hits = 0
+            gross = 0
             for idx, (t, tier, pl, kind) in enumerate(sched):
                 crossing = t + (25 if tier == 100 else 40)
                 if crossing < len(path) and path[crossing] == pl:
-                    caught.append(idx)
-                    running += tier
-            recount = sum(sched[i][1] for i in caught)
+                    if tier == 60:
+                        hits += 1  # storm HIT — a hazard, not a catch
+                    else:
+                        caught.append(idx)
+                        gross += tier
+            # The hazard rule, applied identically three ways:
+            # gross catches minus 25 per storm hit, floored at 0.
+            running = max(0, gross - 25 * hits)
+            recount = max(0, sum(sched[i][1] for i in caught) - 25 * hits)
             by_tier = Counter(sched[i][1] for i in caught)
-            grouped = sum(tier * c for tier, c in by_tier.items())
+            grouped = max(0, sum(tier * c for tier, c in by_tier.items())
+                          - 25 * hits)
             if running != recount or recount != grouped:
                 fail("scoring", f"day {day}: running={running} "
                                  f"recount={recount} grouped={grouped}")
                 break
             if len(caught) != len(set(caught)):
                 fail("double catch", f"day {day}")
+                break
+            if any(sched[i][1] == 60 for i in caught):
+                fail("storm caught", f"day {day}: a storm cell "
+                                     "entered the catch list")
                 break
             # Progression ladder over every prefix of the catch
             # sequence: after k grabs the stage must be min(k, 5)

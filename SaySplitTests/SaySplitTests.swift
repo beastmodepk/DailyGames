@@ -753,6 +753,36 @@ final class SaySplitTests: XCTestCase {
         resetGameState()
     }
 
+    /// Storm hazard (user's order, 2026-12-02: "make the storm
+    /// cloud lose points not add"): a flight's total is the
+    /// caught tiers minus 25 per storm hit, floored at 0 — and a
+    /// flight recorded before the hazard rule (no stormHits key
+    /// in its JSON) still decodes, as 0 hits.
+    func testSevenSkiesStormHazard() {
+        var comps = DateComponents(); comps.year = 2026; comps.month = 11; comps.day = 30
+        let date = Calendar.current.date(from: comps)!
+        let sched = SevenSkiesGenerator.schedule(for: date)
+
+        let oneHit = SevenSkiesFlight(caughtIndices: [0, 1], stormHits: 1)
+        XCTAssertEqual(oneHit.total(schedule: sched),
+                       max(0, sched[0].tier + sched[1].tier - SevenSkiesFlight.stormPenalty))
+        let costly = SevenSkiesFlight(caughtIndices: [0], stormHits: 5)
+        XCTAssertEqual(costly.total(schedule: sched), 0,
+                       "the score floors at 0 — storm hits can never make it negative")
+        XCTAssertEqual(SevenSkiesFlight.stormPenalty, 25)
+
+        // Legacy decode: JSON written before stormHits existed.
+        let legacy = #"{"caughtIndices":[0,1]}"#.data(using: .utf8)!
+        let decoded = try? JSONDecoder().decode(SevenSkiesFlight.self, from: legacy)
+        XCTAssertEqual(decoded?.stormHits, 0)
+        XCTAssertEqual(decoded?.total(schedule: sched), sched[0].tier + sched[1].tier)
+
+        // Round-trip: the hit count survives encode/decode.
+        let encoded = try? JSONEncoder().encode(oneHit)
+        let roundTripped = encoded.flatMap { try? JSONDecoder().decode(SevenSkiesFlight.self, from: $0) }
+        XCTAssertEqual(roundTripped, oneHit)
+    }
+
     /// Progression ladder: stage = grabs capped at 5, speed =
     /// 1 + 0.1 per stage, monotone in grabs. Presentation pacing
     /// only — the generator fixtures above pin the schedule.

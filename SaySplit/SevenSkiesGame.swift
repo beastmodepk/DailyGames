@@ -10,11 +10,13 @@ import SwiftUI
 // player steers up/down by dragging. Sky phenomena drift toward the
 // plane; fly into one to catch it. Rarity tiers are the suite's:
 // 10 cumulus puffs (frequent), 25 cirrus streaks, 40 cumulonimbus
-// towers, 60 storm cells (catching one pays 60 and shakes the plane
-// briefly — turbulence, no lives, no game over), 85 lenticular
-// discs (rare, brief window), 100 noctilucent clouds (very rare).
-// Exactly 7 special (40+) phenomena are seeded per flight — the
-// Seven.
+// towers, 60 storm cells (a HAZARD since 2026-12-02: flying
+// through one SUBTRACTS 25 points, floored at 0, and shakes the
+// plane briefly — turbulence, no lives, no game over; a storm is
+// never a catch), 85 lenticular discs (rare, brief window), 100
+// noctilucent clouds (very rare). Exactly 7 special (40+)
+// phenomena are seeded per flight — five catchable rares plus
+// the two storm cells.
 //
 // SAME SKY FOR EVERYONE: the spawn schedule is deterministic from
 // the date via ONE seeded generator, implemented identically in the
@@ -37,7 +39,8 @@ import SwiftUI
 // 100-tier crosses faster, 25 ds) and is caught when the plane's
 // altitude is in its lane at that moment.
 //
-// SCORING & RECORDING: score = sum of caught tiers. The FIRST
+// SCORING & RECORDING: score = sum of caught tiers − 25 per
+// storm hit, floored at 0. The FIRST
 // completed flight of a date is the recorded one — it counts the
 // game+date once in the shared 20-free-games pool via
 // PremiumAccess, and replays never overwrite it. Past dates in
@@ -168,14 +171,38 @@ enum SevenSkiesProgression {
     }
 }
 
-/// A completed flight: the schedule indices that were caught. The
-/// schedule is deterministic, so totals and per-tier counts are
-/// always recomputed from the indices — one source of truth.
+/// A completed flight: the schedule indices that were caught,
+/// plus how many storm cells were hit. The schedule is
+/// deterministic, so totals and per-tier counts are always
+/// recomputed from the record — one source of truth.
 struct SevenSkiesFlight: Codable, Equatable {
     var caughtIndices: [Int]
+    /// Storm-cell HITS this flight (hazard rule, user's order
+    /// 2026-12-02): each hit SUBTRACTS `stormPenalty` points.
+    /// Storms are never in caughtIndices — a hit is not a catch.
+    /// Flights recorded before the hazard rule carry no
+    /// stormHits key and decode as 0 (see init(from:)).
+    var stormHits: Int = 0
 
+    /// Points one storm-cell hit costs.
+    static let stormPenalty = 25
+
+    init(caughtIndices: [Int], stormHits: Int = 0) {
+        self.caughtIndices = caughtIndices
+        self.stormHits = stormHits
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        caughtIndices = try container.decode([Int].self, forKey: .caughtIndices)
+        stormHits = try container.decodeIfPresent(Int.self, forKey: .stormHits) ?? 0
+    }
+
+    /// The flight's score: caught tiers summed, minus the storm
+    /// penalty, never below zero.
     func total(schedule: [SkyPhenomenon]) -> Int {
-        caughtIndices.reduce(0) { $0 + schedule[$1].tier }
+        let gross = caughtIndices.reduce(0) { $0 + schedule[$1].tier }
+        return max(0, gross - Self.stormPenalty * stormHits)
     }
 
     func count(tier: Int, schedule: [SkyPhenomenon]) -> Int {
@@ -244,7 +271,7 @@ enum SevenSkiesProgress {
 
 /// Runs one flight: a 60 fps timer advances elapsed deciseconds,
 /// the plane's altitude eases toward the drag target, crossings are
-/// resolved against the schedule, and storm catches trigger a brief
+/// resolved against the schedule, and storm HITS trigger a brief
 /// turbulence window. Presentation-only state (sparkles, floating
 /// labels) lives here too, keyed by phenomenon index.
 final class SevenSkiesEngine: ObservableObject {
@@ -258,6 +285,9 @@ final class SevenSkiesEngine: ObservableObject {
     @Published private(set) var planeY: Double = 0.5   // 0 = top, 1 = bottom
     @Published var targetY: Double = 0.5
     @Published private(set) var caught: [Int] = []
+    /// Storm-cell hits (schedule indices): hazards, NOT catches
+    /// — each costs stormPenalty points (see score).
+    @Published private(set) var stormHits: [Int] = []
     @Published private(set) var labels: [FloatLabel] = []
     @Published private(set) var turbulenceUntilDs: Double = -1
     @Published private(set) var finished = false
@@ -271,7 +301,13 @@ final class SevenSkiesEngine: ObservableObject {
         self.schedule = schedule
     }
 
-    var score: Int { caught.reduce(0) { $0 + schedule[$1].tier } }
+    /// The live score: caught tiers summed, minus 25 per storm
+    /// hit, floored at 0 — the same formula the recorded
+    /// flight's total() applies, so HUD and record never differ.
+    var score: Int {
+        max(0, caught.reduce(0) { $0 + schedule[$1].tier }
+            - SevenSkiesFlight.stormPenalty * stormHits.count)
+    }
     var inTurbulence: Bool { elapsedDs < turbulenceUntilDs }
 
     /// Progression, read off the catch count (see
@@ -313,10 +349,19 @@ final class SevenSkiesEngine: ObservableObject {
             resolved.insert(idx)
             let laneCenter = (Double(p.lane) + 0.5) / 5.0
             if abs(planeY - laneCenter) < 0.1 {
-                caught.append(idx)
-                labels.append(FloatLabel(index: idx, bornDs: elapsedDs))
                 if p.tier == 60 {
+                    // Storm cell = HAZARD (user's order,
+                    // 2026-12-02: "make the storm cloud lose
+                    // points not add"): flying through one costs
+                    // stormPenalty points and shakes the plane —
+                    // it is NOT a catch, so it never enters
+                    // `caught` or the recorded flight's catches.
+                    stormHits.append(idx)
+                    labels.append(FloatLabel(index: idx, bornDs: elapsedDs))
                     turbulenceUntilDs = elapsedDs + 6  // ~0.6 s wobble
+                } else {
+                    caught.append(idx)
+                    labels.append(FloatLabel(index: idx, bornDs: elapsedDs))
                 }
             }
         }
@@ -324,7 +369,8 @@ final class SevenSkiesEngine: ObservableObject {
         if elapsedDs >= Double(SevenSkiesGenerator.flightDs) {
             finished = true
             stop()
-            onFinish?(SevenSkiesFlight(caughtIndices: caught.sorted()))
+            onFinish?(SevenSkiesFlight(caughtIndices: caught.sorted(),
+                                       stormHits: stormHits.count))
         }
     }
 }
@@ -551,7 +597,7 @@ struct SevenSkiesView: View {
                                  stage: 2, bank: -0.06, now: 0, reduceMotion: true)
             }
             .frame(height: 76)
-            Text("A calm 60-second flight. Drag to steer up and down — fly into clouds and storms to catch them. The rarer the sky, the more it scores. Seven special skies (40+) hide in every flight. Every catch makes your plane faster — and finer.")
+            Text("A calm 60-second flight. Drag to steer up and down — fly into clouds to catch them, but DODGE the dark storm cells: each one costs 25 points and shakes the plane. The rarer the sky, the more it scores. Five rare skies hide in every flight. Every catch makes your plane faster — and finer.")
                 .font(.subheadline)
                 .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.75))
                 .multilineTextAlignment(.center)
@@ -602,9 +648,9 @@ struct SevenSkiesView: View {
                     Text(SkyPhenomenon(timeDs: 0, tier: tier, lane: 0, special: tier >= 40).tierName)
                         .font(.caption.bold())
                     Spacer()
-                    Text("\(tier) pts")
+                    Text(tier == 60 ? "−\(SevenSkiesFlight.stormPenalty) pts — dodge!" : "\(tier) pts")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(tier == 60 ? Color.red : .secondary)
                 }
             }
         }
@@ -616,15 +662,20 @@ struct SevenSkiesView: View {
     /// 2026-12-02): Score, High score, % of rare catches, Play
     /// Again — nothing else. The per-tier breakdown, best-catch
     /// row, share button and recorded/replay notes are gone.
-    /// "Rare" = tier 40 and up; the % is the share of the rare
-    /// phenomena that APPEARED in this flight's seeded schedule
-    /// that the player caught.
+    /// "Rare" = the catchable 40+ tiers (40 / 85 / 100) — storm
+    /// cells are excluded from both sides of the % (hazards, not
+    /// catches); the % is the share of the rare phenomena that
+    /// APPEARED in this flight's seeded schedule that the player
+    /// caught.
     private func resultsView(flight: SevenSkiesFlight) -> some View {
         let sched = schedule
         let total = flight.total(schedule: sched)
         let best = max(personalBest, total)
-        let rareAppeared = sched.filter { $0.tier >= 40 }.count
-        let rareCaught = flight.caughtIndices.filter { sched[$0].tier >= 40 }.count
+        // "Rare" excludes the storm cells from BOTH sides
+        // (hazard rule, 2026-12-02): storms are dangers to
+        // dodge, not rare catches to collect.
+        let rareAppeared = sched.filter { $0.tier >= 40 && $0.tier != 60 }.count
+        let rareCaught = flight.caughtIndices.filter { sched[$0].tier >= 40 && sched[$0].tier != 60 }.count
         let rarePct = rareAppeared > 0
             ? "\(Int((100.0 * Double(rareCaught) / Double(rareAppeared)).rounded()))%"
             : "—"
@@ -714,11 +765,11 @@ struct SevenSkiesView: View {
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.set(true, forKey: key)
         let total = flight.total(schedule: schedule)
-        let specials = flight.caughtIndices.filter { schedule[$0].special }.count
+        let rares = flight.caughtIndices.filter { schedule[$0].tier >= 40 && schedule[$0].tier != 60 }.count
         GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
                            game: "Seven Skies",
-                           detail: "Flight \(total) pts · \(specials) of 7 specials",
-                           won: specials >= 4)
+                           detail: "Flight \(total) pts · \(rares) of 5 rare skies",
+                           won: rares >= 3)
     }
 
     private func refreshAccess() {
@@ -885,9 +936,10 @@ struct SevenSkiesFlightView: View {
             }
 
             // Phenomena: x runs from the right edge (at spawn) to the
-            // plane (at crossing); y is the lane centre.
+            // plane (at crossing); y is the lane centre. Caught
+            // phenomena — and HIT storm cells — are gone.
             for (idx, p) in engine.schedule.enumerated() {
-                if engine.caught.contains(idx) { continue }
+                if engine.caught.contains(idx) || engine.stormHits.contains(idx) { continue }
                 let spawnX = canvasSize.width + 40
                 let progress = (now - Double(p.timeDs)) / Double(p.crossingDs - p.timeDs)
                 guard progress >= -0.05, progress <= 1.15 else { continue }
@@ -896,14 +948,20 @@ struct SevenSkiesFlightView: View {
                 drawPhenomenon(&context, p, center: CGPoint(x: x, y: y))
             }
 
-            // Catch labels: "+tier" floats up from the plane.
+            // Catch labels: "+tier" floats up from the plane —
+            // and a storm hit floats a red "−25" instead (the
+            // hazard making its cost felt, not a reward).
             for label in engine.labels {
                 let p = engine.schedule[label.index]
                 let age = (now - label.bornDs) / 9.0
                 let y = bandY(engine.planeY, height: canvasSize.height) - CGFloat(age) * 34
+                let isStorm = p.tier == 60
                 context.draw(
-                    Text("+\(p.tier)").font(.headline.bold())
-                        .foregroundColor(.primary.opacity(1 - age * 0.7)),
+                    Text(isStorm ? "−\(SevenSkiesFlight.stormPenalty)" : "+\(p.tier)")
+                        .font(.headline.bold())
+                        .foregroundColor(isStorm
+                            ? Color.red.opacity(1 - age * 0.7)
+                            : .primary.opacity(1 - age * 0.7)),
                     at: CGPoint(x: planeX + 34, y: y))
             }
 
@@ -949,17 +1007,24 @@ struct SevenSkiesFlightView: View {
                      scale: 1.25, color: .white)
             drawPuff(&context, center: CGPoint(x: center.x, y: center.y + 8),
                      scale: 1.1, color: Color(white: 0.92))
-        case 60:  // storm cell: dark cloud + bolt
-            drawPuff(&context, center: center, scale: 1.2,
-                     color: Color(red: 0.36, green: 0.42, blue: 0.52))
-            var bolt = Path()
-            bolt.move(to: CGPoint(x: center.x + 2, y: center.y + 10))
-            bolt.addLine(to: CGPoint(x: center.x - 5, y: center.y + 22))
-            bolt.addLine(to: CGPoint(x: center.x + 1, y: center.y + 22))
-            bolt.addLine(to: CGPoint(x: center.x - 3, y: center.y + 34))
-            bolt.addLine(to: CGPoint(x: center.x + 7, y: center.y + 19))
-            bolt.addLine(to: CGPoint(x: center.x + 1, y: center.y + 19))
-            context.fill(bolt, with: .color(.yellow))
+        case 60:  // storm cell: a HAZARD — big, dark, menacing
+            // charcoal cloud with twin bolts, unmistakably not a
+            // friendly white cloud: it costs 25 points, so it has
+            // to read as danger at a glance (2026-12-02).
+            drawPuff(&context, center: center, scale: 1.3,
+                     color: Color(red: 0.16, green: 0.19, blue: 0.26))
+            drawPuff(&context, center: CGPoint(x: center.x, y: center.y + 7), scale: 1.15,
+                     color: Color(red: 0.23, green: 0.27, blue: 0.36))
+            for dx in [2.0, -11.0] {
+                var bolt = Path()
+                bolt.move(to: CGPoint(x: center.x + dx + 2, y: center.y + 10))
+                bolt.addLine(to: CGPoint(x: center.x + dx - 5, y: center.y + 22))
+                bolt.addLine(to: CGPoint(x: center.x + dx + 1, y: center.y + 22))
+                bolt.addLine(to: CGPoint(x: center.x + dx - 3, y: center.y + 34))
+                bolt.addLine(to: CGPoint(x: center.x + dx + 7, y: center.y + 19))
+                bolt.addLine(to: CGPoint(x: center.x + dx + 1, y: center.y + 19))
+                context.fill(bolt, with: .color(.yellow))
+            }
         case 85:  // lenticular disc: stacked smooth ellipses
             for (dy, w) in [(-7.0, 30.0), (0.0, 42.0), (7.0, 30.0)] {
                 let rect = CGRect(x: center.x - w, y: center.y + dy - 4,

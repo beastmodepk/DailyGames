@@ -437,6 +437,31 @@ check("Seven Skies HUD: score + live best + countdown are chips overlaid on the 
       and "private var hud: some View" in skies_src
       and "DatePagerView" not in skies_src.split("struct SevenSkiesFlightView")[1],
       "")
+# Storm = HAZARD (user, 2026-12-02: "make the storm cloud lose
+# points not add"): a tier-60 contact is a HIT, never a catch —
+# it lands in the engine's stormHits (never `caught`, never the
+# recorded flight's caughtIndices), costs stormPenalty = 25 in
+# BOTH the live score and the recorded total (one formula,
+# floored at 0), keeps its turbulence wobble, floats a red −25,
+# and wears a big dark menacing look. The flight record carries
+# the hit count with a legacy-safe decode (pre-hazard flights
+# have no stormHits key and read as 0).
+check("Seven Skies: storm cells are HAZARDS — hit subtracts 25 floored at 0, never a catch, turbulence kept, menacing dark look, legacy-safe flight record",
+      "stormHits.append(idx)" in skies_src
+      and "turbulenceUntilDs = elapsedDs + 6" in skies_src
+      and "static let stormPenalty = 25" in skies_src
+      and "max(0, gross - Self.stormPenalty * stormHits)" in skies_src
+      and "stormHits: stormHits.count" in skies_src
+      and "decodeIfPresent(Int.self, forKey: .stormHits) ?? 0" in skies_src
+      and "Color(red: 0.16, green: 0.19, blue: 0.26)" in skies_src
+      and "testSevenSkiesStormHazard" in tests_src,
+      "")
+# The end screen's Rare catches % excludes storms from BOTH
+# sides (they are hazards now, not rare catches).
+check("Seven Skies: Rare catches % excludes storm cells from numerator AND denominator",
+      "sched.filter { $0.tier >= 40 && $0.tier != 60 }" in skies_src
+      and "flight.caughtIndices.filter { sched[$0].tier >= 40 && sched[$0].tier != 60 }" in skies_src,
+      "")
 # Drawn plane + progression + personal best (user, 2026-12-02):
 # PlaneSprite replaces the emoji; the 6-stage ladder (grabs ->
 # stage -> speed x1.0..x1.5) drives the engine clock only; the
