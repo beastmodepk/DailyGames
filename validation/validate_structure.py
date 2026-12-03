@@ -800,13 +800,14 @@ check("Shared keyboard: GameKeyboardView is the ONLY keyboard layout; Word Trio 
 # The display bar is a readout, not a field (user, 2026-12-02:
 # the old bar "still reads as a system text field"): no caret
 # rectangle, no system-field chrome — it wears the keys' fill
-# family (flat gray before the revamp; glass white 6% + hairline
-# since the modern revamp, 2026-12-03).
+# family (flat gray, then glass white 6% + hairline; since the
+# Dot Matrix redesign, 2026-12-03, a black readout in the ONE
+# solid outline on the keyboard pages).
 bar_block = kb_src.split("struct AnswerDisplayBar: View")[1]
-check("Display bar: no caret, no system-field chrome — a readout strip in the keys' own fill, pinned as one unit with the keyboard in both games",
+check("Display bar: no caret, no system-field chrome — a readout strip: black fill in a solid white 0.75 outline (Dot Matrix), pinned as one unit with the keyboard in both games",
       "Rectangle()" not in bar_block
       and "secondarySystemBackground" not in bar_block
-      and "Color.white.opacity(0.06)" in bar_block,
+      and "strokeBorder(Color.white.opacity(0.75)" in bar_block,
       "")
 df_body = swift_block(df_src, "var body: some View {")
 df_card = swift_block(df_src, "private var categoryCard")
@@ -1133,53 +1134,58 @@ check("Reminders merge: enabling a game primes permission (Profile toggle path),
       and "ReminderScheduler.cancelRemainingToday(for: .twinTwo)" in twin_src,
       "")
 
-# Fan menu (user-approved ARC SWEEP, 2026-12-02 — supersedes
-# the CoD wheel strip and retires the classic tab pill): THE
-# navigation at every game count is a single round MENU button,
-# bottom-centre, IN THE LAYOUT under the TabView; tapping it
-# blooms the enabled games + Account as icon+name circles on a
-# wide arc around the button. No strip, no scroll machinery,
-# no second selection state: a circle tap writes the same
-# selectedTab a tab tap used to write, and deep links resolve
-# through handleDeepLink exactly as before.
+# Menu (user-approved LIST, 2026-12-03 — supersedes the arc
+# fan, which superseded the CoD wheel strip and the classic tab
+# pill): THE navigation is a FLUSH BOTTOM BAR in the layout
+# under the TabView — current game LEFT (icon + mono name), the
+# red MENU pill RIGHT, no next-game chip. MENU opens a bottom
+# SHEET over a scrim: rows = enabled games in 1-7 order +
+# Account LAST, icon + mono name ONLY (no numbering, no tags).
+# A row tap writes the same selectedTab a tab tap used to
+# write; deep links resolve through handleDeepLink as before.
 nav_block = content_src.split("private var navItems")[1].split("private func optionalGame")[0]
-check("Fan: nav items are Word Trio + enabled games + Account LAST; TabView kept with its selection binding",
+check("Menu: nav items are Word Trio + enabled games + Account LAST; TabView kept with its selection binding",
       "items.append(.account)" in nav_block
       and nav_block.index("items.append(.account)") > nav_block.index("if gamePrefs.isEnabled(.rareSeven)")
       and "TabView(selection: $selectedTab)" in content_src,
       "")
-check("Fan: the wheel strip and the tab pill are GONE — no scrollTo / ScrollViewReader / wheel state anywhere; the tab bar is hidden on every tab's root content (x6, the per-tab rule from the double-menu regression)",
+check("Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scroll/wheel state, no fan geometry or fan views anywhere; the tab bar is hidden on every tab's root content (x6, the per-tab rule from the double-menu regression)",
       "useWheel" not in content_src
       and "wheelPosition" not in content_src
       and "wheelBar" not in content_src
       and "WheelOffsetKey" not in content_src
       and "ScrollViewReader" not in content_src
       and "scrollTo" not in content_src
+      and "fanSpots" not in content_src
+      and "FanItemView" not in content_src
+      and "fanOverlay" not in content_src
       and content_src.count(".toolbar(.hidden, for: .tabBar)") == 8,
       "")
-check("Fan: closed MENU button bar is a layout participant under the TabView; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+68)",
+check("Menu bar: the closed bar is a layout participant under the TabView — current game LEFT + MENU pill RIGHT, NO next-game chip; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+42)",
       "menuBar(safeBottom:" in content_src
       and 'Text("MENU")' in content_src
+      and "selectedTab.monoTitle" in content_src
+      and "nextGameTab" not in content_src
+      and "dockChipFace" not in content_src
       and "max(geometryBottom, windowBottomInset) + 10" in content_src
-      and "bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom) + 68" in content_src,
+      and "bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom) + 42" in content_src,
       "")
-check("Fan geometry: count-driven arc (fanSpots) — width-fitted radius, >= ~85pt neighbour spacing via the min-step rule, alternating radius stagger; items are Animatable polar sweeps from the hub",
-      "private func fanSpots(count: Int, width: CGFloat)" in content_src
-      and "85.0 / (2 * Double(radius))" in content_src
-      and "(i % 2 == 0 ? 1.0 : 0.86)" in content_src
-      and "fanSpots(count: navItems.count" in content_src
-      and "private struct FanItemView: View, Animatable" in content_src
-      and "var animatableData: CGFloat" in content_src,
+check("Menu bar: FLUSH at the screen's bottom — the bar reports its real global bottom edge to LayoutMetrics (reportMenuBar) and pads only by the safe-area bottom inside a black background that runs to the edge (no floating inset, no corner radius, no shadow)",
+      "LayoutMetrics.reportMenuBar(maxY: geo.frame(in: .global).maxY)" in content_src
+      and ".padding(.bottom, safeBottom)" in content_src
+      and "static func reportMenuBar(maxY: CGFloat)" in content_src,
       "")
-check("Fan behaviour: items = enabled games + Account with the current game highlighted; a circle tap writes selectedTab and closes; scrim tap or hub tap closes with no change; any selection change closes an open fan",
-      "FanItemView(title: tab.title" in content_src
-      and "selected: tab == selectedTab" in content_src
+check("Menu sheet: rows come from navItems (enabled games 1-7 + Account), each row icon + mono name ONLY; the current game is highlighted; a row tap writes selectedTab and closes; a scrim tap closes with no change; any selection change closes an open sheet",
+      "private func menuSheetOverlay(safeBottom:" in content_src
+      and "ForEach(Array(navItems.enumerated()), id: \\.element)" in content_src
+      and "menuRowFace(tab: tab)" in content_src
+      and "Text(tab.monoTitle)" in content_src
       and "selectedTab = tab" in content_src
       and ".onTapGesture { closeMenu() }" in content_src
       and "if menuOpen { closeMenu() }" in content_src
       and ".allowsHitTesting(menuOpen)" in content_src,
       "")
-check("Fan: deep links / widget game ids resolve exactly as before (handleDeepLink intact)",
+check("Menu: deep links / widget game ids resolve exactly as before (handleDeepLink intact)",
       "private func handleDeepLink(_ url: URL)" in content_src
       and 'case "wordTrio":' in content_src and 'case "rareSeven":' in content_src,
       "")
@@ -1492,49 +1498,59 @@ check("Numeric order 1-7: OptionalGame cases declared 1,2,4,5,6,7 (Account list 
 # in GlassStyle.swift (AppTheme) + the new chrome — the slim
 # glass-pill pager, the floating glass dock (current-game chip
 # LEFT, gradient MENU orb CENTRE, next-game chip RIGHT), the
-# accent gradient on primary buttons app-wide, and the pinned
-# dark scheme the design is drawn in. Behaviour pins above are
-# untouched; these checks pin the NEW surfaces so a future edit
-# cannot quietly flatten them back.
+# Dot Matrix redesign (user-approved page by page, 2026-12-03
+# — "all good send it"; REPLACES the glass revamp of Build
+# 511): true black ground, DOTTED borders in place of solid
+# card borders, monospace chrome with underscore styling, ONE
+# accent red for actions/alerts, flat solid game states (no
+# gradients anywhere). Behaviour pins above are untouched;
+# these checks pin the NEW surfaces so a future edit cannot
+# quietly glass them back.
 glass_src = open(os.path.join(ROOT, "SaySplit", "GlassStyle.swift")).read()
-check("Revamp theme: AppTheme tokens — near-black #0A0C10 backdrop, accent gradient #6FB3CE → #4E8098, game gradients (green/amber/smoked grey) + key gradient, glow backdrop",
+check("Dot Matrix theme: AppTheme tokens — true black #0B0B0B, the one red #E5322D, flat green #3E7C46 / amber #B98A2F / greys #262626+#333333, the dotted stroke; NO gradients or glass left in the theme",
       "enum AppTheme" in glass_src
-      and "0.039, green: 0.047, blue: 0.063" in glass_src
-      and "0.435, green: 0.702, blue: 0.808" in glass_src
-      and "0.306, green: 0.502, blue: 0.596" in glass_src
-      and "static var accentGradient" in glass_src
-      and "static var greenGradient" in glass_src
-      and "static var amberGradient" in glass_src
-      and "static var greyGradient" in glass_src
-      and "static var keyGradient" in glass_src
-      and "RadialGradient" in glass_src
-      and "struct GradientButtonStyle" in glass_src
+      and "0.043, green: 0.043, blue: 0.043" in glass_src
+      and "0.898, green: 0.196, blue: 0.176" in glass_src
+      and "0.243, green: 0.486, blue: 0.275" in glass_src
+      and "0.725, green: 0.541, blue: 0.184" in glass_src
+      and "0.149, green: 0.149, blue: 0.149" in glass_src
+      and "0.200, green: 0.200, blue: 0.200" in glass_src
+      and "static var dottedStroke" in glass_src
+      and "dash: [0.01, 5.5]" in glass_src
+      and "LinearGradient" not in glass_src
+      and "glassEffect" not in glass_src
+      and "struct RedButtonStyle" in glass_src
+      and "struct DottedSurface" in glass_src
       and "struct MicroLabel" in glass_src,
       "")
-check("Revamp scheme: the app pins the dark colour scheme (ContentView + onboarding roots) — the approved design is a dark design",
+check("Dot Matrix scheme: the app pins the dark colour scheme (ContentView + onboarding roots) — the approved design is a dark design",
       content_src.count(".preferredColorScheme(.dark)") >= 2,
       "")
-check("Revamp pager: the date pager is a slim glass PILL (capsule glass surface, centred, accent chevrons) — its measured top position is still proven by the layout tests",
-      "glassSurface(cornerRadius: 999)" in content_src
+check("Dot Matrix pager: the date pager is a slim DOTTED PILL (dotted capsule surface, centred, red chevrons INSIDE it — no separate back circle exists anywhere in ContentView) — its measured top position is still proven by the layout tests",
+      "dottedSurface(cornerRadius: 999)" in content_src
+      and "foregroundStyle(AppTheme.red)" in content_src.split("struct DatePagerView")[1].split("struct FreeGamesCountdownView")[0]
       and "Spacer(minLength: 0)" in content_src.split("struct DatePagerView")[1].split("struct FreeGamesCountdownView")[0],
       "")
-check("Revamp dock: floating glass dock under the TabView — current-game chip LEFT, gradient MENU orb CENTRE, next-game chip RIGHT; the dock is the menuBar layout participant with the dark-glass fill + hairline + shadow",
-      "private func menuBar(safeBottom:" in content_src
-      and "dockChipFace(tab: selectedTab, isCurrent: true)" in content_src
-      and "dockChipFace(tab: nextGameTab, isCurrent: false)" in content_src
-      and "Button { selectedTab = nextGameTab }" in content_src
-      and "Color(red: 0.086, green: 0.102, blue: 0.125).opacity(0.88)" in content_src
-      and content_src.count("AppTheme.accentGradient") >= 3,
-      "")
-check("Revamp dock: the next-chip cycle is the enabled games in nav order WITHOUT Account, wrapping last → first; on a non-game tab it starts at the first enabled game",
-      "navItems.filter { $0 != .account }" in content_src
-      and "games[(index + 1) % games.count]" in content_src
-      and "return games.first ?? .wordTrio" in content_src
-      and "private var nextGameTab" in content_src,
-      "")
-check("Revamp surfaces: gradient primary buttons on every game's own actions (lock-ins, shares, purchases, take-off) — no .borderedProminent button style left in the app sources",
+check("Dot Matrix surfaces: the flat red style carries every game's own primary actions (lock-ins, shares, purchases, take-off) — no .borderedProminent and NO gradient button/gradient tokens left in the app sources",
       ".buttonStyle(.borderedProminent)" not in all_src
-      and all_src.count("GradientButtonStyle") >= 10,
+      and all_src.count("RedButtonStyle") >= 10
+      and "GradientButtonStyle" not in all_src
+      and "accentGradient" not in all_src
+      and "greenGradient" not in all_src
+      and "amberGradient" not in all_src
+      and "greyGradient" not in all_src
+      and "keyGradient" not in all_src,
+      "")
+check("Dot Matrix account: the free-games meter is a row of 20 blocks (used red, left faint) under the counter — the gradient progress bar is gone",
+      "ForEach(0..<20, id: \\.self)" in acct_src
+      and "i < usedBlocks ? AppTheme.red : Color.white.opacity(0.12)" in acct_src
+      and "MicroLabel(\"Pro // Status\")" in acct_src,
+      "")
+check("Dot Matrix skies: Seven Skies flies a NIGHT sky — radial deep blue-black into the true black, dotted-outline clouds, the storm outlined in the one red; the pale daytime gradient is gone",
+      "RadialGradient" in skies_src
+      and "0.106, green: 0.157, blue: 0.212" in skies_src
+      and "outlineColor: AppTheme.red" in skies_src
+      and "0.62, green: 0.78, blue: 0.90" not in skies_src,
       "")
 
 print()

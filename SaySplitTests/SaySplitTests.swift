@@ -836,19 +836,25 @@ final class SaySplitTests: XCTestCase {
     /// plane"): the sprite's code existed and ran — but the
     /// white fuselage on the pale sky read as GONE. This test
     /// proves the plane actually PAINTS: it rasterises the
-    /// sprite over the flight sky gradient with ImageRenderer
-    /// and counts the dark-slate pixels (outline, cockpit,
-    /// deepened metal, shadow) inside the plane's bounding box,
-    /// for every ladder stage. A sprite that draws nothing — or
-    /// washes out — fails here, not on the user's phone.
+    /// sprite over the flight sky with ImageRenderer and counts
+    /// the plane's pixels inside its bounding box, for every
+    /// ladder stage. A sprite that draws nothing — or washes
+    /// out — fails here, not on the user's phone.
+    ///
+    /// Dot Matrix (2026-12-03): the sky is now the NIGHT radial,
+    /// so the test counts the plane's LIGHT pixels (near-white
+    /// fuselage + white belly) instead of its dark edge — the
+    /// night sky's brightest tone is ~54/255, far under the
+    /// 200 threshold, so only the plane can trip it.
     @MainActor
     func testSevenSkiesPlaneActuallyRenders() {
         for stage in 0...5 {
             let view = Canvas { ctx, size in
-                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                    Gradient(colors: [Color(red: 0.62, green: 0.78, blue: 0.90),
-                                      Color(red: 0.83, green: 0.90, blue: 0.96)]),
-                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .radialGradient(
+                    Gradient(colors: [Color(red: 0.106, green: 0.157, blue: 0.212),
+                                      Color(red: 0.043, green: 0.043, blue: 0.043)]),
+                    center: CGPoint(x: size.width / 2, y: 0),
+                    startRadius: 0, endRadius: size.height * 0.9))
                 PlaneSprite.draw(&ctx, center: CGPoint(x: size.width / 2, y: size.height / 2),
                                  stage: stage, bank: 0, now: 0, reduceMotion: true)
             }
@@ -876,19 +882,19 @@ final class SaySplitTests: XCTestCase {
 
             // The plane's box: centre ± ~45pt horizontally,
             // ± ~25pt vertically (at 2x: ±90 / ±50 px).
-            var dark = 0
+            var light = 0
             let cx = width / 2
             let cy = height / 2
             for y in max(0, cy - 50)..<min(height, cy + 50) {
                 for x in max(0, cx - 90)..<min(width, cx + 90) {
                     let i = (y * width + x) * 4
-                    if pixels[i] < 110 && pixels[i + 1] < 150 && pixels[i + 2] < 180 {
-                        dark += 1
+                    if pixels[i] > 200 && pixels[i + 1] > 200 && pixels[i + 2] > 200 {
+                        light += 1
                     }
                 }
             }
-            XCTAssertGreaterThan(dark, 60,
-                                 "stage \(stage): the plane must paint a readable dark edge against the sky (found \(dark) dark pixels)")
+            XCTAssertGreaterThan(light, 300,
+                                 "stage \(stage): the plane must paint a readable light body against the night sky (found \(light) light pixels)")
         }
     }
 
@@ -1565,6 +1571,33 @@ final class SaySplitTests: XCTestCase {
         // against the real scaffold.
     }
 
+    /// Dot Matrix chrome (user, 2026-12-03): the bottom bar
+    /// sits FLUSH at the very bottom of the screen — no
+    /// floating inset, no gap beneath it. Proven the house
+    /// way: the bar reports its REAL global bottom edge
+    /// (LayoutMetrics.reportMenuBar, fed by the bar's own
+    /// background geometry) and this test asserts it lands on
+    /// the window's bottom edge, measured, in the full
+    /// scaffold.
+    func testLayoutMenuBarFlushAtBottom() {
+        let restore = borrowLayoutAccount()
+        defer { restore() }
+        LayoutMetrics.reset()
+        let auth = AuthManager()
+        guard let window = hostForLayout({ _, _ in
+            ContentView().environmentObject(auth)
+        }) else { XCTFail("no window scene to host in"); return }
+        XCTAssertGreaterThan(LayoutMetrics.menuBarSamples, 0,
+                             "the menu bar never reported its frame")
+        guard let maxY = LayoutMetrics.menuBarMaxY else {
+            XCTFail("no menu bar frame reported")
+            return
+        }
+        let gap = window.frame.height - maxY
+        XCTAssertLessThanOrEqual(abs(gap), 1,
+            "the bar's bottom edge sits \(gap)pt from the screen's bottom edge — the bar must be FLUSH")
+    }
+
     func testLayoutPagerAtTopInEveryGame() {
         let restore = borrowLayoutAccount()
         defer { restore() }
@@ -1601,7 +1634,7 @@ final class SaySplitTests: XCTestCase {
             TabView {
                 SevenSkiesView(selectedDate: .constant(today),
                                safeTopInset: top,
-                               bottomInset: bottom + 10 + 68)
+                               bottomInset: bottom + 10 + 42)
                     .ignoresSafeArea(edges: [.top, .bottom])
                     .toolbar(.hidden, for: .tabBar)
             }
@@ -1621,12 +1654,12 @@ final class SaySplitTests: XCTestCase {
                         .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
                         .toolbar(.hidden, for: .tabBar)
                 }
-                // The dock bar's footprint, as in the real
-                // scaffold (revamp: top pad 6 + the floating
-                // dock's 64 — the 52pt orb in 6pt vertical
-                // padding — + the 4pt bottom extra): the
-                // keyboard must end above this zone.
-                Color.clear.frame(height: 74 + bottom)
+                // The menu bar's footprint, as in the real
+                // scaffold (Dot Matrix flush bar: the fixed
+                // 48pt above the safe area — top pad 8 + the
+                // 38pt row + the dotted rule): the keyboard
+                // must end above this zone.
+                Color.clear.frame(height: 48 + bottom)
             }
         }) else { XCTFail("no window scene to host in"); return }
         XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0, "the keyboard never reported its frame")
@@ -1636,7 +1669,7 @@ final class SaySplitTests: XCTestCase {
             XCTFail("no keyboard letter height reported")
         }
         if let frame = LayoutMetrics.keyboardFrame {
-            let navZoneTop = window.frame.height - (74 + window.safeAreaInsets.bottom)
+            let navZoneTop = window.frame.height - (48 + window.safeAreaInsets.bottom)
             XCTAssertLessThanOrEqual(frame.maxY, navZoneTop + 1,
                                      "keyboard bottom \(frame.maxY) reaches into the nav zone (top \(navZoneTop))")
             XCTAssertGreaterThan(frame.height, 176, "keyboard height \(frame.height) did not grow past the natural 176")
