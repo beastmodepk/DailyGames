@@ -783,25 +783,34 @@ final class SaySplitTests: XCTestCase {
         XCTAssertEqual(roundTripped, oneHit)
     }
 
-    /// Progression ladder: stage = grabs capped at 5, speed =
-    /// 1 + 0.1 per stage, monotone in grabs. Presentation pacing
-    /// only — the generator fixtures above pin the schedule.
-    func testSevenSkiesProgressionLadder() {
-        for grabs in 0...12 {
-            let stage = SevenSkiesProgression.stage(forGrabs: grabs)
-            XCTAssertEqual(stage, min(grabs, 5), "grabs \(grabs)")
-            XCTAssertEqual(SevenSkiesProgression.speedMultiplier(forGrabs: grabs),
-                           1.0 + 0.1 * Double(min(grabs, 5)),
-                           accuracy: 0.0001, "grabs \(grabs)")
-            if grabs > 0 {
-                XCTAssertGreaterThanOrEqual(
-                    SevenSkiesProgression.speedMultiplier(forGrabs: grabs),
-                    SevenSkiesProgression.speedMultiplier(forGrabs: grabs - 1),
-                    "speed must never decrease as grabs rise")
-            }
+    /// Progression per 100 points (user's order, 2026-12-02:
+    /// "have planes get better after each 100 points" — this
+    /// replaced the per-grab ladder): stage = score / 100 capped
+    /// at 5, speed = 1 + 0.1 per stage, thresholds exactly at
+    /// the hundreds. Presentation pacing only — the generator
+    /// fixtures above pin the schedule.
+    func testSevenSkiesProgressionPerHundred() {
+        let cases: [(score: Int, stage: Int)] = [
+            (0, 0), (99, 0), (100, 1), (101, 1), (250, 2),
+            (499, 4), (500, 5), (600, 5), (10_000, 5),
+        ]
+        for (score, expected) in cases {
+            XCTAssertEqual(SevenSkiesProgression.stage(forScore: score), expected,
+                           "score \(score)")
+            XCTAssertEqual(SevenSkiesProgression.speedMultiplier(forScore: score),
+                           1.0 + 0.1 * Double(expected),
+                           accuracy: 0.0001, "score \(score)")
         }
-        XCTAssertEqual(SevenSkiesProgression.stage(forGrabs: -3), 0)
+        XCTAssertEqual(SevenSkiesProgression.stage(forScore: -50), 0)
         XCTAssertEqual(SevenSkiesProgression.maxStage, 5)
+        // Speed never decreases as the score rises through the
+        // whole reachable range.
+        for score in 0..<600 {
+            XCTAssertGreaterThanOrEqual(
+                SevenSkiesProgression.speedMultiplier(forScore: score + 1),
+                SevenSkiesProgression.speedMultiplier(forScore: score),
+                "speed must never decrease as score rises")
+        }
     }
 
     /// Personal best: the max total across all recorded flights,

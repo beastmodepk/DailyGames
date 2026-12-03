@@ -46,11 +46,12 @@ import SwiftUI
 // PremiumAccess, and replays never overwrite it. Past dates in
 // the pager window show the recorded flight.
 //
-// PROGRESSION (2026-12-02): every grab steps the plane up a
-// 6-stage ladder (SevenSkiesProgression) — the flight runs
+// PROGRESSION (2026-12-02): every 100 POINTS steps the plane
+// up a 6-stage ladder (SevenSkiesProgression) — the flight runs
 // faster and the drawn plane gains a contrail, the slate-teal
-// livery, twin contrails, a glow, then gold jets. Per-flight
-// only; the seeded schedule, crossings and scoring never change.
+// livery, twin contrails, a glow, then gold jets, with a brief
+// stage-up flourish at each threshold. Per-flight only; the
+// seeded schedule, crossings and scoring never change.
 //
 // PERSONAL BEST: the highest total among all recorded flights
 // (SevenSkiesProgress.personalBest) rides the screen as a HUD
@@ -141,10 +142,11 @@ enum SevenSkiesGenerator {
     }
 }
 
-/// Per-flight progression (user, 2026-12-02: "make the plane
-/// faster and better looking with each grab"). Every catch steps
-/// the plane up a 6-stage ladder — stage = catches so far, capped
-/// at 5 — and the stage drives BOTH the flight speed and the
+/// Per-flight progression (user, 2026-12-02: "have planes get
+/// better after each 100 points" — this REPLACED the original
+/// per-grab ladder the same day). Every 100 points steps the
+/// plane up the 6-stage ladder — stage = score / 100, capped at
+/// 5 — and the stage drives BOTH the flight speed and the
 /// plane's look:
 ///   stage 0 — plain plane, speed ×1.0
 ///   stage 1 — a soft contrail streams behind it, ×1.1
@@ -152,22 +154,25 @@ enum SevenSkiesGenerator {
 ///   stage 3 — twin contrails, ×1.3
 ///   stage 4 — a soft glow halo around the plane, ×1.4
 ///   stage 5 — glow + gold jet flames at the tail, ×1.5
-/// The ladder is per-flight: it resets when the next flight
-/// starts. Speed is the ENGINE CLOCK only — how fast elapsed
-/// deciseconds accumulate in wall-clock time — so the seeded
-/// schedule, crossing deciseconds and scoring are untouched
-/// (the parity fixtures still pin the generator alone), and the
-/// storm-cell turbulence window is unchanged in flight time.
-/// The identical ladder runs in the Muse testbed.
+/// The score is the live hazard-rule score (catches minus storm
+/// penalties, floored at 0), so a storm hit can cost the plane a
+/// stage as well as points. The ladder is per-flight: it resets
+/// when the next flight starts. Speed is the ENGINE CLOCK only
+/// — how fast elapsed deciseconds accumulate in wall-clock
+/// time — so the seeded schedule, crossing deciseconds and
+/// scoring are untouched (the parity fixtures still pin the
+/// generator alone), and the storm-cell turbulence window is
+/// unchanged in flight time. The identical ladder runs in the
+/// Muse testbed.
 enum SevenSkiesProgression {
     static let maxStage = 5
 
-    static func stage(forGrabs grabs: Int) -> Int {
-        min(max(grabs, 0), maxStage)
+    static func stage(forScore score: Int) -> Int {
+        min(max(score / 100, 0), maxStage)
     }
 
-    static func speedMultiplier(forGrabs grabs: Int) -> Double {
-        1.0 + 0.1 * Double(stage(forGrabs: grabs))
+    static func speedMultiplier(forScore score: Int) -> Double {
+        1.0 + 0.1 * Double(stage(forScore: score))
     }
 }
 
@@ -290,6 +295,11 @@ final class SevenSkiesEngine: ObservableObject {
     @Published private(set) var stormHits: [Int] = []
     @Published private(set) var labels: [FloatLabel] = []
     @Published private(set) var turbulenceUntilDs: Double = -1
+    /// The stage-up celebration window: while elapsedDs is below
+    /// this, the flight view draws the flourish around the plane
+    /// (set for ~0.9 s of flight time when a 100-point threshold
+    /// is crossed).
+    @Published private(set) var stageUpUntilDs: Double = -1
     @Published private(set) var finished = false
 
     private var resolved: Set<Int> = []
@@ -310,12 +320,12 @@ final class SevenSkiesEngine: ObservableObject {
     }
     var inTurbulence: Bool { elapsedDs < turbulenceUntilDs }
 
-    /// Progression, read off the catch count (see
-    /// SevenSkiesProgression): the current ladder stage, and the
-    /// speed the flight clock currently runs at.
-    var stage: Int { SevenSkiesProgression.stage(forGrabs: caught.count) }
+    /// Progression, read off the SCORE (see
+    /// SevenSkiesProgression): the current 100-point stage, and
+    /// the speed the flight clock currently runs at.
+    var stage: Int { SevenSkiesProgression.stage(forScore: score) }
     var speedMultiplier: Double {
-        SevenSkiesProgression.speedMultiplier(forGrabs: caught.count)
+        SevenSkiesProgression.speedMultiplier(forScore: score)
     }
 
     func start() {
@@ -343,6 +353,7 @@ final class SevenSkiesEngine: ObservableObject {
         elapsedDs += dt * 10 * speedMultiplier
         // Gentle physics: the plane eases toward the target altitude.
         planeY += (targetY - planeY) * min(1, dt * 7)
+        let stageAtTickStart = stage
         // Resolve crossings.
         for (idx, p) in schedule.enumerated() {
             guard !resolved.contains(idx), Double(p.crossingDs) <= elapsedDs else { continue }
@@ -364,6 +375,12 @@ final class SevenSkiesEngine: ObservableObject {
                     labels.append(FloatLabel(index: idx, bornDs: elapsedDs))
                 }
             }
+        }
+        // Stage-up: crossing a 100-point threshold mid-flight
+        // celebrates briefly (the flight view draws the burst
+        // while the window is open).
+        if stage > stageAtTickStart {
+            stageUpUntilDs = elapsedDs + 9
         }
         labels.removeAll { elapsedDs - $0.bornDs > 9 }
         if elapsedDs >= Double(SevenSkiesGenerator.flightDs) {
@@ -597,7 +614,7 @@ struct SevenSkiesView: View {
                                  stage: 2, bank: -0.06, now: 0, reduceMotion: true)
             }
             .frame(height: 76)
-            Text("A calm 60-second flight. Drag to steer up and down — fly into clouds to catch them, but DODGE the dark storm cells: each one costs 25 points and shakes the plane. The rarer the sky, the more it scores. Five rare skies hide in every flight. Every catch makes your plane faster — and finer.")
+            Text("A calm 60-second flight. Drag to steer up and down — fly into clouds to catch them, but DODGE the dark storm cells: each one costs 25 points and shakes the plane. The rarer the sky, the more it scores. Five rare skies hide in every flight. Every 100 points, your plane levels up — faster, and finer.")
                 .font(.subheadline)
                 .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.75))
                 .multilineTextAlignment(.center)
@@ -977,6 +994,26 @@ struct SevenSkiesFlightView: View {
             let bank = max(-0.4, min(0.4, (engine.targetY - engine.planeY) * 1.2))
             PlaneSprite.draw(&context, center: planePoint, stage: engine.stage,
                              bank: bank, now: now, reduceMotion: reduceMotion)
+
+            // Stage-up flourish: for ~0.9 s of flight time after a
+            // 100-point threshold is crossed, an expanding ring
+            // bursts around the plane under a "STAGE UP!" tag —
+            // the level-up is a moment, not just a faster clock.
+            if now < engine.stageUpUntilDs {
+                let remain = (engine.stageUpUntilDs - now) / 9.0   // 1 → 0
+                let r = 22 + CGFloat(1 - remain) * 30
+                let ring = CGRect(x: planePoint.x - r, y: planePoint.y - r * 0.7,
+                                  width: r * 2, height: r * 1.4)
+                context.stroke(Path(ellipseIn: ring),
+                               with: .color(Color(red: 0.31, green: 0.50, blue: 0.60)
+                                   .opacity(remain * 0.85)),
+                               lineWidth: 2.5)
+                context.draw(
+                    Text("STAGE UP!").font(.caption.bold())
+                        .foregroundColor(Color(red: 0.13, green: 0.23, blue: 0.30)
+                            .opacity(remain)),
+                    at: CGPoint(x: planeX, y: planePoint.y - 46))
+            }
         }
     }
 

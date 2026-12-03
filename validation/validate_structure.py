@@ -463,16 +463,22 @@ check("Seven Skies: Rare catches % excludes storm cells from numerator AND denom
       and "flight.caughtIndices.filter { sched[$0].tier >= 40 && sched[$0].tier != 60 }" in skies_src,
       "")
 # Drawn plane + progression + personal best (user, 2026-12-02):
-# PlaneSprite replaces the emoji; the 6-stage ladder (grabs ->
-# stage -> speed x1.0..x1.5) drives the engine clock only; the
-# personal best is recomputed from the recorded-flight store.
-check("Seven Skies: drawn PlaneSprite (banking, ladder stages) + SevenSkiesProgression drives the engine clock; schedule/scoring untouched",
+# PlaneSprite replaces the emoji; the 6-stage ladder (SCORE ->
+# stage -> speed x1.0..x1.5 — per 100 points since the user's
+# same-day rework, replacing the per-grab ladder) drives the
+# engine clock only; crossing a threshold mid-flight fires the
+# stage-up flourish; the personal best is recomputed from the
+# recorded-flight store.
+check("Seven Skies: drawn PlaneSprite (banking, ladder stages) + per-100-points SevenSkiesProgression drives the engine clock + stage-up flourish; schedule untouched",
       "enum PlaneSprite" in skies_src
       and "PlaneSprite.draw(&context" in skies_src
       and "enum SevenSkiesProgression" in skies_src
-      and "static func stage(forGrabs grabs: Int) -> Int" in skies_src
+      and "static func stage(forScore score: Int) -> Int" in skies_src
+      and "stage(forGrabs" not in skies_src
       and "elapsedDs += dt * 10 * speedMultiplier" in skies_src
-      and "testSevenSkiesProgressionLadder" in tests_src,
+      and "stageUpUntilDs" in skies_src
+      and "STAGE UP!" in skies_src
+      and "testSevenSkiesProgressionPerHundred" in tests_src,
       "")
 check("Seven Skies: personal best from the recorded-flight store, shown on ready/results + HUD, new-best history row",
       "static func personalBest() -> Int" in skies_src

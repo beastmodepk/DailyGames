@@ -49,12 +49,17 @@ storm index never appears among the catches. The generator itself
 is untouched: the parity fixtures above still pin the schedule,
 storm cells included.
 
-Progression cross-checks (2026-12-02): the per-flight ladder —
-stage = min(grabs, 5), speed = 1 + 0.1 * stage — is asserted for
-every prefix of every simulated flight's catch sequence (stage
-and speed exact, speed monotone non-decreasing in grabs), plus a
-full 0..50 grab sweep. The ladder is presentation pacing only:
-it never touches the generator, crossings or scoring above.
+Progression cross-checks (2026-12-02, reworked the same day):
+the plane levels up on SCORE, not grabs — stage = min(score //
+100, 5), speed = 1 + 0.1 * stage, where score is the live
+hazard-rule score (catches minus 25 per storm hit, floored at
+0). For every simulated flight, the stage/speed pair is asserted
+at every contact prefix (contacts walked in crossing order; the
+stage is counted independently as the number of hundred-
+thresholds crossed), plus a full 0..1000 score sweep. A storm
+hit can drop the plane a stage — intended, and covered by the
+prefix walk. The ladder is presentation pacing only: it never
+touches the generator, crossings or scoring above.
 
 Seeded RNG 20261201, fully reproducible. Exit code 0 only if every
 check passes. Part of the per-game stress-bed push rule: see README
@@ -209,31 +214,56 @@ def main():
                 fail("storm caught", f"day {day}: a storm cell "
                                      "entered the catch list")
                 break
-            # Progression ladder over every prefix of the catch
-            # sequence: after k grabs the stage must be min(k, 5)
-            # and the speed exactly 1 + 0.1 * stage, never
-            # decreasing as grabs rise.
-            prev_speed = 0.0
-            for k in range(len(caught) + 1):
-                stage = min(k, 5)
+            # Progression per 100 points: walk the flight's
+            # contacts in CROSSING order, accumulating the live
+            # hazard-rule score, and at every prefix assert the
+            # stage is exactly the number of whole-hundred
+            # thresholds the score has crossed (counted
+            # independently of the stage formula), capped at 5,
+            # with speed exactly 1 + 0.1 * stage. A storm hit can
+            # DROP the score — and the stage with it; the walk
+            # covers that, so no monotonicity is asserted here
+            # (speed monotonicity in score is swept below).
+            events = []
+            for idx, (t, tier, pl, kind) in enumerate(sched):
+                crossing = t + (25 if tier == 100 else 40)
+                if crossing < len(path) and path[crossing] == pl:
+                    events.append((crossing, idx, tier))
+            events.sort()
+            gross_p = 0
+            hits_p = 0
+            for _crossing, _idx, tier in events:
+                if tier == 60:
+                    hits_p += 1
+                else:
+                    gross_p += tier
+                score_p = max(0, gross_p - 25 * hits_p)
+                stage = min(score_p // 100, 5)
                 speed = 1.0 + 0.1 * stage
-                if stage != min(k, 5) or abs(speed - (1.0 + 0.1 * stage)) > 1e-9 \
-                        or speed < prev_speed:
-                    fail("progression", f"day {day}: grabs={k} "
+                thresholds = sum(1 for h in (100, 200, 300, 400, 500)
+                                 if score_p >= h)
+                if stage != thresholds or \
+                        abs(speed - (1.0 + 0.1 * thresholds)) > 1e-9:
+                    fail("progression", f"day {day}: score={score_p} "
                                         f"stage={stage} speed={speed}")
                     break
-                prev_speed = speed
             if failures:
                 break
             sim_checks += 1
             counts["flight sims"] += 1
             counts["progression"] += 1
 
-    # Full ladder sweep: grabs 0..50 stay on the ladder (cap at 5).
-    for grabs in range(51):
-        if min(grabs, 5) != (grabs if grabs < 5 else 5):
-            fail("progression sweep", f"grabs={grabs}")
+    # Full stage sweep: every score 0..1000 sits at exactly the
+    # number of hundred-thresholds it has crossed (cap 5), and
+    # speed is monotone non-decreasing in score.
+    prev_speed = 0.0
+    for s in range(1001):
+        expect = sum(1 for h in (100, 200, 300, 400, 500) if s >= h)
+        speed = 1.0 + 0.1 * min(s // 100, 5)
+        if min(s // 100, 5) != expect or speed < prev_speed:
+            fail("progression sweep", f"score={s}")
             break
+        prev_speed = speed
 
     if failures:
         print(f"RESULT: FAIL — {len(failures)} failing check(s)")
@@ -241,7 +271,7 @@ def main():
     print("Seven Skies stress bed:")
     print(f"  PASS  schedules  {counts['schedules']}")
     print(f"  PASS  flight-scoring sims  {sim_checks}")
-    print(f"  PASS  progression ladder  {counts['progression']} sims + 0..50 sweep")
+    print(f"  PASS  progression per-100  {counts['progression']} sims + 0..1000 score sweep")
     print(f"RESULT: PASS — {counts['schedules']}/5,000 schedule checks, "
           f"{sim_checks} flight-scoring cross-checks")
     return 0
