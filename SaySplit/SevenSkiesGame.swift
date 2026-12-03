@@ -42,6 +42,25 @@ import SwiftUI
 // game+date once in the shared 20-free-games pool via
 // PremiumAccess, and replays never overwrite it. Past dates in
 // the pager window show the recorded flight.
+//
+// PROGRESSION (2026-12-02): every grab steps the plane up a
+// 6-stage ladder (SevenSkiesProgression) — the flight runs
+// faster and the drawn plane gains a contrail, the slate-teal
+// livery, twin contrails, a glow, then gold jets. Per-flight
+// only; the seeded schedule, crossings and scoring never change.
+//
+// PERSONAL BEST: the highest total among all recorded flights
+// (SevenSkiesProgress.personalBest) rides the screen as a HUD
+// chip in flight and a line on the ready/results states.
+//
+// FULL SCREEN (2026-12-02, the user's third ask): the sky is
+// full-bleed in EVERY state — edge to edge, no rounded card, no
+// black frame. The tab scaffold does NOT pad this tab; the view
+// receives the scaffold's insets and places its own chrome:
+// title + pager overlaid high on the sky in the ready/results
+// states, HUD chips overlaid on the sky in flight, and the
+// bottom nav (pill or wheel — both translucent glass) floats
+// over the sky's bottom edge.
 
 struct SkyPhenomenon: Equatable {
     let timeDs: Int
@@ -119,6 +138,36 @@ enum SevenSkiesGenerator {
     }
 }
 
+/// Per-flight progression (user, 2026-12-02: "make the plane
+/// faster and better looking with each grab"). Every catch steps
+/// the plane up a 6-stage ladder — stage = catches so far, capped
+/// at 5 — and the stage drives BOTH the flight speed and the
+/// plane's look:
+///   stage 0 — plain plane, speed ×1.0
+///   stage 1 — a soft contrail streams behind it, ×1.1
+///   stage 2 — slate-teal livery (fin + wing + stripe), ×1.2
+///   stage 3 — twin contrails, ×1.3
+///   stage 4 — a soft glow halo around the plane, ×1.4
+///   stage 5 — glow + gold jet flames at the tail, ×1.5
+/// The ladder is per-flight: it resets when the next flight
+/// starts. Speed is the ENGINE CLOCK only — how fast elapsed
+/// deciseconds accumulate in wall-clock time — so the seeded
+/// schedule, crossing deciseconds and scoring are untouched
+/// (the parity fixtures still pin the generator alone), and the
+/// storm-cell turbulence window is unchanged in flight time.
+/// The identical ladder runs in the Muse testbed.
+enum SevenSkiesProgression {
+    static let maxStage = 5
+
+    static func stage(forGrabs grabs: Int) -> Int {
+        min(max(grabs, 0), maxStage)
+    }
+
+    static func speedMultiplier(forGrabs grabs: Int) -> Double {
+        1.0 + 0.1 * Double(stage(forGrabs: grabs))
+    }
+}
+
 /// A completed flight: the schedule indices that were caught. The
 /// schedule is deterministic, so totals and per-tier counts are
 /// always recomputed from the indices — one source of truth.
@@ -165,6 +214,30 @@ enum SevenSkiesProgress {
         }
         return true
     }
+
+    /// The personal best: the highest total among ALL recorded
+    /// (first-of-date) flights in this account's store, across
+    /// every date. Recomputed from the stored flights and their
+    /// dates' deterministic schedules, so it can never drift
+    /// from the recordings it summarises. The per-date keys end
+    /// in the date itself; the "….recorded.<date>" once-only
+    /// history flags share the prefix but their suffix is not a
+    /// bare date, so they are skipped.
+    static func personalBest() -> Int {
+        let prefix = "acct.\(AuthManager.currentStorageKey).sevenskies."
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        var best = 0
+        for storedKey in UserDefaults.standard.dictionaryRepresentation().keys {
+            guard storedKey.hasPrefix(prefix) else { continue }
+            let suffix = String(storedKey.dropFirst(prefix.count))
+            guard suffix.count == 10, let date = f.date(from: suffix),
+                  let flight = load(date: date) else { continue }
+            best = max(best, flight.total(schedule: SevenSkiesGenerator.schedule(for: date)))
+        }
+        return best
+    }
 }
 
 // MARK: - Flight engine
@@ -201,6 +274,14 @@ final class SevenSkiesEngine: ObservableObject {
     var score: Int { caught.reduce(0) { $0 + schedule[$1].tier } }
     var inTurbulence: Bool { elapsedDs < turbulenceUntilDs }
 
+    /// Progression, read off the catch count (see
+    /// SevenSkiesProgression): the current ladder stage, and the
+    /// speed the flight clock currently runs at.
+    var stage: Int { SevenSkiesProgression.stage(forGrabs: caught.count) }
+    var speedMultiplier: Double {
+        SevenSkiesProgression.speedMultiplier(forGrabs: caught.count)
+    }
+
     func start() {
         guard timer == nil, !finished else { return }
         lastTick = Date()
@@ -219,7 +300,11 @@ final class SevenSkiesEngine: ObservableObject {
         let now = Date()
         let dt = min(now.timeIntervalSince(lastTick ?? now), 0.1)
         lastTick = now
-        elapsedDs += dt * 10
+        // The clock runs at the progression speed: each grab so
+        // far makes the whole sky (crossings, labels, turbulence
+        // — all measured in flight deciseconds) run a notch
+        // faster in wall-clock time. Schedule maths is untouched.
+        elapsedDs += dt * 10 * speedMultiplier
         // Gentle physics: the plane eases toward the target altitude.
         planeY += (targetY - planeY) * min(1, dt * 7)
         // Resolve crossings.
@@ -244,15 +329,133 @@ final class SevenSkiesEngine: ObservableObject {
     }
 }
 
+// MARK: - Plane sprite
+
+/// The plane, drawn in code (user, 2026-12-02 — the ✈️ emoji was
+/// "small and flat"): a side-on vector plane in the calm palette,
+/// ~56pt long, crisper and larger than the emoji ever was. It
+/// BANKS as it steers (the flight view passes the tilt toward the
+/// drag target) and levels up with the progression ladder
+/// (SevenSkiesProgression): contrail → slate-teal livery → twin
+/// contrails → glow → gold jets. Drawn around `center`; `bank`
+/// is radians, positive = nose down (diving to a lower lane).
+enum PlaneSprite {
+    static func draw(_ context: inout GraphicsContext, center: CGPoint,
+                     stage: Int, bank: Double, now: Double, reduceMotion: Bool) {
+        var ctx = context
+        ctx.translateBy(x: center.x, y: center.y)
+        ctx.rotate(by: .radians(bank))
+
+        let slate = Color(red: 0.31, green: 0.50, blue: 0.60)   // #4E8098
+        let plainMetal = Color(red: 0.62, green: 0.70, blue: 0.78)
+
+        // Glow (stage 4+): a soft halo behind everything.
+        if stage >= 4 {
+            let glowRect = CGRect(x: -46, y: -30, width: 92, height: 60)
+            ctx.fill(Path(ellipseIn: glowRect), with: .radialGradient(
+                Gradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0)]),
+                center: CGPoint(x: 0, y: 0), startRadius: 2, endRadius: 46))
+        }
+
+        // Contrails (stage 1+: one; stage 3+: twin), streaming
+        // from the tail and fading — a gentle sine wobble keeps
+        // them alive (still with reduced motion).
+        if stage >= 1 {
+            let wobble: CGFloat = reduceMotion ? 0 : CGFloat(sin(now / 2.2)) * 1.5
+            let length: CGFloat = stage >= 3 ? 74 : 56
+            let offsets: [CGFloat] = stage >= 3 ? [-4, 4] : [1]
+            for off in offsets {
+                var trail = Path()
+                trail.move(to: CGPoint(x: -25, y: off))
+                trail.addLine(to: CGPoint(x: -25 - length, y: off + wobble))
+                ctx.stroke(trail, with: .color(.white.opacity(0.25)),
+                           style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                ctx.stroke(trail, with: .color(.white.opacity(0.55)),
+                           style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            }
+        }
+
+        // Jet flames (stage 5): two gold flickers at the tail.
+        if stage >= 5 {
+            let flick: CGFloat = reduceMotion ? 6 : 6 + CGFloat(sin(now * 6)) * 2.5
+            for off: CGFloat in [-2.5, 2.5] {
+                var flame = Path()
+                flame.move(to: CGPoint(x: -27, y: off - 2))
+                flame.addLine(to: CGPoint(x: -31 - flick, y: off))
+                flame.addLine(to: CGPoint(x: -27, y: off + 2))
+                flame.closeSubpath()
+                ctx.fill(flame, with: .color(Color(red: 0.98, green: 0.75, blue: 0.30)))
+            }
+        }
+
+        // Tail fin (livery colour from stage 2).
+        var fin = Path()
+        fin.move(to: CGPoint(x: -18, y: -4))
+        fin.addLine(to: CGPoint(x: -27, y: -15))
+        fin.addLine(to: CGPoint(x: -20, y: -15))
+        fin.addLine(to: CGPoint(x: -11, y: -5))
+        fin.closeSubpath()
+        ctx.fill(fin, with: .color(stage >= 2 ? slate : plainMetal))
+
+        // Fuselage: a smooth side-on teardrop, nose at +x.
+        var body = Path()
+        body.move(to: CGPoint(x: -27, y: -1))
+        body.addQuadCurve(to: CGPoint(x: 24, y: -4), control: CGPoint(x: 2, y: -9))
+        body.addQuadCurve(to: CGPoint(x: 28, y: 1), control: CGPoint(x: 28, y: -3))
+        body.addQuadCurve(to: CGPoint(x: -27, y: 4), control: CGPoint(x: 0, y: 8))
+        body.closeSubpath()
+        ctx.fill(body, with: .color(.white))
+        ctx.stroke(body, with: .color(slate.opacity(0.65)), lineWidth: 1.2)
+
+        // Livery stripe (stage 2+).
+        if stage >= 2 {
+            let stripe = CGRect(x: -22, y: 0.5, width: 40, height: 2.4)
+            ctx.fill(Path(roundedRect: stripe, cornerRadius: 1.2), with: .color(slate))
+        }
+
+        // Cockpit window.
+        let cockpit = CGRect(x: 14, y: -5.5, width: 10, height: 5)
+        ctx.fill(Path(ellipseIn: cockpit), with: .color(slate))
+
+        // Main wing, swept under the fuselage (livery from stage 2).
+        var wing = Path()
+        wing.move(to: CGPoint(x: 4, y: 3))
+        wing.addLine(to: CGPoint(x: -9, y: 14))
+        wing.addLine(to: CGPoint(x: -2, y: 14))
+        wing.addLine(to: CGPoint(x: 10, y: 4))
+        wing.closeSubpath()
+        ctx.fill(wing, with: .color(stage >= 2 ? slate : plainMetal))
+
+        // Tailplane.
+        var stab = Path()
+        stab.move(to: CGPoint(x: -19, y: 3))
+        stab.addLine(to: CGPoint(x: -28, y: 9))
+        stab.addLine(to: CGPoint(x: -22, y: 9))
+        stab.addLine(to: CGPoint(x: -13, y: 4))
+        stab.closeSubpath()
+        ctx.fill(stab, with: .color(plainMetal))
+    }
+}
+
 // MARK: - View
 
 struct SevenSkiesView: View {
     @Binding var selectedDate: Date
+    /// Scaffold insets handed down by ContentView. This tab is
+    /// NOT padded by the scaffold — the sky is full-bleed — so
+    /// the view places its own chrome with them: the title and
+    /// pager overlay the sky just under the status bar
+    /// (`safeTopInset`), the ready/results content clears the
+    /// bottom nav by `bottomInset`, and the flight HUD uses both.
+    let safeTopInset: CGFloat
+    let bottomInset: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var recorded: SevenSkiesFlight? = nil
     @State private var lastFlight: SevenSkiesFlight? = nil
     @State private var lastFlightWasRecorded = false
+    @State private var lastFlightSetBest = false
+    @State private var personalBest = 0
     @State private var engine: SevenSkiesEngine? = nil
     @State private var canPlay = true
     @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
@@ -261,7 +464,49 @@ struct SevenSkiesView: View {
     private var flying: Bool { engine != nil && !(engine?.finished ?? true) }
 
     var body: some View {
-        VStack(spacing: 8) {
+        ZStack(alignment: .top) {
+            // The sky fills the ENTIRE screen in every state —
+            // full-bleed, edge to edge: no rounded card, no black
+            // frame, no band reserved under it. The bottom nav
+            // (tab pill or wheel — both translucent glass) floats
+            // over the sky's bottom edge.
+            skyBackdrop
+            content
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { loadDay() }
+        .onChange(of: selectedDate) { _, _ in loadDay() }
+        .onDisappear { engine?.stop() }
+    }
+
+    /// The calm sky gradient, wall to wall — the same gradient
+    /// the flight canvas paints, so the states flow into the
+    /// flight without a seam.
+    private var skyBackdrop: some View {
+        LinearGradient(
+            colors: [Color(red: 0.62, green: 0.78, blue: 0.90),
+                     Color(red: 0.83, green: 0.90, blue: 0.96)],
+            startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea()
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let engine, !engine.finished {
+            SevenSkiesFlightView(engine: engine, personalBest: personalBest,
+                                 safeTopInset: safeTopInset, bottomInset: bottomInset,
+                                 reduceMotion: reduceMotion)
+        } else {
+            stateColumn
+        }
+    }
+
+    /// The non-flight states share one overlaid column: the title
+    /// UP HIGH in the top safe area over the sky, the compact
+    /// date pager directly under it, then the state's content —
+    /// the lock card, the briefing, or the results.
+    private var stateColumn: some View {
+        VStack(spacing: 10) {
             header
             DatePagerView(selectedDate: $selectedDate)
 
@@ -269,9 +514,7 @@ struct SevenSkiesView: View {
                 FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
             }
 
-            if canPlay {
-                content
-            } else {
+            if !canPlay {
                 Spacer(minLength: 0)
                 ProLockView(gameTitle: "Seven Skies") {
                     PremiumAccess.buyProTestPurchase()
@@ -279,46 +522,51 @@ struct SevenSkiesView: View {
                 }
                 .padding(.horizontal)
                 Spacer(minLength: 0)
+            } else if let flight = lastFlight ?? recorded {
+                resultsView(flight: flight,
+                            wasRecorded: lastFlight != nil ? lastFlightWasRecorded : true,
+                            isReplay: lastFlight != nil && !lastFlightWasRecorded)
+            } else {
+                briefingView
             }
         }
+        .padding(.top, safeTopInset + 8)
+        .padding(.bottom, bottomInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
-        .onAppear { loadDay() }
-        .onChange(of: selectedDate) { _, _ in loadDay() }
-        .onDisappear { engine?.stop() }
     }
 
+    /// The title, overlaid on the sky at the top of the screen —
+    /// deep slate against the pale sky, with a soft white shadow
+    /// to keep it legible over the brightest part of the gradient.
     private var header: some View {
         Text("Seven Skies")
             .font(.largeTitle.bold())
             .tracking(-0.5)
+            .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+            .shadow(color: .white.opacity(0.7), radius: 3, x: 0, y: 1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if let engine, !engine.finished {
-            SevenSkiesFlightView(engine: engine, reduceMotion: reduceMotion)
-        } else if let flight = lastFlight ?? recorded {
-            resultsView(flight: flight,
-                        wasRecorded: lastFlight != nil ? lastFlightWasRecorded : true,
-                        isReplay: lastFlight != nil && !lastFlightWasRecorded)
-        } else {
-            briefingView
-        }
     }
 
     private var briefingView: some View {
         VStack(spacing: 14) {
             Spacer(minLength: 0)
-            Text("✈️")
-                .font(.system(size: 56))
-            Text("A calm 60-second flight. Drag to steer up and down — fly into clouds and storms to catch them. The rarer the sky, the more it scores. Seven special skies (40+) hide in every flight.")
+            // The drawn plane (stage-2 livery), not the emoji.
+            Canvas { ctx, size in
+                PlaneSprite.draw(&ctx, center: CGPoint(x: size.width / 2, y: size.height / 2),
+                                 stage: 2, bank: -0.06, now: 0, reduceMotion: true)
+            }
+            .frame(height: 76)
+            Text("A calm 60-second flight. Drag to steer up and down — fly into clouds and storms to catch them. The rarer the sky, the more it scores. Seven special skies (40+) hide in every flight. Every catch makes your plane faster — and finer.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.75))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 8)
+            if personalBest > 0 {
+                Text("Your best flight: \(personalBest) pts")
+                    .font(.headline)
+                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+            }
             tierLegend
             Button {
                 startFlight()
@@ -332,12 +580,25 @@ struct SevenSkiesView: View {
             if recorded != nil {
                 Text("You've already flown this date — replays are for fun and never change your recorded flight.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.65))
                     .multilineTextAlignment(.center)
             }
             Spacer(minLength: 0)
+            steerHint
         }
         .padding(.horizontal)
+    }
+
+    /// The steer hint: a small chip at the bottom of the sky on
+    /// the ready state (it also flashes at the start of a flight
+    /// and fades — see SevenSkiesFlightView).
+    private var steerHint: some View {
+        Text("Drag to steer — catch the rare skies")
+            .font(.caption.bold())
+            .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.white.opacity(0.55), in: Capsule())
     }
 
     private var tierLegend: some View {
@@ -364,8 +625,19 @@ struct SevenSkiesView: View {
             Spacer(minLength: 0)
             Text("Flight complete")
                 .font(.title3.bold())
+                .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
             Text("\(total) pts")
                 .font(.largeTitle.bold())
+                .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+            if lastFlight != nil && lastFlightSetBest {
+                Text("New personal best! 🎉")
+                    .font(.headline)
+                    .foregroundStyle(Color(red: 0.31, green: 0.50, blue: 0.60))
+            } else if personalBest > 0 {
+                Text("Best \(max(personalBest, total))")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.7))
+            }
             VStack(alignment: .leading, spacing: 4) {
                 ForEach([100, 85, 60, 40, 25, 10], id: \.self) { tier in
                     let n = flight.count(tier: tier, schedule: sched)
@@ -398,12 +670,12 @@ struct SevenSkiesView: View {
             if isReplay {
                 Text("That flight was for fun — your first flight of the day is the recorded one, and it still stands.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.65))
                     .multilineTextAlignment(.center)
             } else if wasRecorded {
                 Text("This is your recorded flight for \(GameCalendar.display(for: selectedDate)).")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.65))
                     .multilineTextAlignment(.center)
             }
 
@@ -444,7 +716,9 @@ struct SevenSkiesView: View {
         engine?.stop()
         engine = nil
         lastFlight = nil
+        lastFlightSetBest = false
         recorded = SevenSkiesProgress.load(date: selectedDate)
+        personalBest = SevenSkiesProgress.personalBest()
         refreshAccess()
     }
 
@@ -458,7 +732,9 @@ struct SevenSkiesView: View {
     }
 
     private func finishFlight(_ flight: SevenSkiesFlight) {
+        let previousBest = personalBest
         let wasRecorded = SevenSkiesProgress.record(flight, date: selectedDate)
+        lastFlightSetBest = false
         if wasRecorded {
             // A completed first flight is real play: it counts this
             // game+date toward the shared 20 free games
@@ -466,6 +742,17 @@ struct SevenSkiesView: View {
             PremiumAccess.recordPlayed(game: .rareSeven, date: selectedDate)
             recorded = flight
             recordHistoryIfNeeded(flight)
+            // Personal best: refresh from the store (this flight
+            // included); a new best earns its own history row.
+            personalBest = SevenSkiesProgress.personalBest()
+            let total = flight.total(schedule: schedule)
+            if total > previousBest {
+                lastFlightSetBest = true
+                GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
+                                   game: "Seven Skies",
+                                   detail: "New personal best — \(total) pts",
+                                   won: true)
+            }
             ReminderScheduler.cancelRemainingToday(for: .rareSeven)
         }
         lastFlight = flight
@@ -494,9 +781,17 @@ struct SevenSkiesView: View {
 
 // MARK: - Flight view
 
-/// The live flight. This is a separate view that OBSERVES the
-/// engine (@ObservedObject): the engine is an ObservableObject held
-/// in the parent's plain @State, and @Published updates do not
+/// The live flight, FULL-BLEED: the sky canvas runs edge to edge
+/// (this view ignores the safe area; the scaffold does not pad
+/// this tab), the score / best / countdown are HUD chips overlaid
+/// on the sky's top corners, and the steer hint floats at the
+/// sky's bottom for the first seconds of flight, then fades. The
+/// bottom nav floats over the sky's bottom edge — no band of
+/// dead space is reserved under the sky for it.
+///
+/// This is a separate view that OBSERVES the engine
+/// (@ObservedObject): the engine is an ObservableObject held in
+/// the parent's plain @State, and @Published updates do not
 /// invalidate a view that merely reads them through a stored
 /// property — the first build rendered exactly one frame (timer
 /// pinned at 60s, plane frozen) even though the engine ticked and
@@ -507,21 +802,16 @@ struct SevenSkiesView: View {
 /// shape, so a drag anywhere on the sky steers the plane.
 struct SevenSkiesFlightView: View {
     @ObservedObject var engine: SevenSkiesEngine
+    /// The recorded personal best when the flight began; the HUD
+    /// shows the live max of it and the current score.
+    let personalBest: Int
+    let safeTopInset: CGFloat
+    let bottomInset: CGFloat
     let reduceMotion: Bool
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("Score \(engine.score)")
-                    .font(.headline)
-                Spacer()
-                Text("\(max(0, 60 - Int(engine.elapsedDs / 10)))s")
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal)
-
-            GeometryReader { geo in
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
                 skyCanvas(size: geo.size)
                     .contentShape(Rectangle())
                     .gesture(
@@ -531,20 +821,59 @@ struct SevenSkiesFlightView: View {
                                     value.location.y / max(geo.size.height, 1)))
                             }
                     )
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal)
 
-            Text("Drag to steer — catch the rare skies")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                hud
+
+                // The steer hint, floating at the bottom of the
+                // sky (above the nav the sky runs under): present
+                // as the flight starts, gone once the player has
+                // had a few seconds at the controls.
+                VStack {
+                    Spacer()
+                    Text("Drag to steer — catch the rare skies")
+                        .font(.caption.bold())
+                        .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.white.opacity(0.55), in: Capsule())
+                        .padding(.bottom, bottomInset + 6)
+                        .opacity(engine.elapsedDs < 30 ? 1 : 0)
+                        .animation(.easeOut(duration: 0.6), value: engine.elapsedDs < 30)
+                }
+            }
         }
-        .frame(maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+    }
+
+    /// HUD chips overlaid on the sky: score + best at the top
+    /// left, the countdown at the top right — translucent white
+    /// capsules, deep-slate text, legible over the pale sky.
+    private var hud: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                hudChip("Score \(engine.score)")
+                hudChip("Best \(max(personalBest, engine.score))")
+            }
+            Spacer()
+            hudChip("\(max(0, 60 - Int(engine.elapsedDs / 10)))s")
+        }
+        .padding(.top, safeTopInset + 8)
+        .padding(.horizontal, 12)
+    }
+
+    private func hudChip(_ text: String) -> some View {
+        Text(text)
+            .font(.headline)
+            .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.white.opacity(0.55), in: Capsule())
     }
 
     private func skyCanvas(size: CGSize) -> some View {
         Canvas { context, canvasSize in
-            // Calm sky gradient.
+            // Calm sky gradient, painted wall to wall.
             let rect = CGRect(origin: .zero, size: canvasSize)
             context.fill(Path(rect), with: .linearGradient(
                 Gradient(colors: [Color(red: 0.62, green: 0.78, blue: 0.90),
@@ -555,10 +884,12 @@ struct SevenSkiesFlightView: View {
             let planeX = canvasSize.width * 0.15
             let now = engine.elapsedDs
             // Parallax drift: two layers of faint distant puffs,
-            // scrolling at different rates (still with reduced motion).
+            // scrolling at different rates (still with reduced
+            // motion) — and at the flight's progression speed, so
+            // the world visibly hurries as the plane levels up.
             if !reduceMotion {
                 for layer in 0..<2 {
-                    let speed = layer == 0 ? 12.0 : 26.0
+                    let speed = (layer == 0 ? 12.0 : 26.0) * engine.speedMultiplier
                     let yBase = layer == 0 ? 0.22 : 0.68
                     for k in 0..<4 {
                         let phase = (now * speed / 10 + Double(k) * 190 + Double(layer) * 90)
@@ -595,7 +926,8 @@ struct SevenSkiesFlightView: View {
                     at: CGPoint(x: planeX + 34, y: y))
             }
 
-            // The plane, with a gentle bob and a turbulence shake.
+            // The plane — drawn sprite, banking toward the drag
+            // target, with a gentle bob and a turbulence shake.
             var shake: CGFloat = 0
             if engine.inTurbulence && !reduceMotion {
                 shake = CGFloat(sin(now * 9)) * 5
@@ -603,11 +935,10 @@ struct SevenSkiesFlightView: View {
             let bob = reduceMotion ? 0 : CGFloat(sin(now / 3.5)) * 2.5
             let planePoint = CGPoint(x: planeX,
                                      y: canvasSize.height * CGFloat(engine.planeY) + shake + bob)
-            context.draw(Text("✈️").font(.system(size: 30)), at: planePoint)
+            let bank = max(-0.4, min(0.4, (engine.targetY - engine.planeY) * 1.2))
+            PlaneSprite.draw(&context, center: planePoint, stage: engine.stage,
+                             bank: bank, now: now, reduceMotion: reduceMotion)
         }
-        .background(Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.5)))
     }
 
     private func drawPuff(_ context: inout GraphicsContext, center: CGPoint,

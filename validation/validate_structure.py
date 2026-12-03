@@ -418,6 +418,44 @@ check("Seven Skies: sky canvas fills the available height (no fixed 380pt frame)
       ".frame(height: 380)" not in skies_src
       and ".frame(maxWidth: .infinity, maxHeight: .infinity)" in skies_src,
       "")
+# FULL SCREEN (user, three asks, final 2026-12-02): the sky is
+# full-bleed in every state — the scaffold does NOT pad this tab
+# (ContentView hands the view its insets instead), the flight
+# view ignores the safe area, the canvas has NO rounded-card
+# clip or border stroke, and the title/pager/HUD are overlays.
+check("Seven Skies FULL SCREEN: scaffold leaves the tab unpadded (insets handed to the view); flight view ignores safe area; no card clip/frame on the canvas",
+      "SevenSkiesView(selectedDate: $selectedDate," in content_src
+      and "safeTopInset: resolvedSafeTop(geometryTop: proxy.safeAreaInsets.top)" in content_src
+      and "SevenSkiesView(selectedDate: $selectedDate)\n                        .padding(.top" not in content_src
+      and ".ignoresSafeArea()" in skies_src
+      and "clipShape(RoundedRectangle" not in skies_src
+      and 'Text("✈️")' not in skies_src,
+      "")
+check("Seven Skies HUD: score + live best + countdown are chips overlaid on the sky; pager hidden in flight (flight view has no DatePagerView)",
+      'hudChip("Score \\(engine.score)")' in skies_src
+      and 'hudChip("Best \\(max(personalBest, engine.score))")' in skies_src
+      and "private var hud: some View" in skies_src
+      and "DatePagerView" not in skies_src.split("struct SevenSkiesFlightView")[1],
+      "")
+# Drawn plane + progression + personal best (user, 2026-12-02):
+# PlaneSprite replaces the emoji; the 6-stage ladder (grabs ->
+# stage -> speed x1.0..x1.5) drives the engine clock only; the
+# personal best is recomputed from the recorded-flight store.
+check("Seven Skies: drawn PlaneSprite (banking, ladder stages) + SevenSkiesProgression drives the engine clock; schedule/scoring untouched",
+      "enum PlaneSprite" in skies_src
+      and "PlaneSprite.draw(&context" in skies_src
+      and "enum SevenSkiesProgression" in skies_src
+      and "static func stage(forGrabs grabs: Int) -> Int" in skies_src
+      and "elapsedDs += dt * 10 * speedMultiplier" in skies_src
+      and "testSevenSkiesProgressionLadder" in tests_src,
+      "")
+check("Seven Skies: personal best from the recorded-flight store, shown on ready/results + HUD, new-best history row",
+      "static func personalBest() -> Int" in skies_src
+      and "SevenSkiesProgress.personalBest()" in skies_src
+      and '"New personal best — \\(total) pts"' in skies_src
+      and "Your best flight: \\(personalBest) pts" in skies_src
+      and "testSevenSkiesPersonalBest" in tests_src,
+      "")
 
 # 16. home-screen widget (Item 7): the extension target exists in
 # the project and is embedded in the app; both sides carry the App

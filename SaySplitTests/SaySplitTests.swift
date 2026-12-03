@@ -753,6 +753,52 @@ final class SaySplitTests: XCTestCase {
         resetGameState()
     }
 
+    /// Progression ladder: stage = grabs capped at 5, speed =
+    /// 1 + 0.1 per stage, monotone in grabs. Presentation pacing
+    /// only — the generator fixtures above pin the schedule.
+    func testSevenSkiesProgressionLadder() {
+        for grabs in 0...12 {
+            let stage = SevenSkiesProgression.stage(forGrabs: grabs)
+            XCTAssertEqual(stage, min(grabs, 5), "grabs \(grabs)")
+            XCTAssertEqual(SevenSkiesProgression.speedMultiplier(forGrabs: grabs),
+                           1.0 + 0.1 * Double(min(grabs, 5)),
+                           accuracy: 0.0001, "grabs \(grabs)")
+            if grabs > 0 {
+                XCTAssertGreaterThanOrEqual(
+                    SevenSkiesProgression.speedMultiplier(forGrabs: grabs),
+                    SevenSkiesProgression.speedMultiplier(forGrabs: grabs - 1),
+                    "speed must never decrease as grabs rise")
+            }
+        }
+        XCTAssertEqual(SevenSkiesProgression.stage(forGrabs: -3), 0)
+        XCTAssertEqual(SevenSkiesProgression.maxStage, 5)
+    }
+
+    /// Personal best: the max total across all recorded flights,
+    /// recomputed from the store; replays (never recorded) and
+    /// other dates' smaller flights don't move it.
+    func testSevenSkiesPersonalBest() {
+        resetGameState()
+        XCTAssertEqual(SevenSkiesProgress.personalBest(), 0)
+        var comps = DateComponents(); comps.year = 2026; comps.month = 11; comps.day = 29
+        let dayA = Calendar.current.date(from: comps)!
+        comps.day = 30
+        let dayB = Calendar.current.date(from: comps)!
+        let schedA = SevenSkiesGenerator.schedule(for: dayA)
+        let schedB = SevenSkiesGenerator.schedule(for: dayB)
+
+        let flightA = SevenSkiesFlight(caughtIndices: [0])
+        XCTAssertTrue(SevenSkiesProgress.record(flightA, date: dayA))
+        XCTAssertEqual(SevenSkiesProgress.personalBest(), flightA.total(schedule: schedA))
+
+        let flightB = SevenSkiesFlight(caughtIndices: [0, 1, 2])
+        XCTAssertTrue(SevenSkiesProgress.record(flightB, date: dayB))
+        XCTAssertEqual(SevenSkiesProgress.personalBest(),
+                       max(flightA.total(schedule: schedA), flightB.total(schedule: schedB)))
+        resetGameState()
+        XCTAssertEqual(SevenSkiesProgress.personalBest(), 0)
+    }
+
     // MARK: - Draft Five
 
     func testDraftFiveBanksWellFormed() {

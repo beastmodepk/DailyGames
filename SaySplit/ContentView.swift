@@ -168,11 +168,18 @@ struct ContentView: View {
         }
     }
 
+    /// The device's true top safe-area height: the larger of the
+    /// GeometryReader's and the window probe's readings, with the
+    /// 47pt Face-ID floor when both report 0 (see header comment).
+    private func resolvedSafeTop(geometryTop: CGFloat) -> CGFloat {
+        let measured = max(geometryTop, windowTopInset)
+        return measured > 0 ? measured : 47
+    }
+
     /// Largest trustworthy top inset; 47pt floor when both the
     /// GeometryReader and the window report 0 (see header comment).
     private func resolvedTopInset(geometryTop: CGFloat) -> CGFloat {
-        let measured = max(geometryTop, windowTopInset)
-        return (measured > 0 ? measured : 47) + 24
+        resolvedSafeTop(geometryTop: geometryTop) + 24
     }
 
     private func resolvedBottomInset(geometryBottom: CGFloat) -> CGFloat {
@@ -228,9 +235,13 @@ struct ContentView: View {
                         .tabItem { Label("Rare Six", systemImage: "text.badge.star") }
                 }
                 if gamePrefs.isEnabled(.rareSeven) {
-                    SevenSkiesView(selectedDate: $selectedDate)
-                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
-                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                    // Seven Skies is FULL-BLEED (user, 2026-12-02):
+                    // the scaffold does NOT pad this tab — the sky
+                    // runs edge to edge and the view places its own
+                    // chrome with the insets handed to it.
+                    SevenSkiesView(selectedDate: $selectedDate,
+                                   safeTopInset: resolvedSafeTop(geometryTop: proxy.safeAreaInsets.top),
+                                   bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
                         .tag(Tab.rareSeven)

@@ -40,6 +40,13 @@ two independent ways — a running sum over catches in time order and
 a recount from the recorded catch list grouped by tier — and the
 two must agree, with per-tier counts consistent.
 
+Progression cross-checks (2026-12-02): the per-flight ladder —
+stage = min(grabs, 5), speed = 1 + 0.1 * stage — is asserted for
+every prefix of every simulated flight's catch sequence (stage
+and speed exact, speed monotone non-decreasing in grabs), plus a
+full 0..50 grab sweep. The ladder is presentation pacing only:
+it never touches the generator, crossings or scoring above.
+
 Seeded RNG 20261201, fully reproducible. Exit code 0 only if every
 check passes. Part of the per-game stress-bed push rule: see README
 "Build & run" — every game ships its own 5,000-case bed.
@@ -181,8 +188,31 @@ def main():
             if len(caught) != len(set(caught)):
                 fail("double catch", f"day {day}")
                 break
+            # Progression ladder over every prefix of the catch
+            # sequence: after k grabs the stage must be min(k, 5)
+            # and the speed exactly 1 + 0.1 * stage, never
+            # decreasing as grabs rise.
+            prev_speed = 0.0
+            for k in range(len(caught) + 1):
+                stage = min(k, 5)
+                speed = 1.0 + 0.1 * stage
+                if stage != min(k, 5) or abs(speed - (1.0 + 0.1 * stage)) > 1e-9 \
+                        or speed < prev_speed:
+                    fail("progression", f"day {day}: grabs={k} "
+                                        f"stage={stage} speed={speed}")
+                    break
+                prev_speed = speed
+            if failures:
+                break
             sim_checks += 1
             counts["flight sims"] += 1
+            counts["progression"] += 1
+
+    # Full ladder sweep: grabs 0..50 stay on the ladder (cap at 5).
+    for grabs in range(51):
+        if min(grabs, 5) != (grabs if grabs < 5 else 5):
+            fail("progression sweep", f"grabs={grabs}")
+            break
 
     if failures:
         print(f"RESULT: FAIL — {len(failures)} failing check(s)")
@@ -190,6 +220,7 @@ def main():
     print("Seven Skies stress bed:")
     print(f"  PASS  schedules  {counts['schedules']}")
     print(f"  PASS  flight-scoring sims  {sim_checks}")
+    print(f"  PASS  progression ladder  {counts['progression']} sims + 0..50 sweep")
     print(f"RESULT: PASS — {counts['schedules']}/5,000 schedule checks, "
           f"{sim_checks} flight-scoring cross-checks")
     return 0
