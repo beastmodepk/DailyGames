@@ -55,20 +55,29 @@ jobs:
       - name: Run unit tests on a simulator (no signing)
         run: |
           set +e
+          rm -rf /tmp/TestResults.xcresult
           xcodebuild test \
             -project SaySplit.xcodeproj \
             -scheme SaySplit \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -resultBundlePath /tmp/TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO 2>&1 | tee /tmp/xcodebuild-test.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             # Surface the failing assertions as check-run annotations
             # (the raw job log needs repo admin to download; the
-            # annotations are readable without it). Case-insensitive:
-            # the parallel-test log spells it "Test case ... failed".
+            # annotations are readable without it). With parallel
+            # test clones the console log carries only the summary
+            # lines — the assertion messages live in the result
+            # bundle, so extract them with xcresulttool too.
             grep -iE "test case .* failed|test suite .* failed|: error: |xctassert|executed [0-9]+ test" /tmp/xcodebuild-test.log \
               | head -40 \
+              | while IFS= read -r line; do echo "::error::${line:0:240}"; done
+            xcrun xcresulttool get test-results tests --path /tmp/TestResults.xcresult > /tmp/test-results.txt 2>/dev/null
+            grep -iE "xctassert|assert|issue|error" /tmp/test-results.txt \
+              | grep -iv "0 issues\|no issues" \
+              | head -30 \
               | while IFS= read -r line; do echo "::error::${line:0:240}"; done
           fi
           exit "$status"
