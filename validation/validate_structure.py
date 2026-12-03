@@ -1070,7 +1070,7 @@ check("Rename: display name 'Daily Games' in both plists, Account header/About/P
       and "<string>Daily Games</string>" in widget_plist_src
       and 'Text("Daily Games Pro")' in acct_src
       and "headerSection" not in acct_src and "aboutSection" not in acct_src
-      and 'Text("Daily Games")' in widget_src and "Daily Games — Today" in widget_src
+      and 'Text("Daily_Games")' in widget_src and "Daily Games — Today" in widget_src
       and 'content.title = "Daily Games"' in reminders_src
       and "# Daily Games" in readme_src and "# Daily Games" in publishing_src
       and 'Text("Word Games")' not in all_src and '"Word Games Pro"' not in all_src,
@@ -1083,10 +1083,11 @@ check("Decoy copy: no Pro SALES copy mentions decoys — final Account note + Pr
       and "plus the Pro decoy puzzles" not in content_src
       and "Pro unlocks every game — unlimited play." in content_src,
       "")
-check("Pro progress bar: slim bar under the Account counter, filled to usedGames / freeGameLimit, no extra text",
+check("Pro meter: the free-games meter under the Account counter, driven by usedGames / freeGameLimit, no extra text (Dot Matrix 2026-12-03: a 20-block row — used red, left faint — REPLACING the 2026-12-02 slim bar)",
       "premiumFraction" in acct_src
       and "Double(PremiumAccess.usedGames) / Double(PremiumAccess.freeGameLimit)" in acct_src
-      and ".frame(height: 6)" in acct_src,
+      and "ForEach(0..<20, id: \\.self)" in acct_src
+      and "i < usedBlocks ? AppTheme.red : Color.white.opacity(0.12)" in acct_src,
       "")
 
 # Reminders merge + circle buttons (user's changes, 2026-12-02):
