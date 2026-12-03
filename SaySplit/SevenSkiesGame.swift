@@ -566,14 +566,17 @@ struct SevenSkiesView: View {
         .onDisappear { engine?.stop() }
     }
 
-    /// The calm sky gradient, wall to wall — the same gradient
-    /// the flight canvas paints, so the states flow into the
-    /// flight without a seam.
+    /// The NIGHT sky (Dot Matrix): a radial in the ground's
+    /// own family — deep blue-black at the top dissolving into
+    /// the true black #0B0B0B — wall to wall, the same sky the
+    /// flight canvas paints, so the states flow into the
+    /// flight without a seam. (The pale daytime sky retired
+    /// with the glass look.)
     private var skyBackdrop: some View {
-        LinearGradient(
-            colors: [Color(red: 0.62, green: 0.78, blue: 0.90),
-                     Color(red: 0.83, green: 0.90, blue: 0.96)],
-            startPoint: .top, endPoint: .bottom)
+        RadialGradient(
+            colors: [Color(red: 0.106, green: 0.157, blue: 0.212),
+                     AppTheme.background],
+            center: .top, startRadius: 0, endRadius: 560)
             .ignoresSafeArea()
     }
 
@@ -640,13 +643,13 @@ struct SevenSkiesView: View {
             .frame(height: 76)
             Text("A calm 60-second flight. Drag to steer up and down — fly into clouds to catch them, but DODGE the dark storm cells: each one costs 25 points and shakes the plane. The rarer the sky, the more it scores. Five rare skies hide in every flight. Every 100 points, your plane levels up — faster, and finer.")
                 .font(.subheadline)
-                .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.75))
+                .foregroundStyle(Color.white.opacity(0.75))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 8)
             if personalBest > 0 {
                 Text("Your best flight: \(personalBest) pts")
                     .font(.headline)
-                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+                    .foregroundStyle(Color.white)
             }
             tierLegend
             Button {
@@ -657,11 +660,11 @@ struct SevenSkiesView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(GradientButtonStyle())
+            .buttonStyle(RedButtonStyle())
             if recorded != nil {
                 Text("You've already flown this date — replays are for fun and never change your recorded flight.")
                     .font(.caption)
-                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.65))
+                    .foregroundStyle(Color.white.opacity(0.55))
                     .multilineTextAlignment(.center)
             }
             Spacer(minLength: 0)
@@ -675,11 +678,14 @@ struct SevenSkiesView: View {
     /// and fades — see SevenSkiesFlightView).
     private var steerHint: some View {
         Text("Drag to steer — catch the rare skies")
-            .font(.caption.bold())
+            .font(AppTheme.mono(11, weight: .bold))
             .foregroundStyle(Color.white)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Color.black.opacity(0.45), in: Capsule())
+            .background(Color.black.opacity(0.55), in: Capsule())
+            .overlay(
+                Capsule().strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+            )
     }
 
     private var tierLegend: some View {
@@ -691,12 +697,12 @@ struct SevenSkiesView: View {
                     Spacer()
                     Text(tier == 60 ? "−\(SevenSkiesFlight.stormPenalty) pts — dodge!" : "\(tier) pts")
                         .font(.caption)
-                        .foregroundStyle(tier == 60 ? Color.red : .secondary)
+                        .foregroundStyle(tier == 60 ? AppTheme.red : .secondary)
                 }
             }
         }
         .padding(12)
-        .glassSurface(cornerRadius: 20)
+        .dottedSurface(cornerRadius: 14)
     }
 
     /// The end-of-flight screen, SIMPLIFIED (user's order,
@@ -724,18 +730,19 @@ struct SevenSkiesView: View {
             Spacer(minLength: 0)
             VStack(spacing: 6) {
                 Text("Score")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.65))
+                    .font(AppTheme.mono(13, weight: .bold))
+                    .tracking(2)
+                    .foregroundStyle(Color.white.opacity(0.6))
                 Text("\(total) pts")
                     .font(.largeTitle.bold())
-                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+                    .foregroundStyle(Color.white)
             }
             Text("High score: \(best) pts" + (lastFlight != nil && lastFlightSetBest ? " — new best! 🎉" : ""))
                 .font(.headline)
-                .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+                .foregroundStyle(Color.white)
             Text("Rare catches: \(rarePct)")
                 .font(.headline)
-                .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+                .foregroundStyle(Color.white)
             Button {
                 startFlight()
             } label: {
@@ -744,7 +751,7 @@ struct SevenSkiesView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(GradientButtonStyle())
+            .buttonStyle(RedButtonStyle())
             Spacer(minLength: 0)
         }
         .padding(.horizontal)
@@ -938,22 +945,29 @@ struct SevenSkiesFlightView: View {
 
     private func hudChip(_ text: String) -> some View {
         Text(text)
-            .font(.headline)
+            .font(AppTheme.mono(13, weight: .bold))
             .foregroundStyle(Color.white)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Color.black.opacity(0.45), in: Capsule())
+            .background(Color.black.opacity(0.55), in: Capsule())
+            .overlay(
+                Capsule().strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+            )
     }
 
     private func skyCanvas(size: CGSize) -> some View {
         Canvas { context, canvasSize in
-            // Calm sky gradient, painted wall to wall.
+            // The night sky (Dot Matrix), painted wall to
+            // wall: deep blue-black at the top dissolving
+            // into the app's true black — the same radial the
+            // briefing backdrop uses, so there is no seam.
             let rect = CGRect(origin: .zero, size: canvasSize)
-            context.fill(Path(rect), with: .linearGradient(
-                Gradient(colors: [Color(red: 0.62, green: 0.78, blue: 0.90),
-                                  Color(red: 0.83, green: 0.90, blue: 0.96)]),
-                startPoint: .zero,
-                endPoint: CGPoint(x: 0, y: canvasSize.height)))
+            context.fill(Path(rect), with: .radialGradient(
+                Gradient(colors: [Color(red: 0.106, green: 0.157, blue: 0.212),
+                                  AppTheme.background]),
+                center: CGPoint(x: canvasSize.width / 2, y: 0),
+                startRadius: 0,
+                endRadius: canvasSize.height * 0.9))
 
             let planeX = canvasSize.width * 0.15
             let now = engine.elapsedDs
@@ -972,7 +986,7 @@ struct SevenSkiesFlightView: View {
                         let y = bandY(yBase + 0.09 * Double((k % 3) - 1), height: canvasSize.height)
                         drawPuff(&context, center: CGPoint(x: x, y: y),
                                  scale: layer == 0 ? 0.7 : 1.0,
-                                 color: .white.opacity(0.35))
+                                 color: .white.opacity(0.10))
                     }
                 }
             }
@@ -1035,48 +1049,71 @@ struct SevenSkiesFlightView: View {
                                lineWidth: 2.5)
                 context.draw(
                     Text("STAGE UP!").font(.caption.bold())
-                        .foregroundColor(Color(red: 0.13, green: 0.23, blue: 0.30)
-                            .opacity(remain)),
+                        .foregroundColor(Color.white.opacity(remain)),
                     at: CGPoint(x: planeX, y: planePoint.y - 46))
             }
         }
     }
 
+    /// One cloud puff (three overlapping ellipses). With an
+    /// `outlineColor` (Dot Matrix), each ellipse ALSO wears the
+    /// dotted outline in that colour over its fill — the way
+    /// clouds read on the night sky; without one it is the
+    /// plain filled puff the parallax layers use.
     private func drawPuff(_ context: inout GraphicsContext, center: CGPoint,
-                          scale: CGFloat, color: Color) {
+                          scale: CGFloat, color: Color,
+                          outlineColor: Color? = nil) {
         for (dx, dy, r) in [(0.0, 0.0, 16.0), (-13.0, 3.0, 11.0), (13.0, 3.0, 12.0)] {
             let rect = CGRect(x: center.x + dx * scale - r * scale,
                               y: center.y + dy * scale - r * scale * 0.7,
                               width: r * scale * 2, height: r * scale * 1.4)
-            context.fill(Path(ellipseIn: rect), with: .color(color))
+            let path = Path(ellipseIn: rect)
+            context.fill(path, with: .color(color))
+            if let outlineColor {
+                context.stroke(path, with: .color(outlineColor),
+                               style: StrokeStyle(lineWidth: 2, lineCap: .round,
+                                                  dash: [0.01, 5]))
+            }
         }
     }
 
     private func drawPhenomenon(_ context: inout GraphicsContext,
                                 _ p: SkyPhenomenon, center: CGPoint) {
         switch p.tier {
-        case 10:  // cumulus puff
-            drawPuff(&context, center: center, scale: 1.0, color: .white.opacity(0.95))
-        case 25:  // cirrus streak
+        case 10:  // cumulus puff — Dot Matrix: a faint fill in a
+            // dotted white outline on the night sky
+            drawPuff(&context, center: center, scale: 1.0,
+                     color: .white.opacity(0.07), outlineColor: .white.opacity(0.75))
+        case 25:  // cirrus streak — dotted strokes now
             let rect = CGRect(x: center.x - 30, y: center.y - 3, width: 60, height: 6)
-            context.fill(Path(roundedRect: rect, cornerRadius: 3),
-                         with: .color(.white.opacity(0.8)))
+            context.stroke(Path(roundedRect: rect, cornerRadius: 3),
+                           with: .color(.white.opacity(0.7)),
+                           style: StrokeStyle(lineWidth: 2, lineCap: .round,
+                                              dash: [0.01, 5]))
             let rect2 = CGRect(x: center.x - 20, y: center.y + 5, width: 40, height: 4)
-            context.fill(Path(roundedRect: rect2, cornerRadius: 2),
-                         with: .color(.white.opacity(0.6)))
-        case 40:  // cumulonimbus tower
+            context.stroke(Path(roundedRect: rect2, cornerRadius: 2),
+                           with: .color(.white.opacity(0.5)),
+                           style: StrokeStyle(lineWidth: 2, lineCap: .round,
+                                              dash: [0.01, 5]))
+        case 40:  // cumulonimbus tower — dotted outlines, a
+            // touch more presence than the cumulus
             drawPuff(&context, center: CGPoint(x: center.x, y: center.y - 12),
-                     scale: 1.25, color: .white)
+                     scale: 1.25, color: .white.opacity(0.10),
+                     outlineColor: .white.opacity(0.9))
             drawPuff(&context, center: CGPoint(x: center.x, y: center.y + 8),
-                     scale: 1.1, color: Color(white: 0.92))
+                     scale: 1.1, color: .white.opacity(0.08),
+                     outlineColor: .white.opacity(0.8))
         case 60:  // storm cell: a HAZARD — big, dark, menacing
             // charcoal cloud with twin bolts, unmistakably not a
             // friendly white cloud: it costs 25 points, so it has
-            // to read as danger at a glance (2026-12-02).
+            // to read as danger at a glance (2026-12-02). Dot
+            // Matrix adds the design's alert: the RED outline.
             drawPuff(&context, center: center, scale: 1.3,
-                     color: Color(red: 0.16, green: 0.19, blue: 0.26))
+                     color: Color(red: 0.16, green: 0.19, blue: 0.26),
+                     outlineColor: AppTheme.red)
             drawPuff(&context, center: CGPoint(x: center.x, y: center.y + 7), scale: 1.15,
-                     color: Color(red: 0.23, green: 0.27, blue: 0.36))
+                     color: Color(red: 0.23, green: 0.27, blue: 0.36),
+                     outlineColor: AppTheme.red.opacity(0.8))
             for dx in [2.0, -11.0] {
                 var bolt = Path()
                 bolt.move(to: CGPoint(x: center.x + dx + 2, y: center.y + 10))
@@ -1087,12 +1124,13 @@ struct SevenSkiesFlightView: View {
                 bolt.addLine(to: CGPoint(x: center.x + dx + 1, y: center.y + 19))
                 context.fill(bolt, with: .color(.yellow))
             }
-        case 85:  // lenticular disc: stacked smooth ellipses
+        case 85:  // lenticular disc: stacked smooth ellipses,
+            // dimmed for the night sky
             for (dy, w) in [(-7.0, 30.0), (0.0, 42.0), (7.0, 30.0)] {
                 let rect = CGRect(x: center.x - w, y: center.y + dy - 4,
                                   width: w * 2, height: 8)
                 context.fill(Path(ellipseIn: rect),
-                             with: .color(Color(red: 0.98, green: 0.90, blue: 0.82).opacity(0.95)))
+                             with: .color(Color(red: 0.98, green: 0.90, blue: 0.82).opacity(0.8)))
             }
         case 100: // noctilucent: glowing wavy band
             var wave = Path()
@@ -1106,7 +1144,8 @@ struct SevenSkiesFlightView: View {
             context.stroke(wave, with: .color(Color(red: 0.45, green: 0.95, blue: 1.0).opacity(0.35)),
                            lineWidth: 8)
         default:
-            drawPuff(&context, center: center, scale: 1.0, color: .white)
+            drawPuff(&context, center: center, scale: 1.0,
+                     color: .white.opacity(0.07), outlineColor: .white.opacity(0.75))
         }
     }
 }
