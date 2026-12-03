@@ -179,7 +179,12 @@ check("scheme has Testables for SaySplitTests", "SaySplitTests.xctest" in scheme
 # 12. CI workflow sanity
 wf = open(os.path.join(ROOT, ".github/workflows/build.yml")).read()
 check("CI workflow: macos runner + xcodebuild + signing disabled",
-      "macos-" in wf and "xcodebuild build" in wf and "CODE_SIGNING_ALLOWED=NO" in wf, "")
+      "runs-on: xcode-27" in wf and "xcodebuild build" in wf and "CODE_SIGNING_ALLOWED=NO" in wf, "")
+check("CI workflows: Xcode 27.2 pinned + iOS 27 SDK proven (90725)",
+      'xcode-version: "27.2"' in wf and "show-sdk-version" in wf
+      and 'xcode-version: "27.2"' in open(os.path.join(ROOT, ".github/workflows/release.yml")).read()
+      and "runs-on: xcode-27" in open(os.path.join(ROOT, ".github/workflows/release.yml")).read()
+      and "vtool -show-build" in open(os.path.join(ROOT, ".github/workflows/release.yml")).read(), "")
 
 # 13. build settings spot checks
 for token in ["IPHONEOS_DEPLOYMENT_TARGET = 17.0", "PRODUCT_BUNDLE_IDENTIFIER = com.parthey.saysplit;",

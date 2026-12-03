@@ -29,23 +29,36 @@ concurrency:
 jobs:
   release:
     name: Archive + upload to TestFlight
-    # macos-26 ships Xcode 26 / iOS 26 SDK. Apple rejects uploads built with
-    # the iOS 18.5 SDK (Xcode 16.4 on macos-15) — run #6 upload failed with
-    # "must be built with the iOS 26 SDK or later" (2026-11-18).
-    runs-on: macos-26
+    # Toolchain pin (2026-12-03, SDK warning 90725): the Xcode 27 image
+    # with Xcode 27.2 selected explicitly below, so uploads build
+    # against the iOS 27 SDK. Apple warns (90725) that from April 2027
+    # uploads must use the iOS 27 SDK or later; the macos-26 image's
+    # default produced iOS 26.5 SDK builds. (History: macos-15's
+    # iOS 18.5 SDK was rejected outright on run #6, 2026-11-18.) The
+    # pin is deliberate — a future runner-image change must not
+    # silently drift the SDK again; the prove steps fail the run if
+    # the selected or shipped SDK is not 27.x.
+    runs-on: xcode-27
     steps:
       - name: Check out the repo
         uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode 27.2 (pinned)
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          xcode-version: "27.2"
 
-      - name: Show Xcode version
+      - name: Show Xcode version + prove the SDK
         run: |
           xcodebuild -version
           xcodebuild -showsdks | grep -i ios
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "Selected iphoneos SDK: $SDK"
+          echo "::notice::Xcode: $(xcodebuild -version | head -1) · iphoneos SDK: $SDK"
+          case "$SDK" in
+            27.*) echo "SDK pin OK: iOS 27 SDK selected." ;;
+            *) echo "::error::SDK pin broken: selected iphoneos SDK is $SDK, expected 27.x (90725). Failing rather than uploading a wrong-SDK build."; exit 1 ;;
+          esac
 
       - name: Check App Store Connect secrets
         id: secrets
@@ -152,6 +165,24 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           ls -lh "$RUNNER_TEMP/export"
+
+      - name: Prove the shipped SDK (from the .ipa binary)
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set +e
+          IPA=$(ls "$RUNNER_TEMP/export"/*.ipa | head -1)
+          rm -rf "$RUNNER_TEMP/ipa-inspect"
+          mkdir -p "$RUNNER_TEMP/ipa-inspect"
+          unzip -o -q "$IPA" -d "$RUNNER_TEMP/ipa-inspect"
+          BIN=$(ls "$RUNNER_TEMP/ipa-inspect/Payload"/*.app/SaySplit | head -1)
+          APP_SDK=$(vtool -show-build "$BIN" 2>/dev/null | awk '/sdk/ {print $2}' | head -1)
+          echo "Shipped app binary SDK (vtool): ${APP_SDK:-<unreadable>}"
+          echo "::notice::Shipped .ipa binary SDK: ${APP_SDK:-<unreadable>} (build ${{ steps.versions.outputs.build_number }})"
+          case "$APP_SDK" in
+            27.*) echo "Shipped SDK OK: iOS 27 SDK." ;;
+            "") echo "::warning::Could not read the SDK from the shipped binary; the selected-SDK proof above is the gate." ;;
+            *) echo "::error::Shipped binary SDK is $APP_SDK, expected 27.x (90725). Failing before upload."; exit 1 ;;
+          esac
 
       - name: Upload to TestFlight
         if: steps.secrets.outputs.ready == 'true'

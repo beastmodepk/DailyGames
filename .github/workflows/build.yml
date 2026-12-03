@@ -2,9 +2,15 @@ name: Build SaySplit (unsigned)
 
 # Builds the app on a macOS runner with signing disabled, so a real
 # compile is reachable even though the project is authored on Linux.
-# This workflow has NOT been run yet — it runs for the first time when
-# this repo is pushed to GitHub. Do not treat it as a green check
-# until a run actually passes there.
+# Do not treat it as a green check until a run actually passes there.
+#
+# Toolchain pin (2026-12-03, SDK warning 90725): runs on the Xcode 27
+# image with Xcode 27.2 selected explicitly, so uploads build against
+# the iOS 27 SDK. Apple requires the iOS 27 SDK for uploads from
+# April 2027; the previous macos-26 default produced iOS 26.5 SDK
+# builds. The pin is deliberate — a future runner-image change must
+# not silently drift the SDK again (the prove step below fails the
+# run if the selected SDK is not 27.x).
 
 on:
   push:
@@ -15,13 +21,27 @@ on:
 jobs:
   build:
     name: xcodebuild (unsigned)
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Check out the repo
         uses: actions/checkout@v4
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      - name: Select Xcode 27.2 (pinned)
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "27.2"
+
+      - name: Show Xcode version + prove the SDK
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "Selected iphoneos SDK: $SDK"
+          echo "::notice::Xcode: $(xcodebuild -version | head -1) · iphoneos SDK: $SDK"
+          case "$SDK" in
+            27.*) echo "SDK pin OK: iOS 27 SDK selected." ;;
+            *) echo "::error::SDK pin broken: selected iphoneos SDK is $SDK, expected 27.x (90725). Failing rather than building against the wrong SDK."; exit 1 ;;
+          esac
 
       - name: Build the app (no signing)
         run: |
