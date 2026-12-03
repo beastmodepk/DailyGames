@@ -657,7 +657,7 @@ struct SevenSkiesView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(GradientButtonStyle())
             if recorded != nil {
                 Text("You've already flown this date — replays are for fun and never change your recorded flight.")
                     .font(.caption)
@@ -676,10 +676,10 @@ struct SevenSkiesView: View {
     private var steerHint: some View {
         Text("Drag to steer — catch the rare skies")
             .font(.caption.bold())
-            .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+            .foregroundStyle(Color.white)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(.white.opacity(0.55), in: Capsule())
+            .background(Color.black.opacity(0.45), in: Capsule())
     }
 
     private var tierLegend: some View {
@@ -696,7 +696,7 @@ struct SevenSkiesView: View {
             }
         }
         .padding(12)
-        .glassSurface(cornerRadius: 14)
+        .glassSurface(cornerRadius: 20)
     }
 
     /// The end-of-flight screen, SIMPLIFIED (user's order,
@@ -744,7 +744,7 @@ struct SevenSkiesView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(GradientButtonStyle())
             Spacer(minLength: 0)
         }
         .padding(.horizontal)
@@ -905,10 +905,10 @@ struct SevenSkiesFlightView: View {
                     Spacer()
                     Text("Drag to steer — catch the rare skies")
                         .font(.caption.bold())
-                        .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+                        .foregroundStyle(Color.white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(.white.opacity(0.55), in: Capsule())
+                        .background(Color.black.opacity(0.45), in: Capsule())
                         .padding(.bottom, bottomInset + 6)
                         .opacity(engine.elapsedDs < 30 ? 1 : 0)
                         .animation(.easeOut(duration: 0.6), value: engine.elapsedDs < 30)
@@ -920,8 +920,9 @@ struct SevenSkiesFlightView: View {
     }
 
     /// HUD chips overlaid on the sky: score + best at the top
-    /// left, the countdown at the top right — translucent white
-    /// capsules, deep-slate text, legible over the pale sky.
+    /// left, the countdown at the top right — DARK GLASS capsules
+    /// with white text (the revamp's HUD, per the approved
+    /// preview), legible over the pale sky.
     private var hud: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
@@ -938,10 +939,10 @@ struct SevenSkiesFlightView: View {
     private func hudChip(_ text: String) -> some View {
         Text(text)
             .font(.headline)
-            .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+            .foregroundStyle(Color.white)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(.white.opacity(0.55), in: Capsule())
+            .background(Color.black.opacity(0.45), in: Capsule())
     }
 
     private func skyCanvas(size: CGSize) -> some View {
