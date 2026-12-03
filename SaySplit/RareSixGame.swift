@@ -494,7 +494,7 @@ struct RareSixView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
-        .glassSurface(cornerRadius: 22)
+        .dottedSurface(cornerRadius: 14)
         .layoutPriority(1)
     }
 
@@ -513,7 +513,7 @@ struct RareSixView: View {
             // (or the layout jump when it clears).
             Text(message)
                 .font(.subheadline)
-                .foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
+                .foregroundStyle(AppTheme.amber)
                 .frame(height: 20)
                 .opacity(message.isEmpty ? 0 : 1)
             // Display bar + keyboard are ONE unit: the bar sits
@@ -528,20 +528,17 @@ struct RareSixView: View {
         }
     }
 
-    /// The countdown as a ring that drains as the 25 seconds run
-    /// out, number in the middle; turns red for the last 5 seconds.
+    /// The countdown (Dot Matrix): a DOTTED ring — the design's
+    /// outline, not a draining arc — with the seconds in red
+    /// monospace in the middle. The number alone carries the
+    /// urgency (it pulses through the last 5 seconds, below).
     private var timerRing: some View {
         ZStack {
             Circle()
-                .stroke(Color.gray.opacity(0.15), lineWidth: 6)
-            Circle()
-                .trim(from: 0, to: Double(secondsLeft) / Double(RareSixData.secondsPerPrompt))
-                .stroke(secondsLeft <= 5 ? AnyShapeStyle(Color.red) : AnyShapeStyle(AppTheme.accentGradient),
-                        style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                .rotationEffect(.degrees(-90))
+                .stroke(AppTheme.dotted, style: AppTheme.dottedStroke)
             Text("\(secondsLeft)")
-                .font(.headline.monospacedDigit())
-                .foregroundStyle(secondsLeft <= 5 ? .red : .primary)
+                .font(AppTheme.mono(17, weight: .bold))
+                .foregroundStyle(AppTheme.red)
         }
         .frame(width: 56, height: 56)
         .animation(.linear(duration: 1), value: secondsLeft)
@@ -564,7 +561,7 @@ struct RareSixView: View {
                     .scaleEffect(i == current && !reduceMotion ? 1.3 : 1.0)
                     .overlay {
                         if i == current {
-                            Circle().stroke(AppTheme.accentLight, lineWidth: 1.5)
+                            Circle().stroke(AppTheme.red, lineWidth: 1.5)
                                 .frame(width: 13, height: 13)
                         }
                     }
@@ -575,9 +572,9 @@ struct RareSixView: View {
 
     private func dotColor(for index: Int, current: Int) -> Color {
         if let result = dayState.results[index] {
-            return result.points > 0 ? Color(red: 0.45, green: 0.62, blue: 0.47) : .gray
+            return result.points > 0 ? AppTheme.green : .gray
         }
-        return index == current ? AppTheme.accentLight : Color.gray.opacity(0.25)
+        return index == current ? AppTheme.red : Color.gray.opacity(0.25)
     }
 
     /// The tier reveal: the answer, its rarity tier and the points,
@@ -599,15 +596,15 @@ struct RareSixView: View {
                     .multilineTextAlignment(.center)
                 Text(reveal.tierLabel)
                     .font(.title3.bold())
-                    .foregroundStyle(reveal.points >= 60 ? Color(red: 0.45, green: 0.62, blue: 0.47) : .primary)
+                    .foregroundStyle(reveal.points >= 60 ? AppTheme.green : .primary)
                 Text("+\(displayedPoints)")
-                    .font(.system(size: 44, weight: .heavy, design: .rounded))
-                    .foregroundStyle(reveal.points >= 60 ? Color(red: 0.45, green: 0.62, blue: 0.47) : .primary)
+                    .font(AppTheme.mono(44, weight: .bold))
+                    .foregroundStyle(reveal.points >= 60 ? AppTheme.green : .primary)
                     .contentTransition(.numericText(countsDown: false))
                 if reveal.points >= 85 {
                     Label("Rare air", systemImage: "sparkles")
                         .font(.subheadline.bold())
-                        .foregroundStyle(AppTheme.accentLight)
+                        .foregroundStyle(AppTheme.red)
                         .scaleEffect(celebrate && !reduceMotion ? 1.12 : 1.0)
                         .animation(.spring(response: 0.45, dampingFraction: 0.55).repeatCount(3, autoreverses: true),
                                    value: celebrate)
@@ -619,7 +616,7 @@ struct RareSixView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(24)
-        .glassSurface(cornerRadius: 22)
+        .dottedSurface(cornerRadius: 14)
         .padding(.vertical, 8)
         .transition(.scale(scale: 0.92).combined(with: .opacity))
         .onAppear {
@@ -645,7 +642,7 @@ struct RareSixView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(GradientButtonStyle())
+            .buttonStyle(RedButtonStyle())
         }
         .padding(.vertical, 8)
     }
@@ -667,10 +664,10 @@ struct RareSixView: View {
                         Spacer()
                         Text("\(result.points)")
                             .font(.headline)
-                            .foregroundStyle(result.points >= 60 ? Color(red: 0.45, green: 0.62, blue: 0.47) : .primary)
+                            .foregroundStyle(result.points >= 60 ? AppTheme.green : .primary)
                     }
                     .padding(10)
-                    .glassSurface(cornerRadius: 16)
+                    .dottedSurface(cornerRadius: 12)
                 }
             }
         }
