@@ -1145,6 +1145,24 @@ check("Word Trio: tiles derive from the available HEIGHT (boardTileSide) in a bo
       and "cell(row: row, col: col, tileSide: tileSide)" in wordle_src_full,
       "")
 
+# One-time fresh-start reset (user's order, 2026-12-02: "when
+# you do this push, please erase all the data so I can recheck
+# and replay it all"): the first launch of this build wipes
+# every local store (app domain + the widget's App Group
+# record), the build-keyed marker is written AFTER the wipe so
+# it can never fire twice, it runs before the onboarding gate
+# is evaluated (so onboarding runs again), and a unit test
+# proves fire-exactly-once on an isolated suite.
+check("Fresh start: build-keyed one-time reset wipes app domain + widget record, marker after the wipe, runs before the onboarding gate, unit test proves fire-once",
+      "enum FreshStartReset" in app_src
+      and "removePersistentDomain" in app_src
+      and "DailyStatusStore.recordKey" in app_src
+      and app_src.index("removePersistentDomain") < app_src.index("defaults.set(true, forKey: markerKey)")
+      and "FreshStartReset.runIfNeeded()" in app_src
+      and app_src.index("FreshStartReset.runIfNeeded()") < app_src.index("OnboardingGate.shouldShow()")
+      and "func testFreshStartResetFiresExactlyOnce" in tests_src,
+      "")
+
 # Header order (user's order, 2026-12-01): the DATE PAGER sits
 # ABOVE the level selector — Word Trio's Easy/Medium/Hard picker
 # moved under the pager. Group Four's Normal/Hard toggle already

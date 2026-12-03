@@ -1073,6 +1073,33 @@ final class SaySplitTests: XCTestCase {
         }
     }
 
+    // MARK: Fresh-start reset (one-time, build-keyed)
+
+    /// The reset fires exactly once: with the marker absent it
+    /// wipes the domain (played dates, the onboarding flag —
+    /// everything) and writes the marker AFTER the wipe; with
+    /// the marker present it leaves the store untouched, so
+    /// anything recorded after the reset survives later launches.
+    func testFreshStartResetFiresExactlyOnce() {
+        let suiteName = "freshstart.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        defaults.set("2026-12-01,2026-12-02", forKey: "acct.guest.premium.playedDates")
+        defaults.set(true, forKey: "onboarding.completed.v1")
+        XCTAssertTrue(FreshStartReset.runIfNeeded(defaults: defaults, appDomain: suiteName),
+                      "first launch of the build must wipe")
+        XCTAssertNil(defaults.string(forKey: "acct.guest.premium.playedDates"))
+        XCTAssertFalse(defaults.bool(forKey: "onboarding.completed.v1"))
+        XCTAssertTrue(defaults.bool(forKey: FreshStartReset.markerKey),
+                      "the marker is written after the wipe and survives it")
+
+        defaults.set("2026-12-03", forKey: "acct.guest.premium.playedDates")
+        XCTAssertFalse(FreshStartReset.runIfNeeded(defaults: defaults, appDomain: suiteName),
+                       "with the marker present the reset must not fire again")
+        XCTAssertEqual(defaults.string(forKey: "acct.guest.premium.playedDates"), "2026-12-03")
+    }
+
     func testProHardDailySelectionMirrorsMuse() {
         // Muse testbed: abs(dayNumber * 31 + 202) % 195 over the same
         // bank order. 2026-11-30 is dayNumber 20787 and deals MAGNA.

@@ -1,5 +1,49 @@
 import SwiftUI
 
+/// ONE-TIME fresh-start reset (user's order, 2026-12-02: "when
+/// you do this push, please erase all the data so I can recheck
+/// and replay it all"). The first launch of THIS build wipes
+/// every local store — every account namespace (guest and
+/// signed-in), played dates, per-game progress and history, the
+/// free-games counter back to 0 of 20, enabled-games back to
+/// defaults, Pro state, and the onboarding-seen flag — so the
+/// build starts from a truly clean slate, onboarding included.
+/// It is keyed to a build-specific marker written AFTER the
+/// wipe: the wipe can never erase the marker, and the marker's
+/// presence is what stops any later launch (this build or any
+/// later one) from ever wiping again.
+enum FreshStartReset {
+    /// Marker key for THIS build's reset. A future fresh start
+    /// would ship under a new key; this one never fires twice.
+    static let markerKey = "freshstart.reset.20261202.v1"
+
+    /// Wipes when the marker is absent; returns whether it
+    /// wiped. The defaults and domain are injectable so the unit
+    /// test can prove the fire-exactly-once behaviour on an
+    /// isolated suite without touching the real store.
+    @discardableResult
+    static func runIfNeeded(defaults: UserDefaults = .standard,
+                            appDomain: String? = Bundle.main.bundleIdentifier) -> Bool {
+        guard !defaults.bool(forKey: markerKey) else { return false }
+        // 1. The whole app domain: every account namespace and
+        //    app-level flag lives in UserDefaults.
+        if let appDomain {
+            defaults.removePersistentDomain(forName: appDomain)
+        }
+        // 2. The widget's App Group record: a stale daily status
+        //    must not survive into the fresh start.
+        if let suite = UserDefaults(suiteName: DailyStatusStore.appGroupID) {
+            suite.removeObject(forKey: DailyStatusStore.recordKey)
+        }
+        // 3. The marker goes down AFTER the wipe — written any
+        //    earlier, the wipe would erase it and the reset
+        //    would fire again on the next launch.
+        defaults.set(true, forKey: markerKey)
+        defaults.synchronize()
+        return true
+    }
+}
+
 @main
 struct SaySplitApp: App {
     @StateObject private var auth = AuthManager()
@@ -7,7 +51,18 @@ struct SaySplitApp: App {
     /// First-run onboarding gate (see OnboardingGate): true only
     /// for a genuinely new player — upgraders with any recorded
     /// played dates get the flag set silently and never see it.
-    @State private var showOnboarding = OnboardingGate.shouldShow()
+    /// Initialised in init() so the fresh-start reset runs first.
+    @State private var showOnboarding: Bool
+
+    init() {
+        // The one-time fresh-start reset runs FIRST: on this
+        // build's first launch it wipes every local store, so
+        // the onboarding gate below is evaluated against the
+        // wiped state and the flow runs again as part of the
+        // clean slate.
+        FreshStartReset.runIfNeeded()
+        _showOnboarding = State(initialValue: OnboardingGate.shouldShow())
+    }
 
     var body: some Scene {
         WindowGroup {
