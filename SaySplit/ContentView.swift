@@ -93,7 +93,7 @@ struct ContentView: View {
     /// The wheel's centred slot (wheel mode only). It tracks the
     /// swipe; `selectedTab` follows it once the scroll settles.
     @State private var wheelPosition: Tab?
-    @State private var wheelSettleTask: Task<Void, Never>?
+    @State private var wheelSettleItem: DispatchWorkItem?
     /// The wheel strip's live horizontal content offset, fed by a
     /// preference key on the strip (classic offset tracking — the
     /// wheel deliberately uses no scroll-position APIs).
@@ -229,7 +229,7 @@ struct ContentView: View {
             }
             // In wheel mode the system tab bar hides and the wheel
             // (below, same bottom slot) takes its place.
-            .toolbarVisibility(useWheel ? .hidden : .visible, for: .tabBar)
+            .toolbar(useWheel ? .hidden : .visible, for: .tabBar)
             // Deep links from the home-screen widget
             // (wordgames://game/<id>, wordgames://home).
             .onOpenURL { url in handleDeepLink(url) }
@@ -385,12 +385,12 @@ struct ContentView: View {
     /// fires does that slot become the current game.
     private func onWheelPositionChanged(_ tab: Tab?) {
         guard useWheel, let tab else { return }
-        wheelSettleTask?.cancel()
-        wheelSettleTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 220_000_000)
-            guard !Task.isCancelled else { return }
+        wheelSettleItem?.cancel()
+        let item = DispatchWorkItem {
             if selectedTab != tab { selectedTab = tab }
         }
+        wheelSettleItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: item)
     }
 }
 

@@ -869,7 +869,7 @@ check("Wheel: nav items are Word Trio + enabled games + Account LAST; wheel abov
       and nav_block.index("items.append(.account)") > nav_block.index("if gamePrefs.isEnabled(.rareSeven)")
       and "private var useWheel: Bool { navItems.count > 5 }" in content_src
       and "TabView(selection: $selectedTab)" in content_src
-      and ".toolbarVisibility(useWheel ? .hidden : .visible, for: .tabBar)" in content_src,
+      and ".toolbar(useWheel ? .hidden : .visible, for: .tabBar)" in content_src,
       "")
 check("Wheel: snap-scrolling circular slots, centred slot enlarged/accented, plain current-game name above the strip, equip-on-settle writes the SAME selectedTab a tab tap writes",
       "private var wheelBar" in content_src
