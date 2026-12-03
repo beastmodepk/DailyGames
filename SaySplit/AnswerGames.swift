@@ -177,11 +177,23 @@ enum AnswerMatcher {
 /// over a void). No autocorrect or predictive bar exists on a
 /// custom keyboard — fine, and consistent with Word Trio.
 struct GameKeyboardView: View {
-    /// Submit key label: "ENTER" (Word Trio), "DRAFT" (Draft
-    /// Five), "✓" (Rare Six) — same key, same place, own word.
+    /// Submit key label: "ENTER" (Word Trio), "✓" (Draft Five
+    /// and Rare Six) — same key, same place, own word.
     let submitTitle: String
     /// The answer games show the wide SPACE row; Word Trio doesn't.
     let showsSpaceRow: Bool
+    /// Flexible height (fix: one keyboard size, no dead gap,
+    /// 2026-12-02 — "there is a gap in rare 6 above the menu and
+    /// the keyboard — fill that with keyboards"). Off (Word
+    /// Trio): the keyboard keeps its natural height and the
+    /// BOARD flexes around it. On (the answer games): the
+    /// keyboard is greedy — it takes whatever height its
+    /// container offers and grows its rows to fill it, never
+    /// below the natural metrics, so the keyboard block runs
+    /// from its anchor to just above the nav with no dead band
+    /// in any game, and the footprint (rows, widths, labels) is
+    /// identical everywhere.
+    var flexibleHeight: Bool = false
     /// Per-letter key state: Word Trio passes its feedback states;
     /// the answer games pass nil for every letter.
     let keyState: (Character) -> LetterState?
@@ -193,22 +205,56 @@ struct GameKeyboardView: View {
     private let rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
 
     var body: some View {
+        if flexibleHeight {
+            GeometryReader { geo in
+                rows(letterHeight: stretchedLetterHeight(available: geo.size.height),
+                     spaceHeight: stretchedSpaceHeight(available: geo.size.height))
+            }
+        } else {
+            rows(letterHeight: 54, spaceHeight: 48)
+        }
+    }
+
+    /// Letter-row height when filling `available` points: the
+    /// SPACE row (when shown) keeps at least its natural 48 and
+    /// the inter-row gaps their 7; the letter rows take the
+    /// rest, never below their natural 54, capped at 92 so a
+    /// very tall stage grows the SPACE row instead of giant keys.
+    private func stretchedLetterHeight(available: CGFloat) -> CGFloat {
+        guard showsSpaceRow else {
+            return max(54, (available - 2 * 7) / 3)
+        }
+        let raw = (available - 3 * 7 - 48) / 3
+        return min(92, max(54, raw))
+    }
+
+    /// Whatever the letter rows and gaps didn't use, at least
+    /// the natural 48: the SPACE row is the keyboard's bottom
+    /// edge, so filling with it leaves no dead band beneath the
+    /// keyboard.
+    private func stretchedSpaceHeight(available: CGFloat) -> CGFloat {
+        guard showsSpaceRow else { return 48 }
+        let used = 3 * stretchedLetterHeight(available: available) + 3 * 7
+        return max(48, available - used)
+    }
+
+    private func rows(letterHeight: CGFloat, spaceHeight: CGFloat) -> some View {
         VStack(spacing: 7) {
             ForEach(rows, id: \.self) { row in
                 HStack(spacing: 5) {
                     if row == "ZXCVBNM" {
-                        WordleSpecialKeyView(title: submitTitle, tint: Color.green) { onSubmit() }
+                        WordleSpecialKeyView(title: submitTitle, tint: Color.green, height: letterHeight) { onSubmit() }
                     }
                     ForEach(Array(row), id: \.self) { ch in
-                        WordleKeyView(letter: ch, state: keyState(ch)) { onKey(ch) }
+                        WordleKeyView(letter: ch, state: keyState(ch), height: letterHeight) { onKey(ch) }
                     }
                     if row == "ZXCVBNM" {
-                        WordleSpecialKeyView(title: "⌫", tint: Color.green) { onDelete() }
+                        WordleSpecialKeyView(title: "⌫", tint: Color.green, height: letterHeight) { onDelete() }
                     }
                 }
             }
             if showsSpaceRow {
-                AnswerSpaceKeyView { onSpace() }
+                AnswerSpaceKeyView(height: spaceHeight) { onSpace() }
             }
         }
     }
@@ -223,8 +269,12 @@ struct GameKeyboardView: View {
 /// bounded). All layout lives in GameKeyboardView.
 struct AnswerKeyboardView: View {
     @Binding var text: String
-    /// Submit key label: "DRAFT" in Draft Five, "✓" in Rare Six.
+    /// Submit key label: "✓" in both answer games.
     let submitTitle: String
+    /// Passed through to the shared keyboard: Rare Six turns it
+    /// on (its stage hands the keyboard the leftover height);
+    /// Draft Five's column spacer does that job there.
+    var flexibleHeight: Bool = false
     let onSubmit: () -> Void
 
     /// Answers are short phrases; the cap keeps the display bar
@@ -235,6 +285,7 @@ struct AnswerKeyboardView: View {
         GameKeyboardView(
             submitTitle: submitTitle,
             showsSpaceRow: true,
+            flexibleHeight: flexibleHeight,
             keyState: { _ in nil },
             onKey: { tap($0) },
             onDelete: { deleteLast() },
@@ -260,14 +311,17 @@ struct AnswerKeyboardView: View {
 }
 
 /// The wide SPACE bar under the letter rows — same fill, radius
-/// and shadow as Word Trio's keys, full width, a touch shorter.
+/// and shadow as Word Trio's keys, full width, a touch shorter
+/// at natural size; the shared keyboard's flexible-height mode
+/// grows it (see GameKeyboardView.stretchedSpaceHeight).
 struct AnswerSpaceKeyView: View {
+    var height: CGFloat = 48
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text("SPACE")
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
                 .background(Color.gray.opacity(0.15))
                 .foregroundStyle(Color.primary)
                 .cornerRadius(8)

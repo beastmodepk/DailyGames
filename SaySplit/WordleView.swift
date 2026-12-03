@@ -419,6 +419,10 @@ enum WordleProgress {
 struct WordleKeyView: View {
     let letter: Character
     let state: LetterState?
+    /// Row height: 54 at natural size (Word Trio's metric); the
+    /// shared keyboard's flexible-height mode passes taller rows
+    /// (see GameKeyboardView).
+    var height: CGFloat = 54
     let action: () -> Void
 
     private var backgroundColor: Color {
@@ -438,7 +442,7 @@ struct WordleKeyView: View {
         let label = String(letter)
         Button(action: action) {
             Text(label)
-                .frame(maxWidth: .infinity, minHeight: 54)
+                .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
                 .background(backgroundColor)
                 .foregroundStyle(foregroundColor)
                 .cornerRadius(8)
@@ -452,12 +456,15 @@ struct WordleKeyView: View {
 struct WordleSpecialKeyView: View {
     let title: String
     let tint: Color
+    /// Row height: 54 at natural size, matching WordleKeyView;
+    /// the flexible-height mode grows it with the letter rows.
+    var height: CGFloat = 54
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .frame(width: 58, height: 54)
+                .frame(width: 58, height: height)
                 .background(Color.gray.opacity(0.15))
                 .foregroundStyle(tint)
                 .cornerRadius(8)

@@ -804,12 +804,21 @@ check("Rare Six entry: display bar + custom keyboard with checkmark submit, pinn
       and 'submitTitle: "✓"' in r6_entry
       and "TextField(" not in r6_entry and "Lock In Answer" not in r6_src,
       "")
-check("Rare Six layout: prompt card ABOVE the resolved list, list ScrollView carries the explicit greedy height, entry last",
+check("Rare Six layout: prompt card ABOVE the resolved list, list capped to its content height (NOT greedy — the keyboard owns the slack), entry last with the stretching keyboard",
       r6_stage.index("promptCard(idx: idx)") < r6_stage.index("ScrollView {")
       < r6_stage.index("entrySection")
       and "ScrollView {" not in r6_card
-      and re.search(r"ScrollView \{\s+resolvedList\(upTo: idx\)\s+\}\s+\.frame\(maxHeight: \.infinity\)",
-                    r6_stage) is not None,
+      and ".frame(height: resolvedListHeight(upTo: idx))" in r6_stage
+      and ".frame(maxHeight: .infinity)" not in r6_stage
+      and "flexibleHeight: true" in r6_entry,
+      "")
+check("Shared keyboard: flexible-height mode grows its rows past the natural metrics to fill the offered height; Word Trio keeps the natural-height default",
+      "var flexibleHeight: Bool = false" in kb_shared
+      and "GeometryReader { geo in" in kb_shared
+      and "stretchedLetterHeight(available:" in kb_shared
+      and "stretchedSpaceHeight(available:" in kb_shared
+      and "var height: CGFloat = 54" in wv_src
+      and "var height: CGFloat = 48" in kb_src,
       "")
 # Onboarding (2026-12-02, built from the approved wireframe):
 # shown ONCE behind a persisted gate; upgraders (any account

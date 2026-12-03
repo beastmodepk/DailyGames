@@ -229,15 +229,25 @@ struct RareSixView: View {
     /// the in-app custom keyboard for the answer.
     /// The stage is one fixed column (2026-12-02 rebuild, same
     /// defect family as Draft Five): the prompt card is pinned at
-    /// the top and ALWAYS visible, the already-resolved rows
-    /// scroll in the middle with an explicit greedy height, and
-    /// the answer entry — display bar + custom keyboard — is
-    /// pinned at the bottom. There is no system TextField anywhere
-    /// in this game any more, so the system keyboard's avoidance
-    /// can never shrink the column and squeeze the flexible
-    /// middle (the resolved list) to zero height or push the
-    /// fixed rows off screen, which is what left the title and
-    /// pager over a black void in the earlier builds.
+    /// the top and ALWAYS visible, the already-resolved rows sit
+    /// in a content-CAPPED strip in the middle, and the answer
+    /// entry — display bar + custom keyboard — is pinned at the
+    /// bottom. There is no system TextField anywhere in this game
+    /// any more, so the system keyboard's avoidance can never
+    /// shrink the column or push the fixed rows off screen, which
+    /// is what left the title and pager over a black void in the
+    /// earlier builds.
+    ///
+    /// Height budget (fix: the dead band, 2026-12-02): the
+    /// resolved strip used to claim ALL the slack with a greedy
+    /// maxHeight frame while the keyboard kept its natural
+    /// height — on a fresh stage the strip was empty and
+    /// invisible, the column centred itself, and a band of dead
+    /// black sat between the SPACE row and the nav in the user's
+    /// screenshot. Now the strip takes only its content's height
+    /// (zero on the first prompt) and the KEYBOARD takes the
+    /// slack: the shared keyboard runs in flexible-height mode
+    /// and stretches to fill everything down to the nav.
     private var promptStage: some View {
         let idx = min(dayState.currentIndex, prompts.count - 1)
         return VStack(spacing: 12) {
@@ -246,11 +256,21 @@ struct RareSixView: View {
             ScrollView {
                 resolvedList(upTo: idx)
             }
-            .frame(maxHeight: .infinity)
+            .frame(height: resolvedListHeight(upTo: idx))
 
             entrySection
         }
         .padding(.vertical, 8)
+    }
+
+    /// Height of the resolved-rows strip: ~60pt per resolved row
+    /// (prompt + answer + padding), capped at three rows —
+    /// beyond that it scrolls. Deliberately NOT greedy: the
+    /// stage's leftover height belongs to the keyboard (see
+    /// promptStage).
+    private func resolvedListHeight(upTo idx: Int) -> CGFloat {
+        let rows = dayState.results.prefix(idx).compactMap { $0 }.count
+        return min(CGFloat(rows) * 60, 180)
     }
 
     /// The prompt card: which prompt this is, the progress dots,
@@ -308,7 +328,7 @@ struct RareSixView: View {
             // bottom of the stage.
             VStack(spacing: 6) {
                 AnswerDisplayBar(text: typed, placeholder: "Type your answer")
-                AnswerKeyboardView(text: $typed, submitTitle: "✓") { submit() }
+                AnswerKeyboardView(text: $typed, submitTitle: "✓", flexibleHeight: true) { submit() }
             }
         }
     }
