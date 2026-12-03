@@ -62,6 +62,14 @@ enum DailyStatusStore {
             games.append(GameStatus(id: "rareSeven", title: "Seven Skies",
                                     done: SevenSkiesProgress.hasRecordedFlight(date: today)))
         }
+        if GameAccess.isEnabled(.oddOne) {
+            games.append(GameStatus(id: "oddOne", title: "Odd One",
+                                    done: OddOneProgress.load(date: today).decided))
+        }
+        if GameAccess.isEnabled(.twinTwo) {
+            games.append(GameStatus(id: "twinTwo", title: "Twin Two",
+                                    done: TwinTwoProgress.load(date: today).finished))
+        }
         return Snapshot(date: GameCalendar.key(for: today),
                         account: AuthManager.currentStorageKey,
                         games: games)

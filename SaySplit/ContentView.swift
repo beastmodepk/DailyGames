@@ -1,8 +1,8 @@
 import SwiftUI
 import AuthenticationServices
 
-/// Word Games root: four games in one app — Word Trio, Group Four,
-/// Draft Five, Seven Skies — plus Account. Each game screen carries
+/// Word Games root: seven games in one app — Word Trio, Group Four,
+/// Draft Five, Rare Six, Seven Skies, Odd One, Twin Two — plus Account. Each game screen carries
 /// its own header and date pager. (Word Trio's header is just its
 /// Easy/Medium/Hard selector — it has no title; the tab bar names
 /// it — and its pager sits ABOVE the selector, per the user's
@@ -87,7 +87,7 @@ struct ContentView: View {
     /// The tabs; selection is explicit state, never TabView's
     /// internal default (see header comment).
     private enum Tab: Hashable {
-        case wordTrio, groupFour, draftFive, rareSix, rareSeven, account
+        case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo, account
 
         var title: String {
             switch self {
@@ -96,6 +96,8 @@ struct ContentView: View {
             case .draftFive: return "Draft Five"
             case .rareSix: return "Rare Six"
             case .rareSeven: return "Seven Skies"
+            case .oddOne: return "Odd One"
+            case .twinTwo: return "Twin Two"
             case .account: return "Account"
             }
         }
@@ -107,6 +109,8 @@ struct ContentView: View {
             case .draftFive: return "list.number"
             case .rareSix: return "text.badge.star"
             case .rareSeven: return "airplane"
+            case .oddOne: return "eye.fill"
+            case .twinTwo: return "person.2.fill"
             case .account: return "person.circle"
             }
         }
@@ -134,6 +138,8 @@ struct ContentView: View {
         if gamePrefs.isEnabled(.draftFive) { items.append(.draftFive) }
         if gamePrefs.isEnabled(.rareSix) { items.append(.rareSix) }
         if gamePrefs.isEnabled(.rareSeven) { items.append(.rareSeven) }
+        if gamePrefs.isEnabled(.oddOne) { items.append(.oddOne) }
+        if gamePrefs.isEnabled(.twinTwo) { items.append(.twinTwo) }
         items.append(.account)
         return items
     }
@@ -145,6 +151,8 @@ struct ContentView: View {
         case .draftFive: return .draftFive
         case .rareSix: return .rareSix
         case .rareSeven: return .rareSeven
+        case .oddOne: return .oddOne
+        case .twinTwo: return .twinTwo
         case .wordTrio, .account: return nil
         }
     }
@@ -171,6 +179,10 @@ struct ContentView: View {
             selectedTab = gamePrefs.isEnabled(.rareSix) ? .rareSix : .account
         case "rareSeven":
             selectedTab = gamePrefs.isEnabled(.rareSeven) ? .rareSeven : .account
+        case "oddOne":
+            selectedTab = gamePrefs.isEnabled(.oddOne) ? .oddOne : .account
+        case "twinTwo":
+            selectedTab = gamePrefs.isEnabled(.twinTwo) ? .twinTwo : .account
         default:
             selectedTab = .account
         }
@@ -269,6 +281,24 @@ struct ContentView: View {
                     .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.rareSeven)
                         .tabItem { Label("Seven Skies", systemImage: "airplane") }
+                }
+                if gamePrefs.isEnabled(.oddOne) {
+                    OddOneView(selectedDate: $selectedDate)
+                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(.hidden, for: .tabBar)
+                        .tag(Tab.oddOne)
+                        .tabItem { Label("Odd One", systemImage: "eye.fill") }
+                }
+                if gamePrefs.isEnabled(.twinTwo) {
+                    TwinTwoView(selectedDate: $selectedDate)
+                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
+                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(.hidden, for: .tabBar)
+                        .tag(Tab.twinTwo)
+                        .tabItem { Label("Twin Two", systemImage: "person.2.fill") }
                 }
                 AccountView()
                     .environmentObject(gamePrefs)

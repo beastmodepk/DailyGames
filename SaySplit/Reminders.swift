@@ -9,7 +9,7 @@ import UserNotifications
 /// a game that is OFF gets none. Word Trio is always on, so its
 /// reminders always ride along.
 enum ReminderGame: String, CaseIterable, Identifiable {
-    case wordTrio, groupFour, draftFive, rareSix, rareSeven
+    case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo
     var id: String { rawValue }
 
     var toggleLabel: String {
@@ -19,6 +19,8 @@ enum ReminderGame: String, CaseIterable, Identifiable {
         case .draftFive: return "Draft Five"
         case .rareSix: return "Rare Six"
         case .rareSeven: return "Seven Skies"
+        case .oddOne: return "Odd One"
+        case .twinTwo: return "Twin Two"
         }
     }
 
@@ -39,6 +41,8 @@ enum ReminderGame: String, CaseIterable, Identifiable {
     static let draftFiveBody = "Draft Five is ready — draft today's lineup against the House. 🏆"
     static let rareSixBody = "Rare Six is ready — 6 new prompts. 💎"
     static let sevenSkiesBody = "Seven Skies is ready — a calm 60-second flight. ✈️"
+    static let oddOneBody = "Odd One is ready — spot today's impostor. 🕵️"
+    static let twinTwoBody = "Twin Two is ready — one prompt, two answers. 👯"
 }
 
 // MARK: - Settings (LEGACY — kept, no longer consulted)
@@ -110,6 +114,14 @@ enum ReminderCompletion {
     static func isSevenSkiesFinished(on date: Date) -> Bool {
         SevenSkiesProgress.hasRecordedFlight(date: date)
     }
+
+    static func isOddOneFinished(on date: Date) -> Bool {
+        OddOneProgress.load(date: date).decided
+    }
+
+    static func isTwinTwoFinished(on date: Date) -> Bool {
+        TwinTwoProgress.load(date: date).finished
+    }
 }
 
 // MARK: - Planner (pure, unit-tested)
@@ -136,7 +148,9 @@ enum ReminderPlanner {
                      isGroupFourFinished: (Date) -> Bool,
                      isDraftFiveFinished: (Date) -> Bool = { _ in true },
                      isRareSixFinished: (Date) -> Bool = { _ in true },
-                     isSevenSkiesFinished: (Date) -> Bool = { _ in true }) -> [PlannedReminder] {
+                     isSevenSkiesFinished: (Date) -> Bool = { _ in true },
+                     isOddOneFinished: (Date) -> Bool = { _ in true },
+                     isTwinTwoFinished: (Date) -> Bool = { _ in true }) -> [PlannedReminder] {
         guard !enabled.isEmpty else { return [] }
         var planned: [PlannedReminder] = []
         let start = calendar.startOfDay(for: now)
@@ -161,6 +175,12 @@ enum ReminderPlanner {
             if enabled.contains(.rareSeven), !isSevenSkiesFinished(day) {
                 bodies.append((.rareSeven, ReminderGame.sevenSkiesBody))
             }
+            if enabled.contains(.oddOne), !isOddOneFinished(day) {
+                bodies.append((.oddOne, ReminderGame.oddOneBody))
+            }
+            if enabled.contains(.twinTwo), !isTwinTwoFinished(day) {
+                bodies.append((.twinTwo, ReminderGame.twinTwoBody))
+            }
             for (game, body) in bodies {
                 for hour in hours {
                     var comps = calendar.dateComponents([.year, .month, .day], from: day)
@@ -182,7 +202,9 @@ enum ReminderPlanner {
              isGroupFourFinished: ReminderCompletion.isGroupFourFinished(on:),
              isDraftFiveFinished: ReminderCompletion.isDraftFiveFinished(on:),
              isRareSixFinished: ReminderCompletion.isRareSixFinished(on:),
-             isSevenSkiesFinished: ReminderCompletion.isSevenSkiesFinished(on:))
+             isSevenSkiesFinished: ReminderCompletion.isSevenSkiesFinished(on:),
+             isOddOneFinished: ReminderCompletion.isOddOneFinished(on:),
+             isTwinTwoFinished: ReminderCompletion.isTwinTwoFinished(on:))
     }
 
     static func identifier(game: ReminderGame, fireDate: Date, calendar: Calendar = .current) -> String {
@@ -213,6 +235,8 @@ enum ReminderScheduler {
         if GameAccess.isEnabled(.draftFive) { games.insert(.draftFive) }
         if GameAccess.isEnabled(.rareSix) { games.insert(.rareSix) }
         if GameAccess.isEnabled(.rareSeven) { games.insert(.rareSeven) }
+        if GameAccess.isEnabled(.oddOne) { games.insert(.oddOne) }
+        if GameAccess.isEnabled(.twinTwo) { games.insert(.twinTwo) }
         return games
     }
 

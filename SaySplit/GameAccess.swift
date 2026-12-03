@@ -15,8 +15,10 @@ import SwiftUI
 /// joined last (the timed prompt game — it took over the format
 /// of the removed Rare Seven), defaulting OFF like every new
 /// game. The `rareSeven` case is Seven Skies and keeps its slot.
+/// Odd One and Twin Two joined last (ported from their Muse
+/// prototypes), defaulting OFF like every new game.
 enum OptionalGame: String, CaseIterable, Identifiable {
-    case groupFour, draftFive, rareSix, rareSeven
+    case groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo
 
     var id: String { rawValue }
 
@@ -26,6 +28,8 @@ enum OptionalGame: String, CaseIterable, Identifiable {
         case .draftFive: return "Draft Five"
         case .rareSix: return "Rare Six"
         case .rareSeven: return "Seven Skies"
+        case .oddOne: return "Odd One"
+        case .twinTwo: return "Twin Two"
         }
     }
 
@@ -36,13 +40,15 @@ enum OptionalGame: String, CaseIterable, Identifiable {
         case .draftFive: return "Draft a 5-answer lineup against the House — rarer picks score more."
         case .rareSix: return "6 prompts a day, 25 seconds each — rarer answers score more."
         case .rareSeven: return "A calm 60-second flight — steer the plane, catch rare skies, find the seven specials."
+        case .oddOne: return "Five words, four belong — spot the impostor. One pick decides the day."
+        case .twinTwo: return "One prompt, two answers — the pair's rarity tiers add up (max 200)."
         }
     }
 
     var defaultEnabled: Bool {
         switch self {
         case .groupFour: return true
-        case .draftFive, .rareSix, .rareSeven: return false
+        case .draftFive, .rareSix, .rareSeven, .oddOne, .twinTwo: return false
         }
     }
 }

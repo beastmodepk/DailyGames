@@ -223,7 +223,7 @@ struct PremiumSnapshot: Equatable {
 /// optional games deliberately reuse OptionalGame's raw values;
 /// Seven Skies keeps its historical `rareSeven` slot.
 enum PlayedGame: String, CaseIterable {
-    case wordTrio, groupFour, draftFive, rareSix, rareSeven
+    case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo
 }
 
 /// Free-games allowance + the single Pro subscription, stored per
@@ -397,6 +397,8 @@ enum PremiumAccess {
             ("draftfive.recorded.", .draftFive),
             ("raresix.recorded.", .rareSix),
             ("sevenskies.recorded.", .rareSeven),
+            ("oddone.recorded.", .oddOne),
+            ("twintwo.recorded.", .twinTwo),
         ]
         for storedKey in defaults.dictionaryRepresentation().keys where storedKey.hasPrefix(ns) {
             let rest = String(storedKey.dropFirst(ns.count))
@@ -416,6 +418,8 @@ enum PremiumAccess {
             else if entry.game == "Draft Five" { game = .draftFive }
             else if entry.game == "Rare Six" { game = .rareSix }
             else if entry.game == "Seven Skies" { game = .rareSeven }
+            else if entry.game == "Odd One" { game = .oddOne }
+            else if entry.game == "Twin Two" { game = .twinTwo }
             else { game = nil }
             if let game, isDateKey(entry.dateKey) {
                 entries.insert("\(game.rawValue)|\(entry.dateKey)")
