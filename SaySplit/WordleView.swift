@@ -49,52 +49,61 @@ struct WordleView: View {
                 FreeGamesCountdownView(freeGamesLeft: access.freeGamesLeft)
             }
 
-            // Board + keyboard sit as ONE group in the space left
-            // under the header. The spacers split 1:2 (one above, two
-            // below), which biases the group a little above centre —
-            // combined with the slightly smaller board (see grid) the
-            // keyboard sits a touch higher on the screen instead of
-            // the group hugging the vertical middle with dead space
-            // above a bottom-pinned keyboard. Once the free games are
-            // used up, the lock screen takes the board's place, placed
-            // the same way.
-            Spacer(minLength: 0)
-
-            if access.canPlay {
-                VStack(spacing: 14) {
-                    if difficulty == .hard {
-                        hardModeToggle
-                    }
-                    if proHardActive && !access.isPro {
-                        // Item D: Pro Hard is visible but BLOCKED for
-                        // non-Pro — perks card ON TOP, the board
-                        // rendered underneath, dimmed and
-                        // non-interactive. Pro owners play normally.
-                        ScrollView {
-                            VStack(spacing: 14) {
-                                ProPerksCard {
-                                    PremiumAccess.buyProTestPurchase()
-                                    refreshAccess()
-                                    loadGame()
-                                }
-                                blockedBoard
-                            }
-                        }
-                    } else {
-                        gameGroup
-                    }
-                }
-                .padding(.horizontal)
-            } else {
+            if !access.canPlay {
+                // Once the free games are used up, the lock screen
+                // takes the board's place, centred in the space left
+                // under the header.
+                Spacer(minLength: 0)
                 ProLockView(gameTitle: "Word Trio") {
                     PremiumAccess.buyProTestPurchase()
                     refreshAccess()
                 }
                 .padding(.horizontal)
+                Spacer(minLength: 0)
+            } else if proHardActive && !access.isPro {
+                // Item D: Pro Hard is visible but BLOCKED for
+                // non-Pro — perks card ON TOP, the board rendered
+                // underneath, dimmed and non-interactive. Pro
+                // owners play normally. The whole branch lives in
+                // a bounded ScrollView: it can scroll, never spill.
+                if difficulty == .hard {
+                    hardModeToggle
+                        .padding(.horizontal)
+                }
+                ScrollView {
+                    VStack(spacing: 14) {
+                        ProPerksCard {
+                            PremiumAccess.buyProTestPurchase()
+                            refreshAccess()
+                            loadGame()
+                        }
+                        blockedBoard
+                    }
+                    .padding(.horizontal)
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                if difficulty == .hard {
+                    hardModeToggle
+                        .padding(.horizontal)
+                }
+                // Board + status + keyboard as ONE group in a
+                // HEIGHT-BOUNDED region (fix: the nav over the
+                // keyboard, 2026-12-02). The region takes exactly
+                // the space left under the header; inside it the
+                // tiles are sized FROM that height (boardTileSide)
+                // and the group is bottom-anchored, so the
+                // keyboard's bottom edge is the region's bottom
+                // edge — the group fits its box by construction
+                // and no nav surface can ever cover a key.
+                GeometryReader { geo in
+                    gameGroup(tileSide: boardTileSide(availableWidth: geo.size.width,
+                                                      availableHeight: geo.size.height))
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+                .frame(maxHeight: .infinity)
+                .padding(.horizontal)
             }
-
-            Spacer(minLength: 0)
-            Spacer(minLength: 0)
         }
         // No top padding here: ContentView's tab scaffold insets the
         // whole screen by safe-area-top + 24 so the header can never
@@ -157,7 +166,7 @@ struct WordleView: View {
     /// softened, with a lock chip over it. The perks card above it
     /// carries the upgrade pitch and the purchase button.
     private var blockedBoard: some View {
-        gameGroup
+        gameGroup(tileSide: defaultTileSide)
             .disabled(true)
             .opacity(0.5)
             .blur(radius: 1.2)
@@ -170,53 +179,90 @@ struct WordleView: View {
             }
     }
 
-    private var gameGroup: some View {
-        VStack(spacing: 14) {
-            grid
+    /// Tile size derived from the space the group actually
+    /// gets — HEIGHT first, width second (fix: the nav over the
+    /// keyboard, 2026-12-02). The old board sized its tiles from
+    /// the width alone: (336 − 24) / 5 = 62.4pt tiles, a ~404pt
+    /// board; pager + selector + status + keyboard + board came
+    /// to ≈740pt into a ≈640pt content box, the body's spacers
+    /// bottomed out, and the fixed column spilled past its frame
+    /// UNDER the bottom nav — ENTER half-buried in the user's
+    /// screenshot. Now the tiles take whatever the height leaves
+    /// after the group's fixed parts, capped at the familiar
+    /// width size and floored so a small screen degrades to
+    /// smaller tiles, never to overlap.
+    private func boardTileSide(availableWidth: CGFloat, availableHeight: CGFloat) -> CGFloat {
+        let widthTile = (min(336, availableWidth) - 24) / 5
+        // The group's fixed parts: grid spacing 5 × 6 = 30, the
+        // two 14pt group spacings, the reserved 24pt status slot,
+        // and the shared keyboard at its natural height
+        // (3 rows × 54 + 2 × 7 spacing = 176, GameKeyboardView's
+        // metrics in AnswerGames.swift).
+        let fixedParts: CGFloat = 30 + 14 + 24 + 14 + 176
+        let heightTile = (availableHeight - fixedParts) / 6
+        return max(26, min(widthTile, heightTile))
+    }
 
-            if finished {
-                Text(won ? "You got it in \(guesses.count)!" : "Out of guesses — the word was \(answer)")
-                    .font(.headline)
-                    .foregroundStyle(won ? .green : .red)
-            }
-            if !message.isEmpty {
-                Text(message).font(.subheadline).foregroundStyle(.orange)
-            }
+    /// The classic width-only tile size, for the blocked Pro
+    /// Hard board: it lives in a ScrollView, which is bounded by
+    /// construction, so the familiar size is safe there.
+    private var defaultTileSide: CGFloat { (336 - 24) / 5 }
+
+    private func gameGroup(tileSide: CGFloat) -> some View {
+        VStack(spacing: 14) {
+            // Any slack (tall screen, width-capped tiles) collects
+            // ABOVE the board: the group is bottom-anchored inside
+            // its bounded region, so the keyboard's bottom edge IS
+            // the region's bottom edge.
+            Spacer(minLength: 0)
+
+            grid(tileSide: tileSide)
+
+            statusLine
 
             keyboard
         }
     }
 
-    private var grid: some View {
-        // Flexible grid items give every cell a definite, equal share of
-        // the full available width. The old VStack/HStack layout let
-        // SwiftUI size the cells from the letters' intrinsic size inside
-        // the ScrollView, which shrank the board to about half width,
-        // left-aligned, and collapsed the still-empty last row to tiny
-        // squares (Build 111 screenshot). This grid cannot do that: it
-        // spans the full content width with five equal columns (so it is
-        // centered by construction), and all 30 tiles — empty, being
-        // typed, or scored — are the same cell() view with the same
-        // sizing modifiers, so an empty box is exactly the size of a
-        // filled one.
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
-            ForEach(0..<30, id: \.self) { idx in
-                cell(row: idx / 5, col: idx % 5)
+    /// The result / feedback line in a RESERVED 24pt slot: win
+    /// line, refusal, or nothing — the height never changes, so
+    /// a message appearing can never push the keyboard down, and
+    /// boardTileSide reserves exactly this much.
+    private var statusLine: some View {
+        Group {
+            if finished {
+                Text(won ? "You got it in \(guesses.count)!" : "Out of guesses — the word was \(answer)")
+                    .font(.headline)
+                    .foregroundStyle(won ? .green : .red)
+            } else if !message.isEmpty {
+                Text(message).font(.subheadline).foregroundStyle(.orange)
+            } else {
+                Text(" ")
+                    .font(.headline)
             }
         }
-        // The board is capped a touch narrower than the full content
-        // width: at a 390pt-wide phone the uncapped board gave
-        // (358 − 4×6) / 5 ≈ 66.8pt tiles; capped at 336 the tiles are
-        // (336 − 24) / 5 = 62.4pt — a tiny bit off each box, ~26pt
-        // off the board's height, which is what lets the keyboard
-        // ride a little higher (see the spacer split in body). The
-        // grid stays centred (the enclosing VStack centres it) and
-        // every tile is still the same cell() at the same size.
-        .frame(maxWidth: 336)
-        .frame(maxWidth: .infinity)
+        .frame(height: 24)
     }
 
-    private func cell(row: Int, col: Int) -> some View {
+    private func grid(tileSide: CGFloat) -> some View {
+        // Fixed-size tiles in a manual 6 × 5 stack: the tile size
+        // comes from boardTileSide (height-aware), so the board's
+        // height is a chosen value, never an accident of the
+        // width. All 30 tiles — empty, being typed, or scored —
+        // are the same cell() at the same size, and the stack is
+        // centred by the enclosing VStack.
+        VStack(spacing: 6) {
+            ForEach(0..<6, id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(0..<5, id: \.self) { col in
+                        cell(row: row, col: col, tileSide: tileSide)
+                    }
+                }
+            }
+        }
+    }
+
+    private func cell(row: Int, col: Int, tileSide: CGFloat) -> some View {
         let letter: String
         let state: LetterState
         if row < guesses.count {
@@ -232,9 +278,8 @@ struct WordleView: View {
             state = .unknown
         }
         return Text(letter)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .aspectRatio(1, contentMode: .fit)
-            .font(.system(size: 34, weight: .bold))
+            .frame(width: tileSide, height: tileSide)
+            .font(.system(size: min(34, tileSide * 0.55), weight: .bold))
             .minimumScaleFactor(0.7)
             .background(color(for: state))
             .foregroundStyle(state == .unknown ? Color.primary : Color.white)

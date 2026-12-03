@@ -1117,6 +1117,25 @@ check("Date headings aligned: every game root is full-height + TOP-anchored; Sev
       and ".padding(.top, safeTopInset + 24)" in swift_block(skies_src_full, "private var stateColumn"),
       "")
 
+# Word Trio board is HEIGHT-sized (user screenshot, 2026-12-02:
+# the wheel dock still covered ENTER — the "layout participant"
+# fix could not help a column that was simply TALLER than its
+# box: width-only tiles made a ~404pt board, the spacers
+# bottomed out, and the fixed column spilled past the tab's
+# frame under the dock). The board+status+keyboard group now
+# lives in a height-bounded GeometryReader region, the tiles
+# derive from the available HEIGHT (boardTileSide, capped by
+# the width size), the status line is a reserved fixed slot,
+# and the group is bottom-anchored — the keyboard's bottom
+# edge is the region's bottom edge by construction.
+check("Word Trio: tiles derive from the available HEIGHT (boardTileSide) in a bounded region; reserved status slot; no width-only flexible grid remains",
+      "boardTileSide(availableWidth:" in wordle_src_full
+      and "gameGroup(tileSide: boardTileSide(availableWidth: geo.size.width" in wordle_src_full
+      and "LazyVGrid" not in wordle_src_full
+      and ".frame(height: 24)" in wordle_src_full
+      and "cell(row: row, col: col, tileSide: tileSide)" in wordle_src_full,
+      "")
+
 # Header order (user's order, 2026-12-01): the DATE PAGER sits
 # ABOVE the level selector — Word Trio's Easy/Medium/Hard picker
 # moved under the pager. Group Four's Normal/Hard toggle already
