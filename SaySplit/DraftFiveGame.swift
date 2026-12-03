@@ -222,7 +222,7 @@ struct DraftFiveView: View {
         // every game. Full height + .top pins the pager to the
         // identical top position everywhere.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .background { AppBackdrop() }
         // A refusal message belongs to the answer that earned it:
         // the moment the entry text changes, the message clears —
         // a warning about a previous answer must never sit above
@@ -243,19 +243,19 @@ struct DraftFiveView: View {
     /// screenshot showed a player asked to "Draft an answer" with
     /// the category nowhere on screen.
     private var categoryCard: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Today's category")
-                .font(.caption.bold())
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 3) {
+            // Revamp type: the eyebrow is a tracked micro-label,
+            // the category itself a big confident title.
+            MicroLabel(text: "Today's category")
             Text(category.name)
-                .font(.title3.bold())
+                .font(.title2.bold())
             Text(turnText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .glassSurface(cornerRadius: 16)
+        .padding(14)
+        .glassSurface(cornerRadius: 22)
     }
 
     /// Whose turn it is, in words: turns resolve instantly (the
@@ -290,8 +290,8 @@ struct DraftFiveView: View {
             boardColumn(title: "The House", picks: dayState.housePicks,
                         total: dayState.houseTotal, tint: .red)
         }
-        .padding(10)
-        .glassSurface(cornerRadius: 16)
+        .padding(12)
+        .glassSurface(cornerRadius: 22)
     }
 
     private func boardColumn(title: String, picks: [DraftPick], total: Int, tint: Color) -> some View {
@@ -303,9 +303,11 @@ struct DraftFiveView: View {
                 Text(title)
                     .font(.subheadline.bold())
                 Spacer(minLength: 2)
+                // Revamp type: the running total is a big
+                // confident numeral, not a caption.
                 Text("\(total) pts")
-                    .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 16, weight: .heavy))
+                    .foregroundStyle(.primary)
             }
             ForEach(Array(DraftFiveEngine.slots(picks: picks).enumerated()), id: \.offset) { index, slot in
                 slotRow(index: index, pick: slot, tint: tint)
@@ -347,7 +349,7 @@ struct DraftFiveView: View {
         .frame(height: 22)
         .padding(.horizontal, 6)
         .background(tint.opacity(pick == nil ? 0.04 : 0.10),
-                    in: RoundedRectangle(cornerRadius: 6))
+                    in: RoundedRectangle(cornerRadius: 10))
     }
 
     /// The answer entry, pinned at the bottom of the column: the
@@ -379,9 +381,10 @@ struct DraftFiveView: View {
                     Button { submitPick() } label: {
                         Image(systemName: "checkmark")
                             .font(.title3.bold())
-                            .frame(width: 52, height: 52)
+                            .frame(width: 48, height: 48)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(GradientButtonStyle(gradient: AppTheme.greenGradient,
+                                                     cornerRadius: 15))
                     .accessibilityLabel("Submit pick")
                 }
                 // The wide bottom-left key IS Pass here: the
@@ -405,7 +408,7 @@ struct DraftFiveView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(GradientButtonStyle())
         }
     }
 
