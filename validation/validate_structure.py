@@ -436,9 +436,9 @@ check("Seven Skies FULL SCREEN: scaffold leaves the tab unpadded (insets handed 
       and "clipShape(RoundedRectangle" not in skies_src
       and 'Text("✈️")' not in skies_src,
       "")
-check("Seven Skies HUD: score + live best + countdown are chips overlaid on the sky; pager hidden in flight (flight view has no DatePagerView)",
-      'hudChip("Score \\(engine.score)")' in skies_src
-      and 'hudChip("Best \\(max(personalBest, engine.score))")' in skies_src
+check("Seven Skies HUD: mono readouts (SCORE / STAGE left, TIME countdown + BEST right) are chips overlaid on the sky; pager hidden in flight (flight view has no DatePagerView)",
+      'hudChip("SCORE \\(engine.score)")' in skies_src
+      and 'hudChip("BEST \\(max(personalBest, engine.score))")' in skies_src
       and "private var hud: some View" in skies_src
       and "DatePagerView" not in skies_src.split("struct SevenSkiesFlightView")[1],
       "")
@@ -476,11 +476,11 @@ check("Seven Skies: Rare catches % excludes storm cells from numerator AND denom
 # phenomena); and a rasterising unit test counts real non-sky
 # pixels for every stage — rendering is proven, not presumed.
 _flight_blk = skies_src.split("struct SevenSkiesFlightView")[1]
-check("Seven Skies: the plane actually renders — drop shadow + deepened metal + full outline on the sprite, drawn last in the flight canvas, rasterising pixel-count unit test for all stages",
+check("Seven Skies: the plane actually renders — drop shadow + deepened metal + full outline on the LARGER sprite (1.55x, red fin), drawn last in the flight canvas, rasterising pixel-count unit test for all stages",
       "shadow.fill(fuselage, with: .color(slate.opacity(0.22)))" in skies_src
       and "Color(red: 0.42, green: 0.55, blue: 0.66)" in skies_src
       and "ctx.stroke(fuselage, with: .color(slate), lineWidth: 1.6)" in skies_src
-      and "ctx.scaleBy(x: 1.2, y: 1.2)" in skies_src
+      and "ctx.scaleBy(x: 1.55, y: 1.55)" in skies_src
       and _flight_blk.index("drawPhenomenon(&context, p, center:")
           < _flight_blk.index("PlaneSprite.draw(&context, center: planePoint")
       and "testSevenSkiesPlaneActuallyRenders" in tests_src
@@ -1556,6 +1556,18 @@ check("Dot Matrix skies: Seven Skies flies a NIGHT sky — radial deep blue-blac
       and "0.106, green: 0.157, blue: 0.212" in skies_src
       and "outlineColor: AppTheme.red" in skies_src
       and "0.62, green: 0.78, blue: 0.90" not in skies_src,
+      "")
+check("Dot Matrix skies SCENE (upgrade, 2026-12-03): dotted starfield + horizon grid over the night sky, a dotted wake behind the plane, mono tier labels on the clouds, storms RINGED in red with the bolt, mono HUD readouts (TIME / SCORE / STAGE / BEST), the STAGE UP flourish in red mono, and the end screen's red block meter for rare catches — gameplay maths untouched (schedule/storm/stage pins above all still stand)",
+      "drawStarfield(&context, size: canvasSize)" in skies_src
+      and "drawHorizonGrid(&context, size: canvasSize)" in skies_src
+      and "DOTTED WAKE" in skies_src
+      and "\u26a1 \u2212\\(SevenSkiesFlight.stormPenalty)" in skies_src
+      and 'hudChip("SCORE \\(engine.score)")' in skies_src
+      and 'hudChip("STAGE \\(engine.stage + 1)")' in skies_src
+      and 'hudChip("TIME \\(timeLeftString)")' in skies_src
+      and 'hudChip("BEST \\(max(personalBest, engine.score))")' in skies_src
+      and "AppTheme.red.opacity(remain * 0.9)" in skies_src
+      and "rareBlocks(caught: rareCaught, appeared: rareAppeared)" in skies_src,
       "")
 
 print()

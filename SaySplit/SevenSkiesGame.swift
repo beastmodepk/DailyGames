@@ -395,11 +395,13 @@ final class SevenSkiesEngine: ObservableObject {
 // MARK: - Plane sprite
 
 /// The plane, drawn in code (user, 2026-12-02 — the ✈️ emoji was
-/// "small and flat"): a side-on vector plane in the calm palette,
-/// ~56pt long, crisper and larger than the emoji ever was. It
+/// "small and flat"): a side-on vector plane, ~87pt long since
+/// the Dot Matrix scene upgrade (2026-12-03 — drawn at 1.55×,
+/// with the design's RED on the tail fin from the first stage
+/// and the livery stripe joining it at stage 2). It
 /// BANKS as it steers (the flight view passes the tilt toward the
 /// drag target) and levels up with the progression ladder
-/// (SevenSkiesProgression): contrail → slate-teal livery → twin
+/// (SevenSkiesProgression): contrail → livery → twin
 /// contrails → glow → gold jets. Drawn around `center`; `bank`
 /// is radians, positive = nose down (diving to a lower lane).
 ///
@@ -418,7 +420,7 @@ enum PlaneSprite {
         var ctx = context
         ctx.translateBy(x: center.x, y: center.y)
         ctx.rotate(by: .radians(bank))
-        ctx.scaleBy(x: 1.2, y: 1.2)
+        ctx.scaleBy(x: 1.55, y: 1.55)
 
         let slate = Color(red: 0.31, green: 0.50, blue: 0.60)   // #4E8098
         let plainMetal = Color(red: 0.42, green: 0.55, blue: 0.66)
@@ -478,14 +480,15 @@ enum PlaneSprite {
             }
         }
 
-        // Tail fin (livery colour from stage 2).
+        // Tail fin: the Dot Matrix RED at every stage — the
+        // plane carries the suite's one accent from take-off.
         var fin = Path()
         fin.move(to: CGPoint(x: -18, y: -4))
         fin.addLine(to: CGPoint(x: -27, y: -15))
         fin.addLine(to: CGPoint(x: -20, y: -15))
         fin.addLine(to: CGPoint(x: -11, y: -5))
         fin.closeSubpath()
-        ctx.fill(fin, with: .color(stage >= 2 ? slate : plainMetal))
+        ctx.fill(fin, with: .color(AppTheme.red))
 
         // Fuselage: the smooth side-on teardrop built above,
         // nose at +x — white fill, FULL-strength slate outline
@@ -494,10 +497,10 @@ enum PlaneSprite {
         ctx.fill(fuselage, with: .color(.white))
         ctx.stroke(fuselage, with: .color(slate), lineWidth: 1.6)
 
-        // Livery stripe (stage 2+).
+        // Livery stripe (stage 2+): the red joins the fin.
         if stage >= 2 {
             let stripe = CGRect(x: -22, y: 0.5, width: 40, height: 2.4)
-            ctx.fill(Path(roundedRect: stripe, cornerRadius: 1.2), with: .color(slate))
+            ctx.fill(Path(roundedRect: stripe, cornerRadius: 1.2), with: .color(AppTheme.red))
         }
 
         // Cockpit window.
@@ -571,106 +574,20 @@ struct SevenSkiesView: View {
     /// the true black #0B0B0B — wall to wall, the same sky the
     /// flight canvas paints, so the states flow into the
     /// flight without a seam. (The pale daytime sky retired
-    /// with the glass look.)
+    /// with the glass look.) Over it, the DOTTED STARFIELD
+    /// (scene upgrade, 2026-12-03): a fixed constellation of
+    /// small white dots, denser and brighter toward the top.
     private var skyBackdrop: some View {
-        RadialGradient(
-            colors: [Color(red: 0.106, green: 0.157, blue: 0.212),
-                     AppTheme.background],
-            center: .top, startRadius: 0, endRadius: 560)
-            .ignoresSafeArea()
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if let engine, !engine.finished {
-            SevenSkiesFlightView(engine: engine, personalBest: personalBest,
-                                 safeTopInset: safeTopInset, bottomInset: bottomInset,
-                                 reduceMotion: reduceMotion)
-        } else {
-            stateColumn
-        }
-    }
-
-    /// The non-flight states share one overlaid column: the
-    /// shared date pager at the very top over the sky (no game
-    /// title heading anywhere — the nav names the game), then
-    /// the state's content — the lock card, the briefing, or
-    /// the results.
-    private var stateColumn: some View {
-        VStack(spacing: 12) {
-            DatePagerView(selectedDate: $selectedDate)
-
-            if canPlay && PremiumAccess.showCountdownWarning {
-                FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
-            }
-
-            if !canPlay {
-                Spacer(minLength: 0)
-                ProLockView(gameTitle: "Seven Skies") {
-                    PremiumAccess.buyProTestPurchase()
-                    refreshAccess()
-                }
-                .padding(.horizontal)
-                Spacer(minLength: 0)
-            } else if let flight = lastFlight ?? recorded {
-                resultsView(flight: flight)
-            } else {
-                briefingView
+        ZStack {
+            RadialGradient(
+                colors: [Color(red: 0.106, green: 0.157, blue: 0.212),
+                         AppTheme.background],
+                center: .top, startRadius: 0, endRadius: 560)
+            Canvas { context, size in
+                drawStarfield(&context, size: size)
             }
         }
-        // The pager sits at the SAME top position as every other
-        // game's — the very top (user's order, 2026-12-02: dates
-        // all the way up at the heading): the tab scaffold insets
-        // the other games by safe-area + ChromeInsets.topGap, so
-        // the overlaid column adds the SAME shared gap to its
-        // safe-area top. One constant, one position, every game.
-        .padding(.top, safeTopInset + ChromeInsets.topGap)
-        .padding(.bottom, bottomInset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// The title, overlaid on the sky at the top of the screen —
-    /// deep slate against the pale sky, with a soft white shadow
-    /// to keep it legible over the brightest part of the gradient.
-    private var briefingView: some View {
-        VStack(spacing: 14) {
-            Spacer(minLength: 0)
-            // The drawn plane (stage-2 livery), not the emoji.
-            Canvas { ctx, size in
-                PlaneSprite.draw(&ctx, center: CGPoint(x: size.width / 2, y: size.height / 2),
-                                 stage: 2, bank: -0.06, now: 0, reduceMotion: true)
-            }
-            .frame(height: 76)
-            Text("A calm 60-second flight. Drag to steer up and down — fly into clouds to catch them, but DODGE the dark storm cells: each one costs 25 points and shakes the plane. The rarer the sky, the more it scores. Five rare skies hide in every flight. Every 100 points, your plane levels up — faster, and finer.")
-                .font(.subheadline)
-                .foregroundStyle(Color.white.opacity(0.75))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 8)
-            if personalBest > 0 {
-                Text("Your best flight: \(personalBest) pts")
-                    .font(.headline)
-                    .foregroundStyle(Color.white)
-            }
-            tierLegend
-            Button {
-                startFlight()
-            } label: {
-                Text("Take off")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-            }
-            .buttonStyle(RedButtonStyle())
-            if recorded != nil {
-                Text("You've already flown this date — replays are for fun and never change your recorded flight.")
-                    .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-            }
-            Spacer(minLength: 0)
-            steerHint
-        }
-        .padding(.horizontal)
+        .ignoresSafeArea()
     }
 
     /// The steer hint: a small chip at the bottom of the sky on
@@ -743,6 +660,18 @@ struct SevenSkiesView: View {
             Text("Rare catches: \(rarePct)")
                 .font(.headline)
                 .foregroundStyle(Color.white)
+            // The rare-catch meter (Dot Matrix scene upgrade):
+            // 10 blocks, the caught share in the one red —
+            // Account's meter language, on the end screen.
+            HStack(spacing: 3) {
+                ForEach(0..<10, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(i < rareBlocks(caught: rareCaught, appeared: rareAppeared)
+                              ? AppTheme.red : Color.white.opacity(0.12))
+                        .frame(height: 10)
+                }
+            }
+            .frame(width: 190)
             Button {
                 startFlight()
             } label: {
@@ -755,6 +684,12 @@ struct SevenSkiesView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal)
+    }
+
+    /// The rare-catch share as meter blocks (of 10), rounded.
+    private func rareBlocks(caught: Int, appeared: Int) -> Int {
+        guard appeared > 0 else { return 0 }
+        return Int((Double(caught) / Double(appeared) * 10).rounded())
     }
 
     // MARK: - Flow
@@ -847,6 +782,139 @@ struct SevenSkiesView: View {
 /// visibly steers and the countdown runs. The drag gesture is
 /// attached to the canvas itself with a full-rectangle content
 /// shape, so a drag anywhere on the sky steers the plane.
+/// The starfield, shared by the backdrop and the flight
+/// canvas: ~80 stars placed by a FIXED local hash (never
+/// the schedule's seed — the stars are scenery, and the
+/// seeded sky must stay bit-identical). Each star is a
+/// 1–2pt white dot; opacity fades with depth so the top of
+/// the sky sparkles and the horizon stays calm.
+private func drawStarfield(_ context: inout GraphicsContext, size: CGSize) {
+    var state: UInt32 = 0x2545F491
+    func next() -> Double {
+        state = state &* 1664525 &+ 1013904223
+        return Double(state >> 8) / Double(1 << 24)
+    }
+    for _ in 0..<80 {
+        let x = next() * size.width
+        let y = next() * size.height * 0.72
+        let r = 0.7 + next() * 0.9
+        let opacity = 0.18 + 0.5 * (1 - y / max(1, size.height))
+        context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r,
+                                            width: r * 2, height: r * 2)),
+                     with: .color(.white.opacity(opacity)))
+    }
+}
+
+/// The horizon grid (flight canvas only): three faint
+/// DOTTED lines across the lower sky — the scene's quiet
+/// geometry under the lanes, plus a slightly firmer dotted
+/// horizon at the band's base.
+private func drawHorizonGrid(_ context: inout GraphicsContext, size: CGSize) {
+    for (frac, opacity) in [(0.58, 0.10), (0.74, 0.12), (0.90, 0.16)] {
+        let y = size.height * frac
+        var line = Path()
+        line.move(to: CGPoint(x: 0, y: y))
+        line.addLine(to: CGPoint(x: size.width, y: y))
+        context.stroke(line, with: .color(.white.opacity(opacity)),
+                       style: StrokeStyle(lineWidth: 2, lineCap: .round,
+                                          dash: [0.01, 7]))
+    }
+}
+
+@ViewBuilder
+private var content: some View {
+    if let engine, !engine.finished {
+        SevenSkiesFlightView(engine: engine, personalBest: personalBest,
+                             safeTopInset: safeTopInset, bottomInset: bottomInset,
+                             reduceMotion: reduceMotion)
+    } else {
+        stateColumn
+    }
+}
+
+/// The non-flight states share one overlaid column: the
+/// shared date pager at the very top over the sky (no game
+/// title heading anywhere — the nav names the game), then
+/// the state's content — the lock card, the briefing, or
+/// the results.
+private var stateColumn: some View {
+    VStack(spacing: 12) {
+        DatePagerView(selectedDate: $selectedDate)
+
+        if canPlay && PremiumAccess.showCountdownWarning {
+            FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
+        }
+
+        if !canPlay {
+            Spacer(minLength: 0)
+            ProLockView(gameTitle: "Seven Skies") {
+                PremiumAccess.buyProTestPurchase()
+                refreshAccess()
+            }
+            .padding(.horizontal)
+            Spacer(minLength: 0)
+        } else if let flight = lastFlight ?? recorded {
+            resultsView(flight: flight)
+        } else {
+            briefingView
+        }
+    }
+    // The pager sits at the SAME top position as every other
+    // game's — the very top (user's order, 2026-12-02: dates
+    // all the way up at the heading): the tab scaffold insets
+    // the other games by safe-area + ChromeInsets.topGap, so
+    // the overlaid column adds the SAME shared gap to its
+    // safe-area top. One constant, one position, every game.
+    .padding(.top, safeTopInset + ChromeInsets.topGap)
+    .padding(.bottom, bottomInset)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+}
+
+/// The title, overlaid on the sky at the top of the screen —
+/// deep slate against the pale sky, with a soft white shadow
+/// to keep it legible over the brightest part of the gradient.
+private var briefingView: some View {
+    VStack(spacing: 14) {
+        Spacer(minLength: 0)
+        // The drawn plane (stage-2 livery), not the emoji.
+        Canvas { ctx, size in
+            PlaneSprite.draw(&ctx, center: CGPoint(x: size.width / 2, y: size.height / 2),
+                             stage: 2, bank: -0.06, now: 0, reduceMotion: true)
+        }
+        .frame(height: 76)
+        Text("A calm 60-second flight. Drag to steer up and down — fly into clouds to catch them, but DODGE the dark storm cells: each one costs 25 points and shakes the plane. The rarer the sky, the more it scores. Five rare skies hide in every flight. Every 100 points, your plane levels up — faster, and finer.")
+            .font(.subheadline)
+            .foregroundStyle(Color.white.opacity(0.75))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 8)
+        if personalBest > 0 {
+            Text("Your best flight: \(personalBest) pts")
+                .font(.headline)
+                .foregroundStyle(Color.white)
+        }
+        tierLegend
+        Button {
+            startFlight()
+        } label: {
+            Text("Take off")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+        }
+        .buttonStyle(RedButtonStyle())
+        if recorded != nil {
+            Text("You've already flown this date — replays are for fun and never change your recorded flight.")
+                .font(.caption)
+                .foregroundStyle(Color.white.opacity(0.55))
+                .multilineTextAlignment(.center)
+        }
+        Spacer(minLength: 0)
+        steerHint
+    }
+    .padding(.horizontal)
+}
+
+
 struct SevenSkiesFlightView: View {
     @ObservedObject var engine: SevenSkiesEngine
     /// The recorded personal best when the flight began; the HUD
@@ -926,21 +994,30 @@ struct SevenSkiesFlightView: View {
         .ignoresSafeArea()
     }
 
-    /// HUD chips overlaid on the sky: score + best at the top
-    /// left, the countdown at the top right — DARK GLASS capsules
-    /// with white text (the revamp's HUD, per the approved
-    /// preview), legible over the pale sky.
+    /// HUD chips overlaid on the sky (Dot Matrix): mono
+    /// readouts in dotted capsules — SCORE + STAGE at the top
+    /// left, TIME (counting down, m:ss) + BEST at the top
+    /// right.
     private var hud: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
-                hudChip("Score \(engine.score)")
-                hudChip("Best \(max(personalBest, engine.score))")
+                hudChip("SCORE \(engine.score)")
+                hudChip("STAGE \(engine.stage + 1)")
             }
             Spacer()
-            hudChip("\(max(0, 60 - Int(engine.elapsedDs / 10)))s")
+            VStack(alignment: .trailing, spacing: 6) {
+                hudChip("TIME \(timeLeftString)")
+                hudChip("BEST \(max(personalBest, engine.score))")
+            }
         }
         .padding(.top, safeTopInset + 8)
         .padding(.horizontal, 12)
+    }
+
+    /// The countdown as m:ss (0:47 at 47 seconds left).
+    private var timeLeftString: String {
+        let secs = max(0, 60 - Int(engine.elapsedDs / 10))
+        return "\(secs / 60):\(String(format: "%02d", secs % 60))"
     }
 
     private func hudChip(_ text: String) -> some View {
@@ -968,6 +1045,14 @@ struct SevenSkiesFlightView: View {
                 center: CGPoint(x: canvasSize.width / 2, y: 0),
                 startRadius: 0,
                 endRadius: canvasSize.height * 0.9))
+
+            // Scenery (Dot Matrix scene upgrade): the dotted
+            // starfield over the whole sky, then the horizon
+            // grid's faint dotted lines across the lower sky —
+            // both pure decoration, drawn before anything that
+            // flies.
+            drawStarfield(&context, size: canvasSize)
+            drawHorizonGrid(&context, size: canvasSize)
 
             let planeX = canvasSize.width * 0.15
             let now = engine.elapsedDs
@@ -1031,6 +1116,25 @@ struct SevenSkiesFlightView: View {
             let planePoint = CGPoint(x: planeX,
                                      y: bandY(engine.planeY, height: canvasSize.height) + shake + bob)
             let bank = max(-0.4, min(0.4, (engine.targetY - engine.planeY) * 1.2))
+
+            // The plane's DOTTED WAKE (scene upgrade): a short
+            // trail of shrinking dots streaming behind the tail
+            // along a gentle sine — the Dot Matrix echo of a
+            // contrail, present at every stage (the sprite's own
+            // contrails remain the ladder's flourish on top).
+            if !reduceMotion {
+                for k in 1...12 {
+                    let t = Double(k) / 12.0
+                    let wx = planePoint.x - 34 - CGFloat(k) * 9
+                    let wy = planePoint.y + CGFloat(sin(now / 2.2 - t * 3.2)) * 3 * CGFloat(t)
+                        + shake * CGFloat(1 - t)
+                    let r = 2.4 * (1 - t) + 0.5
+                    context.fill(Path(ellipseIn: CGRect(x: wx - r, y: wy - r,
+                                                        width: r * 2, height: r * 2)),
+                                 with: .color(.white.opacity(0.38 * (1 - t))))
+                }
+            }
+
             PlaneSprite.draw(&context, center: planePoint, stage: engine.stage,
                              bank: bank, now: now, reduceMotion: reduceMotion)
 
@@ -1043,14 +1147,18 @@ struct SevenSkiesFlightView: View {
                 let r = 22 + CGFloat(1 - remain) * 30
                 let ring = CGRect(x: planePoint.x - r, y: planePoint.y - r * 0.7,
                                   width: r * 2, height: r * 1.4)
+                // Dot Matrix flourish: the ring is DOTTED and
+                // the tag is red mono — the one accent marks
+                // the moment.
                 context.stroke(Path(ellipseIn: ring),
-                               with: .color(Color(red: 0.31, green: 0.50, blue: 0.60)
-                                   .opacity(remain * 0.85)),
-                               lineWidth: 2.5)
+                               with: .color(AppTheme.red.opacity(remain * 0.9)),
+                               style: StrokeStyle(lineWidth: 2.5, lineCap: .round,
+                                                  dash: [0.01, 6]))
                 context.draw(
-                    Text("STAGE UP!").font(.caption.bold())
-                        .foregroundColor(Color.white.opacity(remain)),
-                    at: CGPoint(x: planeX, y: planePoint.y - 46))
+                    Text("STAGE UP!")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(AppTheme.red.opacity(remain)),
+                    at: CGPoint(x: planeX, y: planePoint.y - 52))
             }
         }
     }
@@ -1146,6 +1254,26 @@ struct SevenSkiesFlightView: View {
         default:
             drawPuff(&context, center: center, scale: 1.0,
                      color: .white.opacity(0.07), outlineColor: .white.opacity(0.75))
+        }
+
+        // Mono tier label riding above the cloud (scene
+        // upgrade): every phenomenon announces its value in
+        // the chrome voice; the storm announces its cost.
+        let isStorm = p.tier == 60
+        context.draw(
+            Text(isStorm ? "⚡ −\(SevenSkiesFlight.stormPenalty)" : "\(p.tier)")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundColor(isStorm ? AppTheme.red : Color.white.opacity(0.8)),
+            at: CGPoint(x: center.x, y: center.y - 32))
+        if isStorm {
+            // The storm's red ring: a dotted red ellipse
+            // around the cell — danger, circled.
+            let ringRect = CGRect(x: center.x - 42, y: center.y - 27,
+                                  width: 84, height: 54)
+            context.stroke(Path(ellipseIn: ringRect),
+                           with: .color(AppTheme.red.opacity(0.85)),
+                           style: StrokeStyle(lineWidth: 2, lineCap: .round,
+                                              dash: [0.01, 5.5]))
         }
     }
 }
