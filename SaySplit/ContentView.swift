@@ -693,7 +693,7 @@ struct FreeGamesCountdownView: View {
 
 /// Lock screen shown in place of a game board once the 20 free
 /// games are used up and Pro isn't owned. THE model is one
-/// fee: Pro is $3/month and unlocks every game (plus the Pro decoy
+/// fee: Pro is $3/year and unlocks every game (plus the Pro decoy
 /// puzzles) — there are no per-game premiums. The Buy button is a
 /// clearly-labelled TEST purchase in this build (no charge); real
 /// StoreKit purchasing is enabled when the app is published to
@@ -713,10 +713,10 @@ struct ProLockView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Text("$3/month — one fee for everything.")
+            Text("$3/year — one fee for everything.")
                 .font(.headline)
             Button(action: onBuy) {
-                Text("Go Pro — $3/month")
+                Text("Go Pro — $3/year")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)

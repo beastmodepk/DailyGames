@@ -240,7 +240,7 @@ enum PlayedGame: String, CaseIterable {
 /// opening the app or paging across dates burns nothing. A counted
 /// (game, date) stays playable after the allowance ends; from the
 /// 21st distinct (game, date), every NEW play locks unless Pro is
-/// owned. Pro is $3/month and also unlocks the Pro decoy features
+/// owned. Pro is $3/year and also unlocks the Pro decoy features
 /// (Group Four Pro puzzles, Word Trio Pro Hard) when those ship.
 /// There are no per-game premiums anymore.
 ///

@@ -75,7 +75,7 @@ struct ProPerksCard: View {
     let onBuy: () -> Void
 
     /// Every claim is a real perk of the unified model: one Pro fee
-    /// ($3/month) covering unlimited play in all five games. The
+    /// ($3/year) covering unlimited play in all five games. The
     /// two Pro variants stay playable for Pro owners, but their
     /// advertising bullets were removed on the user's order
     /// (2026-12-02) — copy only. Keep this list truthful to
@@ -83,7 +83,7 @@ struct ProPerksCard: View {
     static let perks = [
         "Unlimited play in all games after your 20 free games",
         "Draft Five, Rare Six and Seven Skies included",
-        "One single fee — $3/month, everything covered",
+        "One single fee — $3/year, everything covered",
     ]
 
     var body: some View {
@@ -101,7 +101,7 @@ struct ProPerksCard: View {
                 }
             }
             Button(action: onBuy) {
-                Text("Go Pro — $3/month")
+                Text("Go Pro — $3/year")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)

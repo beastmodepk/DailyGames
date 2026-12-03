@@ -645,7 +645,7 @@ check("Pro perks card: real perks listed verbatim (decoy advertising bullets REM
       all(s in pro_src for s in [
           "Unlimited play in all games after your 20 free games",
           "Draft Five, Rare Six and Seven Skies included",
-          "One single fee — $3/month, everything covered",
+          "One single fee — $3/year, everything covered",
           "Upgrade to Pro to use it"])
       and "Group Four Hard puzzles with decoy words" not in pro_src.split("static let perks = [")[1].split("]")[0]
       and "look-alike twin" not in pro_src.split("static let perks = [")[1].split("]")[0],
@@ -1014,8 +1014,8 @@ check("Free games: migration derives the pool from proven per-game records (reco
       and '"connections."' in wg_src and "GameHistory.entries()" in wg_src
       and "playedGamesMigrated" in wg_src,
       "")
-check("Free games: user-facing copy updated (Account paragraph, lock screen, blocked-Hard perks bullet)",
-      "free for your first 20 games" in acct_src
+check("Free games: user-facing copy updated (Account note verbatim, lock screen, blocked-Hard perks bullet)",
+      "First 20 games free. Then Pro covers every game, unlimited — $3/year." in acct_src
       and "You've used your 20 free games" in content_src
       and "Unlimited play in all games after your 20 free games" in pro_src
       and "free for 15 days" not in all_src
@@ -1038,17 +1038,16 @@ publishing_src = open(os.path.join(ROOT, "docs", "PUBLISHING.md")).read()
 check("Rename: display name 'Daily Games' in both plists, Account header/About/Pro card, widget strings, reminder title, README + PUBLISHING titles",
       "<string>Daily Games</string>" in plist_src
       and "<string>Daily Games</string>" in widget_plist_src
-      and 'Text("Daily Games")' in acct_src and "Daily Games — seven daily games" in acct_src
       and 'Text("Daily Games Pro")' in acct_src
+      and "headerSection" not in acct_src and "aboutSection" not in acct_src
       and 'Text("Daily Games")' in widget_src and "Daily Games — Today" in widget_src
       and 'content.title = "Daily Games"' in reminders_src
       and "# Daily Games" in readme_src and "# Daily Games" in publishing_src
       and 'Text("Word Games")' not in all_src and '"Word Games Pro"' not in all_src,
       "")
-check("Decoy copy: no Pro SALES copy mentions decoys — final Account paragraph + Pro card subtext + lock screen verbatim",
-      "Daily Games is free for your first 20 games" in acct_src
-      and "unlimited play in every game — $3/month" in acct_src
-      and '"$3/month — every game, unlimited play"' in acct_src
+check("Decoy copy: no Pro SALES copy mentions decoys — final Account note + Pro card subtext + lock screen verbatim",
+      "First 20 games free. Then Pro covers every game, unlimited — $3/year." in acct_src
+      and '"$3/year — every game, unlimited play"' in acct_src
       and "Pro decoy puzzles included" not in acct_src
       and "plus the Pro decoy puzzles" not in acct_src
       and "plus the Pro decoy puzzles" not in content_src
@@ -1073,15 +1072,18 @@ check("Reminders merge: NO standalone reminders UI remains (no section, no toggl
       and "wordTrioReminderOn" not in acct_src and "groupFourReminderOn" not in acct_src
       and "Toggle" not in acct_src,
       "")
-check("Games list control: circle button per game (green + tick on, hollow off), bell indicator riding the same state, Word Trio locked on with its copy, merged note verbatim",
+check("Games list control: circle button per game (green + tick on, hollow off), bell indicator riding the same state, Word Trio locked on with its copy — inside the COLLAPSIBLE Games card (closed by default, Show/Hide), the old note line DELETED (confirmed Account layout, 2026-12-03)",
       "gameCircle(on:" in acct_src and "bellIndicator(on:" in acct_src
       and '"bell.fill"' in acct_src and 'Image(systemName: "checkmark")' in acct_src
       and "Always playable — reminders included." in acct_src
-      and "One switch does it all — a game that's on also gets its daily reminders (9 AM · 1 PM · 7 PM). Enabling is free; Pro is separate." in acct_src
+      and "One switch does it all" not in acct_src
+      and "@State private var gamesExpanded = false" in acct_src
+      and 'Button(gamesExpanded ? "Hide" : "Show")' in acct_src
+      and "if game == .twinTwo" in acct_src
       and ".disabled(locked)" in acct_src,
       "")
 check("Reminders merge: scheduling covers every game id, derived from enablement — the scheduler never consults the legacy ReminderSettings",
-      "case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo" in reminders_src
+      "case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven" in reminders_src
       and "static var enabledReminderGames" in reminders_src
       and "ReminderSettings" not in scheduler_src
       and "isDraftFiveFinished" in reminders_src and "isRareSixFinished" in reminders_src
@@ -1359,6 +1361,52 @@ check("Odd One + Twin Two wiring: opt-in cases (titles, summaries, OFF defaults)
       and 'id: "oddOne", title: "Odd One"' in daily_src
       and 'id: "twinTwo", title: "Twin Two"' in daily_src
       and "OddOneProgress.load" in daily_src and "TwinTwoProgress.load" in daily_src,
+      "")
+
+# Account page (user-confirmed layout, 2026-12-03): "Account"
+# small and centred as the default navigation title — no big
+# headline; Sign in with Apple at the top with NO guest paragraph;
+# the confirmed Pro note verbatim; Games and History are
+# collapsible cards, both closed by default, with Show/Hide; NO
+# About section anywhere on the page.
+check("Account page: small centred 'Account' title only (navigation title, no headline section), Apple sign-in at top, NO guest paragraph, NO About section",
+      '.navigationTitle("Account")' in acct_src
+      and "headerSection" not in acct_src
+      and "You're playing as a guest" not in acct_src
+      and "aboutSection" not in acct_src
+      and "Daily Games — seven daily games in one app" not in acct_src
+      and "SignInWithAppleButton" in acct_src
+      and acct_src.index("signedOutSection") < acct_src.index("premiumSection"),
+      "")
+check("Account page: History is a collapsible card too — closed by default, Show/Hide, same pattern as Games",
+      "@State private var historyExpanded = false" in acct_src
+      and 'Button(historyExpanded ? "Hide" : "Show")' in acct_src
+      and "if historyExpanded" in acct_src and "if gamesExpanded" in acct_src,
+      "")
+check("Price: $3/year EVERYWHERE — no $3/month or $3/mo string anywhere in the app sources (Account, lock screens, Pro perks, comments included)",
+      "$3/month" not in all_src and "$3/mo" not in all_src
+      and "$3/year — every game, unlimited play" in acct_src
+      and 'Text("Buy — $3/yr")' in acct_src
+      and '"$3/year — one fee for everything."' in content_src
+      and 'Text("Go Pro — $3/year")' in content_src,
+      "")
+
+# Numeric order (the user's rule, 2026-12-03): the games' names
+# carry their numbers — Odd One 1, Twin Two 2, Word Trio 3, Group
+# Four 4, Draft Five 5, Rare Six 6, Seven Skies 7 — and every list
+# of games runs 1-7: the Account games list (OptionalGame case
+# order + Word Trio slotted at 3), the fan menu (navItems), the
+# onboarding picker (pinned above), and the widget status rows.
+_nav = content_src[content_src.index("private var navItems"):content_src.index("private func optionalGame")]
+_nav_order = [_nav.index(f"items.append(.{t})") for t in
+              ["oddOne", "twinTwo", "wordTrio", "groupFour", "draftFive", "rareSix", "rareSeven", "account"]]
+_daily_order = [daily_src.index(f'id: "{t}"') for t in
+                ["oddOne", "twinTwo", "wordTrio", "groupFour", "draftFive", "rareSix", "rareSeven"]]
+check("Numeric order 1-7: OptionalGame cases declared 1,2,4,5,6,7 (Account list iterates them, Word Trio slotted at 3 after Twin Two); fan navItems append 1-7 then Account; widget status rows built 1-7",
+      "case oddOne, twinTwo, groupFour, draftFive, rareSix, rareSeven" in access_src
+      and "if game == .twinTwo" in acct_src and "wordTrioRow" in acct_src
+      and _nav_order == sorted(_nav_order)
+      and _daily_order == sorted(_daily_order),
       "")
 
 print()

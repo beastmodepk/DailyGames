@@ -8,6 +8,8 @@ struct AccountView: View {
     @EnvironmentObject private var auth: AuthManager
     @EnvironmentObject private var gamePrefs: GamePreferences
     @State private var history: [GameHistoryEntry] = []
+    @State private var gamesExpanded = false
+    @State private var historyExpanded = false
     @State private var premiumCounter = ""
     @State private var premiumFraction: Double = 0
     @State private var proOwned = false
@@ -16,8 +18,6 @@ struct AccountView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    headerSection
-
                     if auth.isSignedIn {
                         SignedInSection(auth: auth) {
                             auth.signOut()
@@ -32,8 +32,6 @@ struct AccountView: View {
                     gamesSection
 
                     historySection
-
-                    aboutSection
                 }
                 .padding(16)
             }
@@ -42,18 +40,6 @@ struct AccountView: View {
                 refreshHistory()
                 refreshPremium()
             }
-        }
-    }
-
-    // MARK: - Header
-
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Daily Games")
-                .font(.largeTitle.bold())
-            Text("Sign in to keep your history across all seven games.")
-                .font(.subheadline)
-                .foregroundStyle(Color.secondary)
         }
     }
 
@@ -73,10 +59,6 @@ struct AccountView: View {
             .signInWithAppleButtonStyle(.black)
             .frame(height: 54)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-
-            Text("You're playing as a guest. The games work either way — guest games are saved on this device, signed-in games are kept under your account.")
-                .font(.footnote)
-                .foregroundStyle(Color.secondary)
         }
     }
 
@@ -100,7 +82,7 @@ struct AccountView: View {
                 }
             }
             .frame(height: 6)
-            Text("Daily Games is free for your first 20 games — any game counts, whenever you play it, and replaying the same day's game is always free. After that, one Pro fee covers everything: unlimited play in every game — $3/month.")
+            Text("First 20 games free. Then Pro covers every game, unlimited — $3/year.")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
 
@@ -115,10 +97,13 @@ struct AccountView: View {
 
     // MARK: - Games (opt-in)
 
-    /// Word Trio is always on. The other games are enabled here,
-    /// per account; a disabled game leaves the tab bar entirely and
-    /// its progress waits untouched until it's switched back on.
-    /// Enabling is free — Pro is a separate subscription.
+    /// The Games card (collapsible, closed by default — the
+    /// user's confirmed Account layout, 2026-12-03): the games
+    /// are enabled here, per account, in the 1-7 numeric order
+    /// (Odd One, Twin Two, Word Trio, Group Four, Draft Five,
+    /// Rare Six, Seven Skies); a disabled game leaves the fan
+    /// menu entirely and its progress waits untouched until it's
+    /// switched back on. Enabling is free — Pro is separate.
     ///
     /// Reminders are merged into this list (2026-12-02): the ONE
     /// control per game is a circle button — filled green with a
@@ -129,52 +114,70 @@ struct AccountView: View {
     /// separate Reminders section anymore.
     private var gamesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Games")
-                .font(.title3.bold())
-            Text("One switch does it all — a game that's on also gets its daily reminders (9 AM · 1 PM · 7 PM). Enabling is free; Pro is separate.")
-                .font(.subheadline)
-                .foregroundStyle(Color.secondary)
-
-            VStack(spacing: 0) {
-                // Word Trio: always playable, locked on — its
-                // reminders ride along like everyone's.
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Word Trio").font(.headline)
-                        Text("Always playable — reminders included.")
-                            .font(.subheadline)
-                            .foregroundStyle(Color.secondary)
-                    }
-                    Spacer()
-                    bellIndicator(on: true)
-                    gameCircle(on: true, locked: true) { }
+            HStack {
+                Text("Games")
+                    .font(.title3.bold())
+                Spacer()
+                Button(gamesExpanded ? "Hide" : "Show") {
+                    withAnimation { gamesExpanded.toggle() }
                 }
-                .padding(.vertical, 10)
-                Divider()
-                ForEach(OptionalGame.allCases) { game in
-                    let on = gamePrefs.isEnabled(game)
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(game.title).font(.headline)
-                            Text(game.summary)
-                                .font(.subheadline)
-                                .foregroundStyle(Color.secondary)
-                        }
-                        Spacer()
-                        bellIndicator(on: on)
-                        gameCircle(on: on, locked: false) {
-                            gamePrefs.setEnabled(game, !on)
-                        }
-                    }
-                    .padding(.vertical, 10)
-                    if game != OptionalGame.allCases.last {
-                        Divider()
-                    }
-                }
+                .font(.subheadline.bold())
             }
-            .padding(.horizontal, 12)
-            .glassSurface(cornerRadius: 16)
+
+            if gamesExpanded {
+                VStack(spacing: 0) {
+                    ForEach(OptionalGame.allCases) { game in
+                        optionalGameRow(game)
+                        if game == .twinTwo {
+                            Divider()
+                            wordTrioRow
+                        }
+                        if game != OptionalGame.allCases.last {
+                            Divider()
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .glassSurface(cornerRadius: 16)
+            }
         }
+    }
+
+    /// Word Trio's row: always playable, locked on — its
+    /// reminders ride along like everyone's. It sits at position
+    /// 3 in the numeric order, between Twin Two and Group Four.
+    private var wordTrioRow: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Word Trio").font(.headline)
+                Text("Always playable — reminders included.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.secondary)
+            }
+            Spacer()
+            bellIndicator(on: true)
+            gameCircle(on: true, locked: true) { }
+        }
+        .padding(.vertical, 10)
+    }
+
+    /// One optional game's row in the collapsible Games card.
+    private func optionalGameRow(_ game: OptionalGame) -> some View {
+        let on = gamePrefs.isEnabled(game)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(game.title).font(.headline)
+                Text(game.summary)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.secondary)
+            }
+            Spacer()
+            bellIndicator(on: on)
+            gameCircle(on: on, locked: false) {
+                gamePrefs.setEnabled(game, !on)
+            }
+        }
+        .padding(.vertical, 10)
     }
 
     /// Bell indicator riding the game switch's state — coloured
@@ -220,42 +223,39 @@ struct AccountView: View {
 
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Your History")
-                .font(.title3.bold())
+            HStack {
+                Text("Your History")
+                    .font(.title3.bold())
+                Spacer()
+                Button(historyExpanded ? "Hide" : "Show") {
+                    withAnimation { historyExpanded.toggle() }
+                }
+                .font(.subheadline.bold())
+            }
 
-            if history.isEmpty {
-                Text("No finished games yet for this account. Finish any game's board and it will be logged here.")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(history) { entry in
-                        HistoryRow(entry: entry)
-                        if entry.id != history.last?.id {
-                            Divider()
+            if historyExpanded {
+                if history.isEmpty {
+                    Text("No finished games yet for this account. Finish any game's board and it will be logged here.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.secondary)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(history) { entry in
+                            HistoryRow(entry: entry)
+                            if entry.id != history.last?.id {
+                                Divider()
+                            }
                         }
                     }
+                    .padding(.horizontal, 12)
+                    .glassSurface(cornerRadius: 12)
                 }
-                .padding(.horizontal, 12)
-                .glassSurface(cornerRadius: 12)
             }
         }
     }
 
     // (No Reminders section: reminders merged into the Games list
     // above on 2026-12-02 — one circle per game does both.)
-
-    // MARK: - About
-
-    private var aboutSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("About")
-                .font(.title3.bold())
-            Text("Daily Games — seven daily games in one app. Word Trio: guess the five-letter word, three new words a day (Easy, Medium, Hard). Group Four: sort sixteen words into four groups of four. Draft Five: draft a five-answer lineup against the House — it keeps taking the obvious answers, so rarer picks score more. Rare Six: six prompts a day, 25 seconds each, where rarer correct answers score more. Seven Skies: a calm 60-second flight — steer the plane into clouds and storms to catch them, with seven special skies hidden in every flight. Odd One: five words a day, four belong together and one is an impostor — one pick decides the day. Twin Two: one prompt a day answered as a pair, the two rarity scores added together. Replay past days, sign in to keep your history.")
-                .font(.subheadline)
-                .foregroundStyle(Color.secondary)
-        }
-    }
 
     // MARK: - Logic (unchanged behaviour)
 
@@ -336,7 +336,7 @@ private struct SignedInSection: View {
 
 // MARK: - Premium game row
 
-/// The single Pro status + Buy row. One fee — $3/month — covers
+/// The single Pro status + Buy row. One fee — $3/year — covers
 /// every game and the Pro decoy features. The Buy button performs a
 /// TEST purchase in this build (no charge — labelled as such); real
 /// StoreKit purchasing is enabled when the app is published to Apple.
@@ -348,7 +348,7 @@ private struct ProRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Daily Games Pro").font(.headline)
-                Text(owned ? "Pro — active" : "$3/month — every game, unlimited play")
+                Text(owned ? "Pro — active" : "$3/year — every game, unlimited play")
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
             }
@@ -360,7 +360,7 @@ private struct ProRow: View {
             } else {
                 Button(action: onBuy) {
                     VStack(spacing: 1) {
-                        Text("Buy — $3/mo").font(.headline)
+                        Text("Buy — $3/yr").font(.headline)
                         Text("Test purchase — no charge").font(.caption2)
                     }
                     .padding(.vertical, 2)
