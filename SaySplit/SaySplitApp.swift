@@ -1,21 +1,26 @@
 import SwiftUI
 
-/// ONE-TIME fresh-start reset (user's order, 2026-12-02: "when
-/// you do this push, please erase all the data so I can recheck
-/// and replay it all"). The first launch of THIS build wipes
-/// every local store — every account namespace (guest and
-/// signed-in), played dates, per-game progress and history, the
-/// free-games counter back to 0 of 20, enabled-games back to
-/// defaults, Pro state, and the onboarding-seen flag — so the
-/// build starts from a truly clean slate, onboarding included.
+/// ONE-TIME fresh-start reset (user's order, 2026-12-02 for
+/// Build 411; ordered AGAIN on 2026-12-03 for this build: "make
+/// sure i have no history in the app"). The first launch of THIS
+/// build wipes every local store — every account namespace
+/// (guest and signed-in), played dates, per-game progress and
+/// history, the free-games counter back to 0 of 20,
+/// enabled-games back to defaults, Pro state, and the
+/// onboarding-seen flag — so the build starts from a truly clean
+/// slate, onboarding included. From this build on, the Account
+/// page's Clear history button is the user's self-serve route;
+/// no further wipe is baked in unless he orders one.
 /// It is keyed to a build-specific marker written AFTER the
 /// wipe: the wipe can never erase the marker, and the marker's
 /// presence is what stops any later launch (this build or any
 /// later one) from ever wiping again.
 enum FreshStartReset {
-    /// Marker key for THIS build's reset. A future fresh start
+    /// Marker key for THIS build's reset (the 2026-12-02 build
+    /// fired under "freshstart.reset.20261202.v1"; this build
+    /// fires once under its own new key). A future fresh start
     /// would ship under a new key; this one never fires twice.
-    static let markerKey = "freshstart.reset.20261202.v1"
+    static let markerKey = "freshstart.reset.20261203.v1"
 
     /// Wipes when the marker is absent; returns whether it
     /// wiped. The defaults and domain are injectable so the unit
