@@ -137,10 +137,33 @@ struct WordleView: View {
     /// keeps the scaffold's top clearance (safe-area + 24 in
     /// ContentView, unchanged); the selector sits directly under it.
     private var header: some View {
-        Picker("Difficulty", selection: $difficulty) {
-            ForEach(WordDifficulty.allCases) { d in Text(d.title).tag(d) }
+        // The revamp's glass pill segmented control: a glass
+        // capsule track, the selected level a lit glass pill
+        // inside it. Same state, same onChange — only the
+        // clothes changed from the system segmented picker.
+        HStack(spacing: 0) {
+            ForEach(WordDifficulty.allCases) { d in
+                Button { difficulty = d } label: {
+                    Text(d.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(difficulty == d ? Color.white : Color.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background {
+                            if difficulty == d {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.14))
+                                    .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(d.title)
+            }
         }
-        .pickerStyle(.segmented)
+        .padding(3)
+        .background(Capsule().fill(Color.white.opacity(0.06)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
         .onChange(of: difficulty) { _, _ in loadGame() }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
@@ -155,11 +178,30 @@ struct WordleView: View {
     /// the board, blocked (see blockedBoard); Pro owners play it.
     private var hardModeToggle: some View {
         VStack(spacing: 6) {
-            Picker("Hard variant", selection: $proHard) {
-                Text("Hard").tag(false)
-                Text("Pro Hard").tag(true)
+            // The same glass pill segmented control as the level
+            // selector (revamp) — two segments, Hard / Pro Hard.
+            HStack(spacing: 0) {
+                ForEach([false, true], id: \.self) { pro in
+                    Button { proHard = pro } label: {
+                        Text(pro ? "Pro Hard" : "Hard")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(proHard == pro ? Color.white : Color.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background {
+                                if proHard == pro {
+                                    Capsule()
+                                        .fill(Color.white.opacity(0.14))
+                                        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .pickerStyle(.segmented)
+            .padding(3)
+            .background(Capsule().fill(Color.white.opacity(0.06)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
             .onChange(of: proHard) { _, _ in loadGame() }
             if proHard {
                 Text("Pro Hard: every answer has a look-alike twin — one letter off.")
@@ -310,22 +352,31 @@ struct WordleView: View {
             .frame(width: tileSide, height: tileSide)
             .font(.system(size: min(34, tileSide * 0.55), weight: .bold))
             .minimumScaleFactor(0.7)
-            .background(color(for: state))
+            .background {
+                RoundedRectangle(cornerRadius: 13)
+                    .fill(fill(for: state))
+            }
+            .overlay {
+                if state == .unknown {
+                    RoundedRectangle(cornerRadius: 13)
+                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                }
+            }
             .foregroundStyle(state == .unknown ? Color.primary : Color.white)
-            .border(Color.secondary.opacity(0.4))
-            .cornerRadius(10)
-            .shadow(color: Color.black.opacity(state == .unknown ? 0 : 0.08), radius: 2, x: 0, y: 1)
+            .shadow(color: Color.black.opacity(state == .unknown ? 0 : 0.25), radius: 3, x: 0, y: 2)
     }
 
-    private func color(for state: LetterState) -> Color {
-        // Calm palette (Item E): sage / soft sand / soft grey-blue —
-        // softer than the stock green/yellow/gray, still clearly
-        // distinguishable from each other.
+    /// Tile fills (modern revamp): the calm palette's hues as
+    /// top-down GRADIENTS — correct in the green gradient,
+    /// present in the amber, absent in smoked-glass grey; an
+    /// unscored tile is plain glass with a hairline edge. Same
+    /// states, same meaning — the hues now carry light.
+    private func fill(for state: LetterState) -> AnyShapeStyle {
         switch state {
-        case .unknown: return Color.clear
-        case .absent: return Color(red: 0.62, green: 0.66, blue: 0.70)
-        case .present: return Color(red: 0.85, green: 0.72, blue: 0.45)
-        case .correct: return Color(red: 0.45, green: 0.62, blue: 0.47)
+        case .unknown: return AnyShapeStyle(Color.white.opacity(0.05))
+        case .absent: return AnyShapeStyle(AppTheme.greyGradient)
+        case .present: return AnyShapeStyle(AppTheme.amberGradient)
+        case .correct: return AnyShapeStyle(AppTheme.greenGradient)
         }
     }
 
@@ -459,13 +510,15 @@ struct WordleKeyView: View {
     var height: CGFloat = 54
     let action: () -> Void
 
-    private var backgroundColor: Color {
-        // Calm palette (Item E) — same hues as the board tiles.
+    private var keyFill: AnyShapeStyle {
+        // The board tiles' gradients, shared (modern revamp): a
+        // scored key wears its state's gradient; a plain key is
+        // the key gradient — a whisper of top light over glass.
         switch state {
-        case .correct: return Color(red: 0.45, green: 0.62, blue: 0.47)
-        case .present: return Color(red: 0.85, green: 0.72, blue: 0.45)
-        case .absent: return Color(red: 0.62, green: 0.66, blue: 0.70)
-        case nil, .unknown: return Color.gray.opacity(0.15)
+        case .correct: return AnyShapeStyle(AppTheme.greenGradient)
+        case .present: return AnyShapeStyle(AppTheme.amberGradient)
+        case .absent: return AnyShapeStyle(AppTheme.greyGradient)
+        case nil, .unknown: return AnyShapeStyle(AppTheme.keyGradient)
         }
     }
     private var foregroundColor: Color {
@@ -477,10 +530,16 @@ struct WordleKeyView: View {
         Button(action: action) {
             Text(label)
                 .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-                .background(backgroundColor)
+                .background {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(keyFill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
+                        )
+                }
                 .foregroundStyle(foregroundColor)
-                .cornerRadius(8)
-                .shadow(color: Color.black.opacity(0.06), radius: 2, x: 0, y: 1)
+                .shadow(color: Color.black.opacity(0.35), radius: 3, x: 0, y: 2)
                 .font(.title3.bold())
         }
     }
@@ -499,10 +558,16 @@ struct WordleSpecialKeyView: View {
         Button(action: action) {
             Text(title)
                 .frame(width: 58, height: height)
-                .background(Color.gray.opacity(0.15))
+                .background {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(AppTheme.keyGradient)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
+                        )
+                }
                 .foregroundStyle(tint)
-                .cornerRadius(8)
-                .shadow(color: Color.black.opacity(0.06), radius: 2, x: 0, y: 1)
+                .shadow(color: Color.black.opacity(0.35), radius: 3, x: 0, y: 2)
                 .font(.subheadline.bold())
         }
     }
