@@ -470,9 +470,7 @@ struct RareSixView: View {
         let prompt = prompts[idx]
         return VStack(spacing: 14) {
             HStack {
-                Text("Prompt \(idx + 1) of \(RareSixData.promptsPerDay)")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.secondary)
+                MicroLabel(text: "Prompt \(idx + 1) of \(RareSixData.promptsPerDay)")
                 Spacer()
                 progressDots(current: idx)
                 Spacer()
@@ -496,7 +494,7 @@ struct RareSixView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
-        .glassSurface(cornerRadius: 16)
+        .glassSurface(cornerRadius: 22)
         .layoutPriority(1)
     }
 
@@ -538,7 +536,7 @@ struct RareSixView: View {
                 .stroke(Color.gray.opacity(0.15), lineWidth: 6)
             Circle()
                 .trim(from: 0, to: Double(secondsLeft) / Double(RareSixData.secondsPerPrompt))
-                .stroke(secondsLeft <= 5 ? Color.red : Color.accentColor,
+                .stroke(secondsLeft <= 5 ? AnyShapeStyle(Color.red) : AnyShapeStyle(AppTheme.accentGradient),
                         style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text("\(secondsLeft)")
@@ -566,7 +564,7 @@ struct RareSixView: View {
                     .scaleEffect(i == current && !reduceMotion ? 1.3 : 1.0)
                     .overlay {
                         if i == current {
-                            Circle().stroke(Color.accentColor, lineWidth: 1.5)
+                            Circle().stroke(AppTheme.accentLight, lineWidth: 1.5)
                                 .frame(width: 13, height: 13)
                         }
                     }
@@ -579,7 +577,7 @@ struct RareSixView: View {
         if let result = dayState.results[index] {
             return result.points > 0 ? Color(red: 0.45, green: 0.62, blue: 0.47) : .gray
         }
-        return index == current ? .accentColor : Color.gray.opacity(0.25)
+        return index == current ? AppTheme.accentLight : Color.gray.opacity(0.25)
     }
 
     /// The tier reveal: the answer, its rarity tier and the points,
@@ -609,7 +607,7 @@ struct RareSixView: View {
                 if reveal.points >= 85 {
                     Label("Rare air", systemImage: "sparkles")
                         .font(.subheadline.bold())
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(AppTheme.accentLight)
                         .scaleEffect(celebrate && !reduceMotion ? 1.12 : 1.0)
                         .animation(.spring(response: 0.45, dampingFraction: 0.55).repeatCount(3, autoreverses: true),
                                    value: celebrate)
@@ -621,7 +619,7 @@ struct RareSixView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(24)
-        .glassSurface(cornerRadius: 16)
+        .glassSurface(cornerRadius: 22)
         .padding(.vertical, 8)
         .transition(.scale(scale: 0.92).combined(with: .opacity))
         .onAppear {
@@ -647,7 +645,7 @@ struct RareSixView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(GradientButtonStyle())
         }
         .padding(.vertical, 8)
     }
@@ -672,7 +670,7 @@ struct RareSixView: View {
                             .foregroundStyle(result.points >= 60 ? Color(red: 0.45, green: 0.62, blue: 0.47) : .primary)
                     }
                     .padding(10)
-                    .glassSurface(cornerRadius: 12)
+                    .glassSurface(cornerRadius: 16)
                 }
             }
         }
