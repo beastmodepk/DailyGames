@@ -482,17 +482,21 @@ check("widget: wordgames URL scheme registered, widget files on disk, scheme bui
       and os.path.exists(os.path.join(ROOT, "WordGamesWidget", "Info.plist"))
       and "WordGamesWidget.appex" in scheme_xml, "")
 
-# 17. Pro content (Item C): Group Four Pro puzzles + decoy table and
-# the Word Trio Pro Hard bank, ported verbatim from the Muse testbed
-# (server/src/progames.ts). Audited exactly, token by token.
+# 17. Pro content (Item C): the Word Trio Pro Hard bank, ported
+# verbatim from the Muse testbed (server/src/progames.ts), audited
+# exactly, token by token. Group Four's decoy puzzles used to be
+# audited here as the Pro set; since 2026-12-02 they are THE
+# standard Group Four set and are audited from ConnectionsGame.swift
+# (the same exact audits, on the daily set).
 pro_src = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
+conn_audit_src = open(os.path.join(ROOT, "SaySplit", "ConnectionsGame.swift")).read()
 
 def swift_string_block(src, marker):
     s = src.index(marker)
     e = src.index("\n    ]", s)
     return re.findall(r'"((?:[^"\\]|\\.)*)"', src[s:e])
 
-pro_raw = swift_string_block(pro_src, "private static let raw: [String]")
+pro_raw = swift_string_block(conn_audit_src, "private static let raw: [String]")
 pro_puzzles = []
 for line in pro_raw:
     groups = []
@@ -508,10 +512,10 @@ for groups in pro_puzzles:
           and len(words) == 16 and len({w.lower() for w in words}) == 16)
     pro_ok = pro_ok and ok
     pro_detail.append(f"{len(words)}")
-check("Pro Group Four puzzles: 14 puzzles x 4 groups x 4 words, 16 unique words each",
+check("Group Four puzzles (the decoy set, now the daily set): 14 puzzles x 4 groups x 4 words, 16 unique words each",
       pro_ok, f"counts={pro_detail}")
 
-decoy_raw = swift_string_block(pro_src, "private static let decoyRaw: [String]")
+decoy_raw = swift_string_block(conn_audit_src, "private static let decoyRaw: [String]")
 decoy_ok = len(decoy_raw) == 14 and len(pro_puzzles) == 14
 decoy_detail = ""
 for groups, line in zip(pro_puzzles, decoy_raw):
@@ -527,7 +531,7 @@ for groups, line in zip(pro_puzzles, decoy_raw):
             decoy_ok = False
             decoy_detail = f"decoy {word}: home={home} final={final_cat} mimic={mimic}"
             break
-check("Pro Group Four decoys: exactly 2 per puzzle, each in the final group, home = final category, mimic present and not containing it",
+check("Group Four decoys: exactly 2 per puzzle, each in the final group, home = final category, mimic present and not containing it",
       decoy_ok, decoy_detail)
 
 ph_s = pro_src.index("enum ProHardBank")
@@ -569,13 +573,22 @@ check("Pro Hard selection parity: bank order anchors (JAZZY first, AVIAN last); 
 
 conn_src = open(os.path.join(ROOT, "SaySplit", "ConnectionsGame.swift")).read()
 wordle_src = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
-check("Pro wiring: Group Four Hard and Word Trio Pro Hard present the in-context blocked view (perks card on top + blocked board, buyPro seam) and deal the Pro boards",
-      "ProPerksCard" in conn_src and "blockedBoard" in conn_src
-      and "ProConnectionsPuzzles.daily" in conn_src
-      and "ProPerksCard" in wordle_src and "blockedBoard" in wordle_src
+check("Pro wiring: Word Trio Pro Hard keeps the in-context blocked view (perks card + blocked board, buyPro seam); Group Four's decoy set is the standard game — NO selector, NO blocked board, NO Pro gate on it",
+      "ProPerksCard" in wordle_src and "blockedBoard" in wordle_src
       and "ProHardBank.dailyWord" in wordle_src
-      and "buyProTestPurchase" in conn_src and "buyProTestPurchase" in wordle_src
-      and 'Text("Normal")' in conn_src and 'Text("Hard")' in conn_src,
+      and "buyProTestPurchase" in wordle_src
+      and "ConnectionsPuzzles.daily" in conn_src
+      and "ProPerksCard" not in conn_src and "blockedBoard" not in conn_src
+      and "proMode" not in conn_src and "modeToggle" not in conn_src
+      and 'Text("Normal")' not in conn_src,
+      "")
+pro_src_early = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
+check("Group Four fold: the decoy tables live in ConnectionsPuzzles (raw + decoyRaw, exactly 2 decoys per puzzle), the Pro types are gone from ProGames.swift, progress uses the clean-break connections2 keys",
+      "private static let raw: [String]" in conn_src
+      and "private static let decoyRaw: [String]" in conn_src
+      and "connections2." in conn_src
+      and "ProConnectionsPuzzles" not in pro_src_early and "ProConnectionsProgress" not in pro_src_early
+      and "ProConnections" not in conn_src,
       "")
 pro_src = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
 check("Pro perks card: real perks listed verbatim (decoy advertising bullets REMOVED 2026-12-02 — copy only, variants stay playable) + upgrade pitch",
@@ -1047,6 +1060,42 @@ check("Account: Apple is the only sign-in button (no Google/Email stubs, no pend
       and "Continue with Email" not in acct_src_full
       and "SecondarySignInButton" not in acct_src_full
       and "pendingProvider" not in acct_src_full,
+      "")
+
+# Headings + shared date (user's order, 2026-12-02): NO game
+# screen carries a big title heading (the nav names the game),
+# and ONE app-wide selectedDate — a single ContentView @State
+# bound into every game — sits at the top of every game screen
+# as the shared DatePagerView, first element, Word Trio layout.
+draft_src_full = open(os.path.join(ROOT, "SaySplit", "DraftFiveGame.swift")).read()
+skies_src_full = open(os.path.join(ROOT, "SaySplit", "SevenSkiesGame.swift")).read()
+wordle_src_full = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
+check("Headings off: no game-title heading on any game screen (Group Four / Draft Five / Rare Six / Seven Skies title Texts gone)",
+      'Text("Group Four")' not in conn_src
+      and 'Text("Draft Five")' not in draft_src_full
+      and 'Text("Rare Six")' not in rs_src_full
+      and 'Text("Seven Skies")' not in skies_src_full,
+      "")
+check("Shared date: exactly one @State selectedDate in ContentView, bound into all five games; no game keeps its own date state; every game screen opens with the shared pager",
+      content_src.count("@State private var selectedDate") == 1
+      and all("selectedDate: $selectedDate" in content_src for _ in [0])
+      and content_src.count("selectedDate: $selectedDate") >= 5
+      and "@State private var selectedDate" not in conn_src + draft_src_full + rs_src_full + skies_src_full + wordle_src_full,
+      "")
+
+# Seven Skies bands + simple end screen (user's order,
+# 2026-12-02): phenomena project into the band between the HUD
+# zone and the nav zone via bandY (engine/schedule untouched);
+# the results screen shows Score / High score / Rare catches /
+# Play Again only.
+skies_results_blk = swift_block(skies_src_full, "private func resultsView")
+check("Seven Skies: exclusion bands project through bandY (top = safe + 58, bottom = inset + 10); end screen is Score / High score / Rare catches / Play Again only",
+      "private var bandTop: CGFloat { safeTopInset + 58 }" in skies_src_full
+      and "private var bandBottomInset: CGFloat { bottomInset + 10 }" in skies_src_full
+      and "bandY((Double(p.lane) + 0.5) / 5.0" in skies_src_full
+      and "Rare catches" in skies_results_blk and "Play Again" in skies_results_blk
+      and "High score" in skies_results_blk
+      and "Best catch" not in skies_results_blk and "ShareLink" not in skies_results_blk,
       "")
 
 # Header order (user's order, 2026-12-01): the DATE PAGER sits

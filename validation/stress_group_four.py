@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Word Games — Group Four stress test bed (5,000 cases).
+"""Daily Games — Group Four stress test bed (5,000 cases).
 
-Simulated plays across BOTH Group Four puzzle sets (the standard set
-in SaySplit/ConnectionsGame.swift and the Pro decoy set in
-SaySplit/ProGames.swift), parsed directly from the Swift sources.
+Simulated plays across THE Group Four puzzle set — since
+2026-12-02 the decoy set in SaySplit/ConnectionsGame.swift is
+the daily set for everyone (the old standard set and the Pro
+gate are retired) — parsed directly from the Swift source.
 Each submitted 4-tile selection is ONE case; plays run until 5,000
 submissions have been resolved. Every submission is resolved through
 two independently written implementations of the grouping rules and
@@ -22,7 +23,7 @@ Assertions per case: both implementations agree; an accepted
 selection is exactly a true group of the puzzle; a rejected
 selection is never a true group; the mistake counter moves exactly
 on rejections; a game ends precisely at 4 solved groups (win) or
-4 mistakes (loss) and never earlier. Pro-puzzle decoy cases are
+4 mistakes (loss) and never earlier. Decoy cases are
 driven deliberately: the decoy word plus the other 3 words of the
 category it mimics must NEVER validate as a group (it is a mistake,
 and it is one-away from the mimic group) — those cases are counted
@@ -47,23 +48,10 @@ CASES = 5000
 
 # ---------------------------------------------------------------- parsing
 
-def parse_standard_puzzles():
+def parse_daily_puzzles():
+    """The daily set: ConnectionsPuzzles' raw + decoyRaw tables in
+    ConnectionsGame.swift (the folded decoy set)."""
     src = open(os.path.join(ROOT, "SaySplit/ConnectionsGame.swift")).read()
-    puzzles = []
-    for m in re.finditer(
-            r'ConnectionsPuzzle\(groups: \[(.*?)\]\s*\)', src, re.S):
-        groups = []
-        for g in re.finditer(
-                r'ConnectionsGroup\(category: "([^"]+)", words: \[([^\]]*)\], level: (\d)\)',
-                m.group(1)):
-            words = re.findall(r'"([^"]+)"', g.group(2))
-            groups.append((g.group(1), words, int(g.group(3))))
-        puzzles.append(groups)
-    return puzzles
-
-
-def parse_pro_puzzles():
-    src = open(os.path.join(ROOT, "SaySplit/ProGames.swift")).read()
     s = src.index("private static let raw: [String]")
     e = src.index("\n    ]", s)
     lines = re.findall(r'"((?:[^"\\]|\\.)*)"', src[s:e])
@@ -160,14 +148,12 @@ def main():
         failures.append((kind, detail))
         print(f"  FAIL  {kind}  {detail}")
 
-    standard = parse_standard_puzzles()
-    pro, decoys = parse_pro_puzzles()
-    if len(standard) != 14 or len(pro) != 14:
-        fail("parse", f"standard={len(standard)} pro={len(pro)} (want 14/14)")
-        print("RESULT: FAIL — puzzle sets did not parse")
+    daily, decoys = parse_daily_puzzles()
+    if len(daily) != 14 or len(decoys) != 14:
+        fail("parse", f"daily={len(daily)} decoys={len(decoys)} (want 14/14)")
+        print("RESULT: FAIL — puzzle set did not parse")
         return 1
-    all_puzzles = [("standard", i, p, None) for i, p in enumerate(standard)]
-    all_puzzles += [("pro", i, p, decoys[i]) for i, p in enumerate(pro)]
+    all_puzzles = [("daily", i, p, decoys[i]) for i, p in enumerate(daily)]
 
     counts = Counter()
     decoy_cases = 0
@@ -181,7 +167,7 @@ def main():
         b = EngineB(groups)
         remaining = [w for _, ws, _ in groups for w in ws]
         unsolved = list(groups)
-        # Every Pro play opens with a deliberate decoy case when the
+        # Every play opens with a deliberate decoy case when the
         # puzzle has decoys: decoy word + the mimic group's other 3.
         scripted = []
         if pdecoys:
@@ -249,7 +235,7 @@ def main():
                     counts["decoy cases"] += 1
                     if not one_away:
                         fail("decoy not one-away",
-                             f"pro#{idx}: {sorted(selected)} should be one-away from its mimic group")
+                             f"daily#{idx}: {sorted(selected)} should be one-away from its mimic group")
                         return report(counts, decoy_cases, failures)
             if a.finished:
                 counts["wins" if a.won else "losses"] += 1
