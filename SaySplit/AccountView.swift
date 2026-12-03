@@ -7,8 +7,6 @@ import AuthenticationServices
 struct AccountView: View {
     @EnvironmentObject private var auth: AuthManager
     @EnvironmentObject private var gamePrefs: GamePreferences
-    @State private var pendingProvider: String?
-    @State private var showPendingAlert = false
     @State private var history: [GameHistoryEntry] = []
     @State private var premiumCounter = ""
     @State private var premiumFraction: Double = 0
@@ -44,11 +42,6 @@ struct AccountView: View {
                 refreshHistory()
                 refreshPremium()
             }
-            .alert("Sign-in coming soon", isPresented: $showPendingAlert) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text("\(pendingProvider ?? "That option") sign-in will be enabled once its setup is configured (Google needs an OAuth client for this app). Apple sign-in works now, and you can keep playing as a guest meanwhile.")
-            }
         }
     }
 
@@ -68,6 +61,10 @@ struct AccountView: View {
 
     private var signedOutSection: some View {
         VStack(alignment: .leading, spacing: 12) {
+            // Sign in with Apple is the ONLY sign-in button
+            // (user's standing decision, 2026-12-02): email login
+            // is removed from the product, and Google stays out
+            // until it is genuinely configured — no stub buttons.
             SignInWithAppleButton(.signIn) { request in
                 request.requestedScopes = [.fullName, .email]
             } onCompletion: { result in
@@ -76,16 +73,6 @@ struct AccountView: View {
             .signInWithAppleButtonStyle(.black)
             .frame(height: 54)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-
-            SecondarySignInButton(title: "Continue with Google (Gmail)") {
-                pendingProvider = "Google (Gmail)"
-                showPendingAlert = true
-            }
-
-            SecondarySignInButton(title: "Continue with Email") {
-                pendingProvider = "Email"
-                showPendingAlert = true
-            }
 
             Text("You're playing as a guest. The games work either way — guest games are saved on this device, signed-in games are kept under your account.")
                 .font(.footnote)
@@ -346,21 +333,6 @@ private struct SignedInSection: View {
 
 // MARK: - Secondary (pending) sign-in button
 
-private struct SecondarySignInButton: View {
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(Color.primary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 54)
-        }
-        .glassSurface(cornerRadius: 12)
-    }
-}
 
 // MARK: - Premium game row
 
