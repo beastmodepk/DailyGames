@@ -321,7 +321,7 @@ struct TwinTwoView: View {
         VStack(spacing: 8) {
             Text(message)
                 .font(.subheadline)
-                .foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
+                .foregroundStyle(AppTheme.amber)
                 .frame(height: 20)
                 .opacity(message.isEmpty ? 0 : 1)
             VStack(spacing: 6) {

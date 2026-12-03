@@ -105,8 +105,7 @@ struct WordleView: View {
                     let layout = boardLayout(availableWidth: geo.size.width,
                                              availableHeight: geo.size.height)
                     gameGroup(tileSide: layout.tileSide,
-                              keyboardHeight: layout.keyboardHeight,
-                              growKeyboard: true)
+                              keyboardHeight: layout.keyboardHeight)
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
                 .frame(maxHeight: .infinity)
@@ -211,7 +210,7 @@ struct WordleView: View {
     /// softened, with a lock chip over it. The perks card above it
     /// carries the upgrade pitch and the purchase button.
     private var blockedBoard: some View {
-        gameGroup(tileSide: defaultTileSide, keyboardHeight: 176, growKeyboard: false)
+        gameGroup(tileSide: defaultTileSide, keyboardHeight: 3 * 68 + 14)
             .disabled(true)
             .opacity(0.5)
             .blur(radius: 1.2)
@@ -237,13 +236,13 @@ struct WordleView: View {
     /// The split (the user's order, 2026-12-03: the pager moving
     /// to the very top "should allow making the keyboard a little
     /// bigger"): the KEYBOARD grows first — from its natural
-    /// 176pt (3 rows × 54 + 2 × 7) up to 218pt (68pt rows) in the
-    /// shared keyboard's flexible-height mode, filling the column
-    /// down to the nav — while the tiles keep a 40pt floor; the
-    /// TILES take any room left after that, up to their width
-    /// cap. On a short screen the keyboard keeps its natural
-    /// height and the tiles shrink (floored at 26), exactly the
-    /// old degradation: smaller tiles, never overlap.
+    /// The keyboard is the UNIFIED one (2026-12-03): a fixed
+    /// 218pt (3 rows × 68 + 2 × 7) — the grown metrics are now
+    /// the single standard for every game, so boardLayout no
+    /// longer budgets a variable keyboard: the TILES take the
+    /// room left after the fixed keyboard, up to their width
+    /// cap, floored at 26 (smaller tiles on a short screen,
+    /// never overlap — the old degradation, unchanged).
     private func boardLayout(availableWidth: CGFloat, availableHeight: CGFloat) -> (tileSide: CGFloat, keyboardHeight: CGFloat) {
         let widthCap = (availableWidth - 24) / 5
         // The group's fixed parts besides tiles and keyboard:
@@ -252,11 +251,8 @@ struct WordleView: View {
         // 2026-12-02 fix shipped and the device screenshots
         // verified.)
         let fixedParts: CGFloat = 30 + 14 + 24 + 14
-        let naturalKeyboard: CGFloat = 176
         let room = availableHeight - fixedParts
-        let keyboardHeight = room >= naturalKeyboard + 6 * 40
-            ? min(3 * 68 + 14, room - 6 * 40)
-            : naturalKeyboard
+        let keyboardHeight: CGFloat = 3 * 68 + 14
         let tileSide = max(26, min(widthCap, (room - keyboardHeight) / 6))
         return (tileSide, keyboardHeight)
     }
@@ -266,7 +262,7 @@ struct WordleView: View {
     /// construction, so the familiar size is safe there.
     private var defaultTileSide: CGFloat { (336 - 24) / 5 }
 
-    private func gameGroup(tileSide: CGFloat, keyboardHeight: CGFloat, growKeyboard: Bool) -> some View {
+    private func gameGroup(tileSide: CGFloat, keyboardHeight: CGFloat) -> some View {
         VStack(spacing: 14) {
             // Any slack (tall screen, width-capped tiles) collects
             // ABOVE the board: the group is bottom-anchored inside
@@ -278,15 +274,12 @@ struct WordleView: View {
 
             statusLine
 
-            if growKeyboard {
-                // The shared keyboard in flexible-height mode,
-                // handed exactly the height boardLayout budgeted:
-                // its rows stretch to fill it, down to the nav.
-                keyboardView(flexible: true)
-                    .frame(height: keyboardHeight)
-            } else {
-                keyboardView(flexible: false)
-            }
+            // The unified keyboard at its one fixed height —
+            // boardLayout's keyboardHeight IS the component's
+            // own total (3 × 68 + 14), so the frame and the
+            // keyboard agree by construction.
+            keyboardView()
+                .frame(height: keyboardHeight)
         }
     }
 
@@ -375,19 +368,17 @@ struct WordleView: View {
     }
 
     /// THE shared keyboard (GameKeyboardView, AnswerGames.swift):
-    /// Word Trio renders the same component as Draft Five and
-    /// Rare Six — its own ENTER label, its feedback states on the
-    /// keys, and no SPACE row (guesses are single words). There is
-    /// no per-game keyboard layout anywhere any more. On the live
-    /// board it runs in the flexible-height mode at the height
-    /// boardLayout budgets (grown past the natural metrics — the
-    /// 2026-12-03 keyboard growth); the blocked Pro Hard board
-    /// keeps the natural height.
-    private func keyboardView(flexible: Bool) -> some View {
+    /// Word Trio renders the same component as Draft Five, Rare
+    /// Six and Twin Two — its own ENTER label, its feedback
+    /// states on the keys, and no SPACE row (guesses are single
+    /// words). There is no per-game keyboard layout anywhere any
+    /// more, and since the unification (2026-12-03) no per-game
+    /// SIZE either: the component's 68pt rows are the one
+    /// standard on the live board and the blocked board alike.
+    private func keyboardView() -> some View {
         GameKeyboardView(
             submitTitle: "ENTER",
             showsSpaceRow: false,
-            flexibleHeight: flexible,
             keyState: { keyboardStates[$0] },
             onKey: { tap($0) },
             onDelete: { deleteLetter() },
@@ -501,7 +492,7 @@ struct WordleKeyView: View {
     /// Row height: 54 at natural size (Word Trio's metric); the
     /// shared keyboard's flexible-height mode passes taller rows
     /// (see GameKeyboardView).
-    var height: CGFloat = 54
+    var height: CGFloat = 68
     let action: () -> Void
 
     private var keyFill: AnyShapeStyle {
@@ -556,7 +547,7 @@ struct WordleSpecialKeyView: View {
     var redFill: Bool = false
     /// Row height: 54 at natural size, matching WordleKeyView;
     /// the flexible-height mode grows it with the letter rows.
-    var height: CGFloat = 54
+    var height: CGFloat = 68
     let action: () -> Void
 
     var body: some View {

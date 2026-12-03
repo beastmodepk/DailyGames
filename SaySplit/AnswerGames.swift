@@ -157,7 +157,8 @@ enum AnswerMatcher {
 /// Five's keyboard felt different and its submit key didn't read
 /// as an ENTER box). Layout, key sizes, spacing and behaviour are
 /// Word Trio's, literally: VStack spacing 7, rows of WordleKeyView
-/// (54pt, state-tinted in Word Trio, plain in the answer games),
+/// (68pt — the unified grown size, state-tinted in Word Trio,
+/// plain in the answer games),
 /// and the wide WordleSpecialKeyView submit key + ⌫ flanking the
 /// bottom letter row, exactly where Word Trio puts ENTER and ⌫.
 /// The submit key keeps each game's own label ("ENTER" in
@@ -186,22 +187,6 @@ struct GameKeyboardView: View {
     let submitTitle: String
     /// The answer games show the wide SPACE row; Word Trio doesn't.
     let showsSpaceRow: Bool
-    /// Flexible height (fix: one keyboard size, no dead gap,
-    /// 2026-12-02 — "there is a gap in rare 6 above the menu and
-    /// the keyboard — fill that with keyboards"). Off: the
-    /// keyboard keeps its natural height (the blocked Pro Hard
-    /// board, inside its ScrollView). On: the keyboard is
-    /// greedy — it takes whatever height its container offers
-    /// and grows its rows to fill it, never below the natural
-    /// metrics, so the keyboard block runs from its anchor to
-    /// just above the nav with no dead band in any game, and
-    /// the footprint (rows, widths, labels) is identical
-    /// everywhere. Rare Six's stage hands it the leftover
-    /// height directly; Word Trio (2026-12-03) hands it the
-    /// exact height its board layout budgeted, so its keys grow
-    /// past the natural metrics with the room the pager fix
-    /// reclaimed.
-    var flexibleHeight: Bool = false
     /// Per-letter key state: Word Trio passes its feedback states;
     /// the answer games pass nil for every letter.
     let keyState: (Character) -> LetterState?
@@ -210,27 +195,34 @@ struct GameKeyboardView: View {
     let onSubmit: () -> Void
     let onSpace: () -> Void
 
+    /// THE UNIFIED SIZE (user's order, 2026-12-03): ONE keyboard
+    /// at ONE size for every game that types — Word Trio, Draft
+    /// Five, Rare Six, Twin Two. The standard is the LARGE
+    /// (grown) metrics Word Trio's keyboard grew to: 68pt letter
+    /// rows. There is no natural/flexible duality any more and
+    /// no container can stretch or shrink it: the letter height
+    /// is a constant of the component, identical everywhere, and
+    /// the layout tests MEASURE it identical in all four games.
+    /// Totals: 218 without the SPACE row (3 × 68 + 2 × 7), 279
+    /// with it (plus 7 + the 54pt space row).
+    static let letterHeight: CGFloat = 68
+    static let spaceHeight: CGFloat = 54
+    static var totalHeightNoSpace: CGFloat { 3 * letterHeight + 2 * 7 }
+    static var totalHeightWithSpace: CGFloat { totalHeightNoSpace + 7 + spaceHeight }
+
     private let rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
 
     var body: some View {
-        if flexibleHeight {
-            GeometryReader { geo in
-                rows(letterHeight: stretchedLetterHeight(available: geo.size.height),
-                     spaceHeight: stretchedSpaceHeight(available: geo.size.height))
-                    .background { keyboardFrameReporter(letterHeight: stretchedLetterHeight(available: geo.size.height)) }
-            }
-        } else {
-            rows(letterHeight: 54, spaceHeight: 48)
-                .background { keyboardFrameReporter(letterHeight: 54) }
-        }
+        rows(letterHeight: Self.letterHeight, spaceHeight: Self.spaceHeight)
+            .background { keyboardFrameReporter(letterHeight: Self.letterHeight) }
     }
 
     /// Self-measurement for the layout tests (see LayoutMetrics in
     /// ContentView.swift): report the keyboard's real global frame
-    /// and the letter-row height in use, so tests can MEASURE that
-    /// Word Trio's flexible-height keyboard actually grew past the
-    /// natural 54pt rows and that its bottom edge stays above the
-    /// MENU zone.
+    /// and the letter-row height in use, so tests can MEASURE
+    /// that the unified 68pt rows are what every game actually
+    /// renders and that the keyboard's bottom edge stays above
+    /// the MENU zone.
     private func keyboardFrameReporter(letterHeight: CGFloat) -> some View {
         GeometryReader { geo in
             Color.clear
@@ -241,29 +233,6 @@ struct GameKeyboardView: View {
                     LayoutMetrics.reportKeyboard(frame: frame, letterHeight: letterHeight)
                 }
         }
-    }
-
-    /// Letter-row height when filling `available` points: the
-    /// SPACE row (when shown) keeps at least its natural 48 and
-    /// the inter-row gaps their 7; the letter rows take the
-    /// rest, never below their natural 54, capped at 92 so a
-    /// very tall stage grows the SPACE row instead of giant keys.
-    private func stretchedLetterHeight(available: CGFloat) -> CGFloat {
-        guard showsSpaceRow else {
-            return max(54, (available - 2 * 7) / 3)
-        }
-        let raw = (available - 3 * 7 - 48) / 3
-        return min(92, max(54, raw))
-    }
-
-    /// Whatever the letter rows and gaps didn't use, at least
-    /// the natural 48: the SPACE row is the keyboard's bottom
-    /// edge, so filling with it leaves no dead band beneath the
-    /// keyboard.
-    private func stretchedSpaceHeight(available: CGFloat) -> CGFloat {
-        guard showsSpaceRow else { return 48 }
-        let used = 3 * stretchedLetterHeight(available: available) + 3 * 7
-        return max(48, available - used)
     }
 
     private func rows(letterHeight: CGFloat, spaceHeight: CGFloat) -> some View {
@@ -307,10 +276,6 @@ struct AnswerKeyboardView: View {
     /// Wide-key label: "✓" in Rare Six; "Pass" in Draft Five
     /// (where the key carries the pass action — the swap).
     let submitTitle: String
-    /// Passed through to the shared keyboard: Rare Six turns it
-    /// on (its stage hands the keyboard the leftover height);
-    /// Draft Five's column spacer does that job there.
-    var flexibleHeight: Bool = false
     let onSubmit: () -> Void
 
     /// Answers are short phrases; the cap keeps the display bar
@@ -321,7 +286,6 @@ struct AnswerKeyboardView: View {
         GameKeyboardView(
             submitTitle: submitTitle,
             showsSpaceRow: true,
-            flexibleHeight: flexibleHeight,
             keyState: { _ in nil },
             onKey: { tap($0) },
             onDelete: { deleteLast() },
@@ -346,12 +310,11 @@ struct AnswerKeyboardView: View {
     }
 }
 
-/// The wide SPACE bar under the letter rows — same fill, radius
-/// and shadow as Word Trio's keys, full width, a touch shorter
-/// at natural size; the shared keyboard's flexible-height mode
-/// grows it (see GameKeyboardView.stretchedSpaceHeight).
+/// The wide SPACE bar under the letter rows — same dotted
+/// outline as the keys, full width, at the unified space-row
+/// height (54 — see GameKeyboardView's unified metrics).
 struct AnswerSpaceKeyView: View {
-    var height: CGFloat = 48
+    var height: CGFloat = 54
     let action: () -> Void
 
     var body: some View {

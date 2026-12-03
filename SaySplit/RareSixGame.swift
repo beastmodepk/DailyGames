@@ -451,14 +451,14 @@ struct RareSixView: View {
     /// (16), the two 12pt column spacings (24), the measured
     /// prompt card, and the entry section at its minimum —
     /// message slot 20 + gaps 8 + 6 + display bar 52 + the
-    /// keyboard's NATURAL height 231 (3 letter rows × 54 + the
-    /// 7pt gaps + the 48 SPACE row; the flexible keyboard never
-    /// goes below natural, so the reservation is exact). The
+    /// keyboard's UNIFIED height 279 (3 letter rows × 68 + the
+    /// 7pt gaps + the 54 SPACE row; the unified keyboard is a
+    /// fixed size, so the reservation is exact). The
     /// strip shrinks to zero before the keyboard loses a point.
     private func resolvedListHeight(upTo idx: Int, stageHeight: CGFloat) -> CGFloat {
         let rows = dayState.results.prefix(idx).compactMap { $0 }.count
         let content = min(CGFloat(rows) * 60, 180)
-        let entryReserve: CGFloat = 20 + 8 + 6 + 52 + 231
+        let entryReserve: CGFloat = 20 + 8 + 6 + 52 + 279
         let available = stageHeight - 16 - 24 - promptCardHeight - entryReserve
         return min(content, max(0, available))
     }
@@ -523,7 +523,7 @@ struct RareSixView: View {
             // bottom of the stage.
             VStack(spacing: 6) {
                 AnswerDisplayBar(text: typed, placeholder: "Type your answer")
-                AnswerKeyboardView(text: $typed, submitTitle: "✓", flexibleHeight: true) { submit() }
+                AnswerKeyboardView(text: $typed, submitTitle: "✓") { submit() }
             }
         }
     }

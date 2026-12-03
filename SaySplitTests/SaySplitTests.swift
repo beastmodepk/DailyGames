@@ -1664,7 +1664,10 @@ final class SaySplitTests: XCTestCase {
         }) else { XCTFail("no window scene to host in"); return }
         XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0, "the keyboard never reported its frame")
         if let height = LayoutMetrics.keyboardLetterHeight {
-            XCTAssertGreaterThan(height, 54, "Word Trio key height \(height) did not grow past the standard 54")
+            // The UNIFIED size (2026-12-03): exactly the grown
+            // 68pt standard — not merely "past" anything.
+            XCTAssertEqual(height, 68, accuracy: 0.6,
+                           "Word Trio key height \(height) is not the unified 68")
         } else {
             XCTFail("no keyboard letter height reported")
         }
@@ -1672,9 +1675,59 @@ final class SaySplitTests: XCTestCase {
             let navZoneTop = window.frame.height - (48 + window.safeAreaInsets.bottom)
             XCTAssertLessThanOrEqual(frame.maxY, navZoneTop + 1,
                                      "keyboard bottom \(frame.maxY) reaches into the nav zone (top \(navZoneTop))")
-            XCTAssertGreaterThan(frame.height, 176, "keyboard height \(frame.height) did not grow past the natural 176")
+            XCTAssertEqual(frame.height, 218, accuracy: 1,
+                           "Word Trio keyboard height \(frame.height) is not the unified 218 (3 x 68 + 14)")
         } else {
             XCTFail("no keyboard frame reported")
+        }
+    }
+
+    /// UNIFIED KEYBOARD (user's order, 2026-12-03): the same
+    /// component at the same size in EVERY game that types.
+    /// Each of Draft Five, Rare Six and Twin Two is hosted
+    /// alone in the scaffold replica and its keyboard must
+    /// MEASURE the identical letter height as Word Trio's —
+    /// 68pt — and the identical total for a space-row keyboard
+    /// (279 = 218 + 7 + 54). A game that quietly re-sizes its
+    /// keyboard fails here, not on the user's phone.
+    func testLayoutUnifiedKeyboardAcrossGames() {
+        let restore = borrowLayoutAccount()
+        defer { restore() }
+        let today = GameCalendar.today
+        let games: [(String, () -> AnyView)] = [
+            ("Draft Five", { AnyView(DraftFiveView(selectedDate: .constant(today))) }),
+            ("Rare Six", { AnyView(RareSixView(selectedDate: .constant(today))) }),
+            ("Twin Two", { AnyView(TwinTwoView(selectedDate: .constant(today))) }),
+        ]
+        for (name, makeGame) in games {
+            LayoutMetrics.reset()
+            guard let window = hostForLayout({ top, bottom in
+                VStack(spacing: 0) {
+                    TabView {
+                        makeGame()
+                            .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
+                            .toolbar(.hidden, for: .tabBar)
+                    }
+                    Color.clear.frame(height: 48 + bottom)
+                }
+            }) else { XCTFail("\(name): no window scene to host in"); continue }
+            XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0,
+                                 "\(name): the keyboard never reported its frame")
+            if let height = LayoutMetrics.keyboardLetterHeight {
+                XCTAssertEqual(height, 68, accuracy: 0.6,
+                               "\(name): key height \(height) is not the unified 68")
+            } else {
+                XCTFail("\(name): no keyboard letter height reported")
+            }
+            if let frame = LayoutMetrics.keyboardFrame {
+                XCTAssertEqual(frame.height, 279, accuracy: 1,
+                               "\(name): keyboard height \(frame.height) is not the unified 279 (218 + 7 + 54 space row)")
+                let navZoneTop = window.frame.height - (48 + window.safeAreaInsets.bottom)
+                XCTAssertLessThanOrEqual(frame.maxY, navZoneTop + 1,
+                                         "\(name): keyboard bottom \(frame.maxY) reaches into the nav zone (top \(navZoneTop))")
+            } else {
+                XCTFail("\(name): no keyboard frame reported")
+            }
         }
     }
 }

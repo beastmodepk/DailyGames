@@ -770,15 +770,19 @@ check("Answer keyboard: shared AnswerKeyboardView + AnswerDisplayBar (Word Trio 
       and "let onSubmit: () -> Void" in kb_src and "submitTitle" in kb_src
       and "struct AnswerDisplayBar: View" in kb_src,
       "")
-# ONE keyboard for all three typed games (user, 2026-12-02:
+# ONE keyboard for all four typed games (user, 2026-12-02:
 # "Make as same as word trio" — Draft Five's keyboard felt
-# different and its submit key didn't read as an ENTER box).
+# different and its submit key didn't read as an ENTER box;
+# unified SIZE, user's order 2026-12-03: the LARGE grown
+# metrics — 68pt letter rows — are the single standard for
+# Word Trio, Draft Five, Rare Six AND Twin Two).
 # GameKeyboardView (AnswerGames.swift) owns the only layout —
-# Word Trio's exact metrics (VStack 7 / rows 5, 54pt keys, the
-# wide special submit key flanking the bottom row) — Word Trio
-# renders it with ENTER + states + no SPACE row, the answer
-# games reach it through the AnswerKeyboardView adapter (own
-# submit labels, SPACE row on). No game may build its own rows.
+# VStack 7 / rows 5, 68pt keys, the wide special submit key
+# flanking the bottom row — Word Trio renders it with ENTER +
+# states + no SPACE row, the answer games reach it through
+# the AnswerKeyboardView adapter (own submit labels, SPACE
+# row on). No game may build its own rows, and no game may
+# size it: the metrics are constants of the component.
 wv_src = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
 def swift_struct(src, marker):
     i = src.index(marker)
@@ -887,60 +891,60 @@ check("Rare Six entry: display bar + custom keyboard with checkmark submit, pinn
       and 'submitTitle: "✓"' in r6_entry
       and "TextField(" not in r6_entry and "Lock In Answer" not in r6_src,
       "")
-check("Rare Six layout: prompt card ABOVE the resolved list, list capped to its content height (NOT greedy — the keyboard owns the slack), entry last with the stretching keyboard",
+check("Rare Six layout: prompt card ABOVE the resolved list, list capped to its content height (NOT greedy — the list gives way first), entry last with the unified keyboard",
       r6_stage.index("promptCard(idx: idx)") < r6_stage.index("ScrollView {")
       < r6_stage.index("entrySection")
       and "ScrollView {" not in r6_card
       and ".frame(height: resolvedListHeight(upTo: idx, stageHeight: geo.size.height))" in r6_stage
       and ".frame(maxHeight: .infinity)" not in r6_stage
-      and "flexibleHeight: true" in r6_entry,
+      and 'submitTitle: "\u2713") { submit() }' in r6_entry,
       "")
 # Rare Six keyboard NEVER clipped (user screenshot, Build 411:
 # prompt card + 3 resolved rows + display bar up, the keyboard's
 # third row disappeared under the MENU zone — the fixed 180pt
 # strip plus the card ate the stage and the keyboard, which
-# never shrinks below its natural 231, overflowed the stage's
-# bottom edge). The stage now measures itself (GeometryReader)
-# and the prompt card (preference key), and the strip is sized
-# from what remains AFTER the entry section's full minimum is
-# reserved: the strip is the only flexible element and gives
-# way first, to zero if needed. The numeric replica below runs
-# the Swift budget (stage padding 16 + spacings 24 + measured
-# card + list + entry reserve 317 = message slot 20 + gaps 14
-# + display bar 52 + keyboard natural 231) over the tallest
-# states and asserts the column — keyboard included — fits
-# the stage whole. (Fit is guaranteed whenever the stage
-# leaves 357pt above the card, i.e. whenever card + full
-# keyboard can coexist at all; the user's phone class leaves
-# ~630pt of stage.)
+# never shrinks, overflowed the stage's bottom edge). The stage
+# now measures itself (GeometryReader) and the prompt card
+# (preference key), and the strip is sized from what remains
+# AFTER the entry section's full minimum is reserved: the strip
+# is the only flexible element and gives way first, to zero if
+# needed. The numeric replica below runs the Swift budget
+# (stage padding 16 + spacings 24 + measured card + list +
+# entry reserve 365 = message slot 20 + gaps 14 + display bar
+# 52 + the UNIFIED keyboard 279) over the tallest states and
+# asserts the column — keyboard included — fits the stage
+# whole. (Fit is guaranteed whenever the stage leaves ~411pt
+# above the card, i.e. whenever card + full keyboard can
+# coexist at all; the user's phone class leaves ~630pt of
+# stage, and the replica's floor is that 630.)
 r6_height_fn = swift_block(r6_src, "private func resolvedListHeight")
 def _r6_list(rows, stage, card):
-    return min(min(rows * 60, 180), max(0, stage - 16 - 24 - card - 317))
+    return min(min(rows * 60, 180), max(0, stage - 16 - 24 - card - 365))
 def _r6_total(rows, stage, card):
-    return 16 + card + 12 + _r6_list(rows, stage, card) + 12 + 317
+    return 16 + card + 12 + _r6_list(rows, stage, card) + 12 + 365
 check("Rare Six: keyboard never clipped — the resolved list is sized from the measured stage + card with the entry minimum reserved, and the budget replica fits the full keyboard in the tallest states",
       "GeometryReader { geo in" in r6_stage
       and "RareSixPromptCardHeightKey" in r6_src
       and "promptCardHeight" in r6_height_fn
       and "max(0, available)" in r6_height_fn
-      and "20 + 8 + 6 + 52 + 231" in r6_height_fn
+      and "20 + 8 + 6 + 52 + 279" in r6_height_fn
       and ".frame(height: 20)" in r6_entry
       and all(_r6_total(rows, stage, card) <= stage
-              for stage in (600, 630, 660, 700, 760)
+              for stage in (630, 660, 700, 760)
               for card in (150, 190, 218)
               for rows in (0, 1, 3, 5))
-      and _r6_list(5, 700, 190) == 153
-      and _r6_list(3, 660, 190) == 113,
+      and _r6_list(5, 700, 190) == 105
+      and _r6_list(3, 660, 190) == 65,
       "")
-check("Shared keyboard: flexible-height mode grows its rows past the natural metrics to fill the offered height; Word Trio grows its keyboard in that mode too (2026-12-03 — only the blocked Pro Hard board keeps the natural height)",
-      "var flexibleHeight: Bool = false" in kb_shared
-      and "GeometryReader { geo in" in kb_shared
-      and "stretchedLetterHeight(available:" in kb_shared
-      and "stretchedSpaceHeight(available:" in kb_shared
-      and "keyboardView(flexible: true)" in wv_src
-      and "keyboardView(flexible: false)" in wv_src
-      and "var height: CGFloat = 54" in wv_src
-      and "var height: CGFloat = 48" in kb_src,
+check("UNIFIED keyboard (user's order, 2026-12-03): ONE component at ONE size — the grown 68pt letter rows are a CONSTANT of GameKeyboardView for Word Trio, Draft Five, Rare Six and Twin Two alike; no flexible/natural duality, no per-game sizing anywhere (the layout tests MEASURE 68pt in all four games)",
+      "static let letterHeight: CGFloat = 68" in kb_shared
+      and "static let spaceHeight: CGFloat = 54" in kb_shared
+      and "flexibleHeight" not in kb_src
+      and "flexibleHeight" not in wv_src
+      and "stretchedLetterHeight" not in kb_src
+      and "keyboardView()" in wv_src
+      and "var height: CGFloat = 68" in wv_src
+      and "var height: CGFloat = 54" in kb_src,
       "")
 # Onboarding (2026-12-02, built from the approved wireframe):
 # shown ONCE behind a persisted gate; upgraders (any account
@@ -1334,7 +1338,7 @@ check("Date at the very top (2026-12-03 fix): every tab ignores the safe area vi
 # budgets the KEYBOARD's growth (rows up to 68pt, tiles keep a
 # 40pt floor, tiles take any room left) — the space the pager
 # fix reclaimed is spent on bigger keys, per the user's order.
-check("Word Trio: layout derives from the available HEIGHT (boardLayout) in a bounded region — keyboard grows first (flexible-height, up to 68pt rows), tiles take the rest; reserved status slot; no width-only flexible grid remains",
+check("Word Trio: layout derives from the available HEIGHT (boardLayout) in a bounded region — the unified keyboard is a fixed 218 (3 x 68 + 14), tiles take the rest; reserved status slot; no width-only flexible grid remains",
       "boardLayout(availableWidth:" in wordle_src_full
       and "gameGroup(tileSide: layout.tileSide" in wordle_src_full
       and "keyboardHeight: layout.keyboardHeight" in wordle_src_full
