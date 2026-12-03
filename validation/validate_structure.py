@@ -1488,6 +1488,55 @@ check("Numeric order 1-7: OptionalGame cases declared 1,2,4,5,6,7 (Account list 
       and _daily_order == sorted(_daily_order),
       "")
 
+# Modern revamp (user-approved, 2026-12-03): the design system
+# in GlassStyle.swift (AppTheme) + the new chrome — the slim
+# glass-pill pager, the floating glass dock (current-game chip
+# LEFT, gradient MENU orb CENTRE, next-game chip RIGHT), the
+# accent gradient on primary buttons app-wide, and the pinned
+# dark scheme the design is drawn in. Behaviour pins above are
+# untouched; these checks pin the NEW surfaces so a future edit
+# cannot quietly flatten them back.
+glass_src = open(os.path.join(ROOT, "SaySplit", "GlassStyle.swift")).read()
+check("Revamp theme: AppTheme tokens — near-black #0A0C10 backdrop, accent gradient #6FB3CE → #4E8098, game gradients (green/amber/smoked grey) + key gradient, glow backdrop",
+      "enum AppTheme" in glass_src
+      and "0.039, green: 0.047, blue: 0.063" in glass_src
+      and "0.435, green: 0.702, blue: 0.808" in glass_src
+      and "0.306, green: 0.502, blue: 0.596" in glass_src
+      and "static var accentGradient" in glass_src
+      and "static var greenGradient" in glass_src
+      and "static var amberGradient" in glass_src
+      and "static var greyGradient" in glass_src
+      and "static var keyGradient" in glass_src
+      and "RadialGradient" in glass_src
+      and "struct GradientButtonStyle" in glass_src
+      and "struct MicroLabel" in glass_src,
+      "")
+check("Revamp scheme: the app pins the dark colour scheme (ContentView + onboarding roots) — the approved design is a dark design",
+      content_src.count(".preferredColorScheme(.dark)") >= 2,
+      "")
+check("Revamp pager: the date pager is a slim glass PILL (capsule glass surface, centred, accent chevrons) — its measured top position is still proven by the layout tests",
+      "glassSurface(cornerRadius: 999)" in content_src
+      and "Spacer(minLength: 0)" in content_src.split("struct DatePagerView")[1].split("struct FreeGamesCountdownView")[0],
+      "")
+check("Revamp dock: floating glass dock under the TabView — current-game chip LEFT, gradient MENU orb CENTRE, next-game chip RIGHT; the dock is the menuBar layout participant with the dark-glass fill + hairline + shadow",
+      "private func menuBar(safeBottom:" in content_src
+      and "dockChipFace(tab: selectedTab, isCurrent: true)" in content_src
+      and "dockChipFace(tab: nextGameTab, isCurrent: false)" in content_src
+      and "Button { selectedTab = nextGameTab }" in content_src
+      and "Color(red: 0.086, green: 0.102, blue: 0.125).opacity(0.88)" in content_src
+      and content_src.count("AppTheme.accentGradient") >= 3,
+      "")
+check("Revamp dock: the next-chip cycle is the enabled games in nav order WITHOUT Account, wrapping last → first; on a non-game tab it starts at the first enabled game",
+      "navItems.filter { $0 != .account }" in content_src
+      and "games[(index + 1) % games.count]" in content_src
+      and "return games.first ?? .wordTrio" in content_src
+      and "private var nextGameTab" in content_src,
+      "")
+check("Revamp surfaces: gradient primary buttons on every game's own actions (lock-ins, shares, purchases, take-off) — no .borderedProminent button style left in the app sources",
+      ".buttonStyle(.borderedProminent)" not in all_src
+      and all_src.count("GradientButtonStyle") >= 10,
+      "")
+
 print()
 failed = [r for r in results if not r[1]]
 print(f"TOTAL: {len(results)} checks, {len(results)-len(failed)} passed, {len(failed)} failed")

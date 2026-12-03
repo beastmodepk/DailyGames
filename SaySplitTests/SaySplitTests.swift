@@ -1621,9 +1621,12 @@ final class SaySplitTests: XCTestCase {
                         .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
                         .toolbar(.hidden, for: .tabBar)
                 }
-                // The MENU bar's footprint, as in the real scaffold:
-                // the keyboard must end above this zone.
-                Color.clear.frame(height: 66 + bottom)
+                // The dock bar's footprint, as in the real
+                // scaffold (revamp: top pad 6 + the floating
+                // dock's 64 — the 52pt orb in 6pt vertical
+                // padding — + the 4pt bottom extra): the
+                // keyboard must end above this zone.
+                Color.clear.frame(height: 74 + bottom)
             }
         }) else { XCTFail("no window scene to host in"); return }
         XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0, "the keyboard never reported its frame")
@@ -1633,7 +1636,7 @@ final class SaySplitTests: XCTestCase {
             XCTFail("no keyboard letter height reported")
         }
         if let frame = LayoutMetrics.keyboardFrame {
-            let navZoneTop = window.frame.height - (66 + window.safeAreaInsets.bottom)
+            let navZoneTop = window.frame.height - (74 + window.safeAreaInsets.bottom)
             XCTAssertLessThanOrEqual(frame.maxY, navZoneTop + 1,
                                      "keyboard bottom \(frame.maxY) reaches into the nav zone (top \(navZoneTop))")
             XCTAssertGreaterThan(frame.height, 176, "keyboard height \(frame.height) did not grow past the natural 176")
