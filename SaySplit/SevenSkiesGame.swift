@@ -523,9 +523,7 @@ struct SevenSkiesView: View {
                 .padding(.horizontal)
                 Spacer(minLength: 0)
             } else if let flight = lastFlight ?? recorded {
-                resultsView(flight: flight,
-                            wasRecorded: lastFlight != nil ? lastFlightWasRecorded : true,
-                            isReplay: lastFlight != nil && !lastFlightWasRecorded)
+                resultsView(flight: flight)
             } else {
                 briefingView
             }
@@ -608,96 +606,50 @@ struct SevenSkiesView: View {
         .glassSurface(cornerRadius: 14)
     }
 
-    private func resultsView(flight: SevenSkiesFlight, wasRecorded: Bool, isReplay: Bool) -> some View {
+    /// The end-of-flight screen, SIMPLIFIED (user's order,
+    /// 2026-12-02): Score, High score, % of rare catches, Play
+    /// Again — nothing else. The per-tier breakdown, best-catch
+    /// row, share button and recorded/replay notes are gone.
+    /// "Rare" = tier 40 and up; the % is the share of the rare
+    /// phenomena that APPEARED in this flight's seeded schedule
+    /// that the player caught.
+    private func resultsView(flight: SevenSkiesFlight) -> some View {
         let sched = schedule
         let total = flight.total(schedule: sched)
+        let best = max(personalBest, total)
+        let rareAppeared = sched.filter { $0.tier >= 40 }.count
+        let rareCaught = flight.caughtIndices.filter { sched[$0].tier >= 40 }.count
+        let rarePct = rareAppeared > 0
+            ? "\(Int((100.0 * Double(rareCaught) / Double(rareAppeared)).rounded()))%"
+            : "—"
         return VStack(spacing: 14) {
             Spacer(minLength: 0)
-            Text("Flight complete")
-                .font(.title3.bold())
-                .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
-            Text("\(total) pts")
-                .font(.largeTitle.bold())
-                .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
-            if lastFlight != nil && lastFlightSetBest {
-                Text("New personal best! 🎉")
-                    .font(.headline)
-                    .foregroundStyle(Color(red: 0.31, green: 0.50, blue: 0.60))
-            } else if personalBest > 0 {
-                Text("Best \(max(personalBest, total))")
+            VStack(spacing: 6) {
+                Text("Score")
                     .font(.subheadline.bold())
-                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.7))
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach([100, 85, 60, 40, 25, 10], id: \.self) { tier in
-                    let n = flight.count(tier: tier, schedule: sched)
-                    if n > 0 {
-                        HStack {
-                            Text(SkyPhenomenon(timeDs: 0, tier: tier, lane: 0,
-                                               special: tier >= 40).tierName)
-                                .font(.subheadline.bold())
-                            Spacer()
-                            Text("× \(n) — \(n * tier) pts")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                if let best = flight.bestTier(schedule: sched) {
-                    HStack {
-                        Text("Best catch")
-                            .font(.subheadline.bold())
-                        Spacer()
-                        Text("\(SkyPhenomenon(timeDs: 0, tier: best, lane: 0, special: best >= 40).tierName) — \(best) pts")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .padding(12)
-            .glassSurface(cornerRadius: 14)
-
-            if isReplay {
-                Text("That flight was for fun — your first flight of the day is the recorded one, and it still stands.")
-                    .font(.caption)
                     .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.65))
-                    .multilineTextAlignment(.center)
-            } else if wasRecorded {
-                Text("This is your recorded flight for \(GameCalendar.display(for: selectedDate)).")
-                    .font(.caption)
-                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30).opacity(0.65))
-                    .multilineTextAlignment(.center)
+                Text("\(total) pts")
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
             }
-
-            ShareLink(item: shareText(flight: flight, total: total)) {
-                Label("Share flight", systemImage: "square.and.arrow.up")
+            Text("High score: \(best) pts" + (lastFlight != nil && lastFlightSetBest ? " — new best! 🎉" : ""))
+                .font(.headline)
+                .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+            Text("Rare catches: \(rarePct)")
+                .font(.headline)
+                .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
+            Button {
+                startFlight()
+            } label: {
+                Text("Play Again")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
-
-            Button("Fly again") { startFlight() }
-                .buttonStyle(.bordered)
             Spacer(minLength: 0)
         }
         .padding(.horizontal)
-    }
-
-    private func shareText(flight: SevenSkiesFlight, total: Int) -> String {
-        let sched = schedule
-        var lines = ["Seven Skies — \(GameCalendar.display(for: selectedDate))",
-                     "Score: \(total) pts"]
-        for tier in [100, 85, 60, 40, 25, 10] {
-            let n = flight.count(tier: tier, schedule: sched)
-            if n > 0 {
-                lines.append("• \(SkyPhenomenon(timeDs: 0, tier: tier, lane: 0, special: tier >= 40).tierName) × \(n)")
-            }
-        }
-        if let best = flight.bestTier(schedule: sched) {
-            lines.append("Best catch: \(best) pts")
-        }
-        return lines.joined(separator: "\n")
     }
 
     // MARK: - Flow
@@ -799,6 +751,33 @@ struct SevenSkiesFlightView: View {
     let bottomInset: CGFloat
     let reduceMotion: Bool
 
+    // MARK: Exclusion bands (user's order, 2026-12-02)
+
+    /// Cloud-free zones, top and bottom: the sky PAINTS the full
+    /// screen, but no phenomenon (and no decorative puff) may
+    /// enter the top band — where the Score / Best / countdown
+    /// HUD sits — or the bottom band — where the tab pill / CoD
+    /// wheel floats. The projection between the engine's abstract
+    /// fractions and pixels lives entirely in this view: bandTop
+    /// is the first playable pixel row, bandBottomInset the
+    /// height of the bottom exclusion measured from the screen's
+    /// bottom edge, and bandY maps a flight fraction into the
+    /// band between them. The ENGINE is untouched — it still
+    /// works in full-height fractions, lane centres at
+    /// (lane + 0.5) / 5, catch tolerance 0.1 — so the seeded
+    /// schedule, the WHAT and WHEN of every phenomenon, and the
+    /// parity fixtures are exactly as they were; only where a
+    /// lane lands on screen moved, into the allowed band. The
+    /// drag gesture projects through the same mapping in
+    /// reverse, so catches resolve identically.
+    private var bandTop: CGFloat { safeTopInset + 58 }
+    private var bandBottomInset: CGFloat { bottomInset + 10 }
+
+    private func bandY(_ frac: Double, height: CGFloat) -> CGFloat {
+        let bandHeight = max(height - bandTop - bandBottomInset, 1)
+        return bandTop + CGFloat(frac) * bandHeight
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
@@ -807,8 +786,14 @@ struct SevenSkiesFlightView: View {
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
+                                // Drag y is projected through the
+                                // SAME band mapping the canvas draws
+                                // with, so the plane tracks the
+                                // finger inside the play band.
+                                let top = bandTop
+                                let height = max(geo.size.height - top - bandBottomInset, 1)
                                 engine.targetY = min(0.96, max(0.04,
-                                    value.location.y / max(geo.size.height, 1)))
+                                    (value.location.y - top) / height))
                             }
                     )
 
@@ -885,7 +870,7 @@ struct SevenSkiesFlightView: View {
                         let phase = (now * speed / 10 + Double(k) * 190 + Double(layer) * 90)
                             .truncatingRemainder(dividingBy: canvasSize.width + 160)
                         let x = canvasSize.width + 80 - phase
-                        let y = canvasSize.height * (yBase + 0.09 * Double((k % 3) - 1))
+                        let y = bandY(yBase + 0.09 * Double((k % 3) - 1), height: canvasSize.height)
                         drawPuff(&context, center: CGPoint(x: x, y: y),
                                  scale: layer == 0 ? 0.7 : 1.0,
                                  color: .white.opacity(0.35))
@@ -901,7 +886,7 @@ struct SevenSkiesFlightView: View {
                 let progress = (now - Double(p.timeDs)) / Double(p.crossingDs - p.timeDs)
                 guard progress >= -0.05, progress <= 1.15 else { continue }
                 let x = spawnX + (planeX - spawnX) * progress
-                let y = canvasSize.height * (Double(p.lane) + 0.5) / 5.0
+                let y = bandY((Double(p.lane) + 0.5) / 5.0, height: canvasSize.height)
                 drawPhenomenon(&context, p, center: CGPoint(x: x, y: y))
             }
 
@@ -909,7 +894,7 @@ struct SevenSkiesFlightView: View {
             for label in engine.labels {
                 let p = engine.schedule[label.index]
                 let age = (now - label.bornDs) / 9.0
-                let y = canvasSize.height * CGFloat(engine.planeY) - CGFloat(age) * 34
+                let y = bandY(engine.planeY, height: canvasSize.height) - CGFloat(age) * 34
                 context.draw(
                     Text("+\(p.tier)").font(.headline.bold())
                         .foregroundColor(.primary.opacity(1 - age * 0.7)),
@@ -924,7 +909,7 @@ struct SevenSkiesFlightView: View {
             }
             let bob = reduceMotion ? 0 : CGFloat(sin(now / 3.5)) * 2.5
             let planePoint = CGPoint(x: planeX,
-                                     y: canvasSize.height * CGFloat(engine.planeY) + shake + bob)
+                                     y: bandY(engine.planeY, height: canvasSize.height) + shake + bob)
             let bank = max(-0.4, min(0.4, (engine.targetY - engine.planeY) * 1.2))
             PlaneSprite.draw(&context, center: planePoint, stage: engine.stage,
                              bank: bank, now: now, reduceMotion: reduceMotion)
