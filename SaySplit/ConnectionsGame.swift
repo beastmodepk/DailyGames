@@ -183,8 +183,19 @@ struct ConnectionsView: View {
     /// Title at the very top (where the date used to be).
     private var gameGroup: some View {
         VStack(spacing: 12) {
-            Text("Create four groups of four · Mistakes left: \(max(0, 4 - mistakes))")
-                .font(.subheadline).foregroundStyle(.secondary)
+            // Dot Matrix chrome lines: the instruction and the
+            // mistake count as tracked mono labels, the count
+            // drawn as dots (the approved page).
+            Text("Create_four_groups_of_four")
+                .font(AppTheme.mono(11))
+                .tracking(2)
+                .textCase(.uppercase)
+                .foregroundStyle(AppTheme.dimText)
+            Text("Mistakes_remaining: \(mistakeDots)")
+                .font(AppTheme.mono(11))
+                .tracking(2)
+                .textCase(.uppercase)
+                .foregroundStyle(AppTheme.dimText)
 
             ForEach(solved) { group in
                 VStack(spacing: 2) {
@@ -198,10 +209,11 @@ struct ConnectionsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(12)
                 .background {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(AppTheme.gradient(group.color))
+                    // Dot Matrix: the solved bar is the level
+                    // colour FLAT — no gradient, no shadow.
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(group.color)
                 }
-                .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
@@ -212,50 +224,54 @@ struct ConnectionsView: View {
                         .minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, minHeight: 72)
                         .background {
-                            // Revamp tiles: glass unselected; a
-                            // selected tile lights up — brighter
-                            // glass with a firm hairline (the
-                            // preview's selected state).
-                            RoundedRectangle(cornerRadius: 15)
-                                .fill(selected.contains(word)
-                                      ? AnyShapeStyle(LinearGradient(
-                                            colors: [Color.white.opacity(0.26),
-                                                     Color.white.opacity(0.18)],
-                                            startPoint: .top, endPoint: .bottom))
-                                      : AnyShapeStyle(Color.white.opacity(0.06)))
+                            // Dot Matrix tiles: bare black in a
+                            // dotted outline unselected; a
+                            // selected tile INVERTS — solid white
+                            // with black text (the design's one
+                            // inversion, shared with Word Trio's
+                            // selected segment).
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(selected.contains(word) ? Color.white : Color.clear)
                         }
                         .overlay {
-                            RoundedRectangle(cornerRadius: 15)
-                                .strokeBorder(selected.contains(word)
-                                              ? Color.white.opacity(0.35)
-                                              : Color.white.opacity(0.06),
-                                              lineWidth: 1)
+                            if !selected.contains(word) {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+                            }
                         }
-                        .foregroundStyle(Color.primary)
-                        .shadow(color: Color.black.opacity(0.3), radius: 3, x: 0, y: 2)
+                        .foregroundStyle(selected.contains(word) ? Color.black : Color.white)
                 }
             }
 
-            if !message.isEmpty { Text(message).font(.subheadline).foregroundStyle(.orange) }
+            if !message.isEmpty { Text(message).font(.subheadline).foregroundStyle(AppTheme.amber) }
             if finished {
                 Text(won ? "You solved it!" : "Out of mistakes — groups revealed above.")
-                    .font(.headline).foregroundStyle(won ? .green : .red)
+                    .font(.headline).foregroundStyle(won ? AppTheme.green : AppTheme.red)
             }
 
             HStack(spacing: 8) {
-                Button("Shuffle") { remaining.shuffle(); saveProgress() }.buttonStyle(GlassPillButtonStyle())
-                Button("Deselect") { selected.removeAll() }.buttonStyle(GlassPillButtonStyle())
+                Button("Shuffle") { remaining.shuffle(); saveProgress() }.buttonStyle(DottedPillButtonStyle())
+                Button("Deselect") { selected.removeAll() }.buttonStyle(DottedPillButtonStyle())
                 Button { submit() } label: {
                     Text("Submit")
-                        .font(.subheadline.weight(.semibold))
+                        .font(AppTheme.mono(12, weight: .bold))
+                        .tracking(1)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 10)
                 }
-                .buttonStyle(GradientButtonStyle(cornerRadius: 999))
+                .buttonStyle(RedButtonStyle(cornerRadius: 999))
                 .disabled(selected.count != 4 || finished)
                 .opacity(selected.count != 4 || finished ? 0.45 : 1)
             }
         }
+    }
+
+    /// The mistakes left as dots: one ● per mistake remaining,
+    /// ○ for each spent (4 total, the game's allowance).
+    private var mistakeDots: String {
+        let left = max(0, 4 - mistakes)
+        return (Array(repeating: "●", count: left)
+                + Array(repeating: "○", count: 4 - left)).joined(separator: " ")
     }
 
     private func toggle(_ word: String) {
