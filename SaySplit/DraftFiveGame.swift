@@ -192,7 +192,13 @@ struct DraftFiveView: View {
         // squeezed to zero height by the system keyboard's
         // avoidance — both are gone with the fixed column + custom
         // keyboard rebuild; see the body.)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // TOP-anchored, like every game root (fix: date headings
+        // aligned, 2026-12-02): the frame's default centre
+        // alignment let short content drift down the screen, so
+        // the shared date pager sat at a different height in
+        // every game. Full height + .top pins the pager to the
+        // identical top position everywhere.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         // A refusal message belongs to the answer that earned it:
         // the moment the entry text changes, the message clears —

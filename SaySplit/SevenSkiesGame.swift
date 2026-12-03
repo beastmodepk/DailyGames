@@ -507,7 +507,7 @@ struct SevenSkiesView: View {
     /// the state's content — the lock card, the briefing, or
     /// the results.
     private var stateColumn: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             DatePagerView(selectedDate: $selectedDate)
 
             if canPlay && PremiumAccess.showCountdownWarning {
@@ -528,7 +528,12 @@ struct SevenSkiesView: View {
                 briefingView
             }
         }
-        .padding(.top, safeTopInset + 8)
+        // The pager sits at the SAME top position as every other
+        // game's (fix: date headings aligned, 2026-12-02): the tab
+        // scaffold insets the other games by safe-area + 24, so the
+        // overlaid column uses safeTopInset + 24 too — it used to
+        // sit 16pt higher than everyone else's date.
+        .padding(.top, safeTopInset + 24)
         .padding(.bottom, bottomInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

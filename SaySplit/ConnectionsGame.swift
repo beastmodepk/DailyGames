@@ -168,6 +168,11 @@ struct ConnectionsView: View {
         // No top padding here: ContentView's tab scaffold insets the
         // whole screen by safe-area-top + 24 so the header can never
         // ride up into the status bar.
+        // TOP-anchored full-height root, like every game (fix: date
+        // headings aligned, 2026-12-02): without it the host centres
+        // a non-filling column vertically and the shared date pager
+        // lands at a different height than in the other games.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear { loadGame(); refreshAccess() }
     }
 

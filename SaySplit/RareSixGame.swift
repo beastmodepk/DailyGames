@@ -181,7 +181,17 @@ struct RareSixView: View {
         // middle squeezed by the system keyboard's avoidance; both
         // triggers are gone with the fixed column + custom keyboard
         // rebuild; see the body and promptStage.)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // TOP-anchored (fix: date headings aligned, 2026-12-02):
+        // this frame used to centre the column vertically (the
+        // frame's default alignment), so on a short stage the
+        // whole game — date pager included — floated far below
+        // where Word Trio's pager sits, with a dead band under
+        // the keyboard to match. Every game root now claims the
+        // full height and pins its content to the TOP, so the
+        // shared pager lands at the identical position in every
+        // game and the stage's flexible elements (here, the
+        // stretching keyboard) absorb all the slack at the bottom.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         // Same stale-warning rule as Draft Five: a refusal belongs
         // to the answer that earned it — any change to the entry

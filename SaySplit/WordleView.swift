@@ -99,6 +99,11 @@ struct WordleView: View {
         // No top padding here: ContentView's tab scaffold insets the
         // whole screen by safe-area-top + 24 so the header can never
         // ride up into the status bar.
+        // TOP-anchored full-height root, like every game (fix: date
+        // headings aligned, 2026-12-02): Word Trio's pager placement
+        // is the reference the other games align to, and this frame
+        // is what keeps it pinned there.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear { loadGame(); refreshAccess() }
     }
 

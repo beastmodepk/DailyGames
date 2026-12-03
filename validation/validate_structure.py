@@ -1098,6 +1098,25 @@ check("Seven Skies: exclusion bands project through bandY (top = safe + 58, bott
       and "Best catch" not in skies_results_blk and "ShareLink" not in skies_results_blk,
       "")
 
+# Date headings ALIGNED (user, 2026-12-02: "All of them have
+# date heading weird!! Align them to be same."): in Build 401
+# the pager sat at a different height in every game — Rare
+# Six's floated far down the screen — because two game roots
+# vertically CENTRED their columns (frame default alignment)
+# and two had no full-height frame at all, while Seven Skies
+# overlaid its pager 16pt higher than the scaffold's inset.
+# Every game root is now full-height and TOP-anchored, and the
+# Skies state column uses the scaffold's own safe+24 top.
+check("Date headings aligned: every game root is full-height + TOP-anchored; Seven Skies' overlaid pager uses the scaffold's safe+24 top",
+      ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in wordle_src_full
+      and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in conn_src
+      and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in draft_src_full
+      and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in rs_src_full
+      and ".frame(maxWidth: .infinity, maxHeight: .infinity)" not in rs_src_full.replace(
+          ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)", "")
+      and ".padding(.top, safeTopInset + 24)" in swift_block(skies_src_full, "private var stateColumn"),
+      "")
+
 # Header order (user's order, 2026-12-01): the DATE PAGER sits
 # ABOVE the level selector — Word Trio's Easy/Medium/Hard picker
 # moved under the pager. Group Four's Normal/Hard toggle already
