@@ -46,22 +46,23 @@ import AuthenticationServices
 /// not a clearance allowance — mirroring the Muse web app's
 /// shared container (max() floor + safe-area insets).
 ///
-/// Navigation (user-approved fan, 2026-12-02): the classic tab
-/// pill is retired and the CoD wheel strip with it. The only
-/// navigation is a single round MENU button, bottom-centre, in
-/// the layout under the TabView; tapping it blooms the enabled
-/// games + Account as icon+name circles on a wide arc around
-/// the button (see fanSpots / FanItemView below). Because the
-/// closed nav is one small in-layout bar, game content —
-/// keyboards included — always ends above it by construction.
+/// Navigation (user-approved fan, 2026-12-02; REPLACED by the
+/// Dot Matrix list menu, 2026-12-03): the classic tab pill, the
+/// CoD wheel strip and the arc fan are all retired. The only
+/// navigation is the flush bottom bar under the TabView (see
+/// menuBar): current game LEFT, red MENU pill RIGHT; tapping
+/// MENU slides a bottom-sheet LIST up over a scrim — enabled
+/// games in 1–7 order + Account, icon + mono name per row, no
+/// numbering — and a row tap writes selectedTab and closes it.
+/// Because the closed nav is one small in-layout bar, game
+/// content — keyboards included — always ends above it by
+/// construction.
 ///
-/// Modern revamp (user-approved, 2026-12-03): the closed bar is
-/// now a FLOATING GLASS DOCK (see menuBar) — the MENU orb sits
-/// at its centre wearing the accent gradient, flanked LEFT by a
-/// chip naming the current game and RIGHT by a chip naming the
-/// next enabled game (tap = go there; 1–7 order, wrapping). The
-/// fan's mechanics, geometry and spacing guarantees are exactly
-/// as approved in 2026-12-02; only its surfaces restyled.
+/// Dot Matrix chrome (user-approved, 2026-12-03): the bar sits
+/// FLUSH at the very bottom of the screen — full-width, no
+/// floating inset, no gap beneath (its background runs into
+/// the home-indicator zone like a system tab bar's). The glass
+/// dock, its centre orb and its next-game chip are gone.
 ///
 /// Tab selection lives in explicit @State (Build 211 fix): Draft
 /// Five is the only screen
@@ -138,6 +139,8 @@ enum LayoutMetrics {
     static var keyboardFrame: CGRect?
     static var keyboardLetterHeight: CGFloat?
     static var keyboardSamples = 0
+    static var menuBarMaxY: CGFloat?
+    static var menuBarSamples = 0
 
     static func reset() {
         pagerMinY = nil
@@ -145,11 +148,22 @@ enum LayoutMetrics {
         keyboardFrame = nil
         keyboardLetterHeight = nil
         keyboardSamples = 0
+        menuBarMaxY = nil
+        menuBarSamples = 0
     }
 
     static func reportPager(minY: CGFloat) {
         pagerMinY = minY
         pagerSamples += 1
+    }
+
+    /// The menu bar's real global BOTTOM edge (Dot Matrix
+    /// chrome): the flush bar must end exactly at the screen's
+    /// bottom edge — the layout tests assert maxY == the
+    /// window's height, measured, not assumed from the padding.
+    static func reportMenuBar(maxY: CGFloat) {
+        menuBarMaxY = maxY
+        menuBarSamples += 1
     }
 
     static func reportKeyboard(frame: CGRect, letterHeight: CGFloat) {
@@ -229,6 +243,24 @@ struct ContentView: View {
             case .account: return "person.circle"
             }
         }
+
+        /// The Dot Matrix chrome name: monospace, uppercase,
+        /// underscored — WORD_TRIO, SEVEN_SKIES, ACCOUNT. The
+        /// bottom bar's current-game label and the menu list's
+        /// rows speak in this voice; the tab items and the
+        /// accessibility labels keep the plain titles.
+        var monoTitle: String {
+            switch self {
+            case .wordTrio: return "WORD_TRIO"
+            case .groupFour: return "GROUP_FOUR"
+            case .draftFive: return "DRAFT_FIVE"
+            case .rareSix: return "RARE_SIX"
+            case .rareSeven: return "SEVEN_SKIES"
+            case .oddOne: return "ODD_ONE"
+            case .twinTwo: return "TWIN_TWO"
+            case .account: return "ACCOUNT"
+            }
+        }
     }
 
     @EnvironmentObject private var auth: AuthManager
@@ -237,11 +269,12 @@ struct ContentView: View {
     @State private var selectedDate: Date = GameCalendar.today
     @State private var windowTopInset: CGFloat = 0
     @State private var windowBottomInset: CGFloat = 0
-    /// The fan menu: closed by default (one round MENU button in
-    /// the bar under the TabView); true while the arc of game
-    /// circles is open. There is deliberately NO other nav state
-    /// — no strip offset, no centred slot: selection is only ever
-    /// `selectedTab`, written by a circle tap or a deep link.
+    /// The menu sheet: closed by default (the bar under the
+    /// TabView carries only the current game + the MENU pill);
+    /// true while the bottom-sheet list is up. There is
+    /// deliberately NO other nav state — no strip offset, no
+    /// centred slot: selection is only ever `selectedTab`,
+    /// written by a row tap or a deep link.
     @State private var menuOpen = false
 
     /// The navigation items in order: Word Trio, the enabled
@@ -346,8 +379,8 @@ struct ContentView: View {
             // rows). The bar sits UNDER the TabView in this
             // column, so tab content ends above it by
             // construction — nothing ever renders beneath it.
-            // The open fan DOES overlay, but only while open, and
-            // it is a deliberate full-screen menu, not chrome.
+            // The open menu sheet DOES overlay, but only while
+            // open, and it is a deliberate menu, not chrome.
             ZStack {
             VStack(spacing: 0) {
             TabView(selection: $selectedTab) {
@@ -399,7 +432,7 @@ struct ContentView: View {
                     // see the measured diagnosis in the header).
                     SevenSkiesView(selectedDate: $selectedDate,
                                    safeTopInset: resolvedSafeTop(geometryTop: proxy.safeAreaInsets.top),
-                                   bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom) + 68)
+                                   bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom) + 42)
                         .ignoresSafeArea(edges: [.top, .bottom])
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(.hidden, for: .tabBar)
@@ -441,8 +474,8 @@ struct ContentView: View {
             // Deep links from the home-screen widget
             // (wordgames://game/<id>, wordgames://home).
             .onOpenURL { url in handleDeepLink(url) }
-            // However the selection changes (fan tap, deep link,
-            // the disabled guard), an open fan closes over the
+            // However the selection changes (row tap, deep link,
+            // the disabled guard), an open sheet closes over the
             // new screen.
             .onChange(of: selectedTab) { _, _ in
                 if menuOpen { closeMenu() }
@@ -465,8 +498,7 @@ struct ContentView: View {
             }
             .background { AppBackdrop() }
 
-            fanOverlay(size: proxy.size,
-                       safeBottom: max(proxy.safeAreaInsets.bottom, windowBottomInset))
+            menuSheetOverlay(safeBottom: max(proxy.safeAreaInsets.bottom, windowBottomInset))
             }
         }
         // The modern design is a DARK design (user-approved
@@ -479,7 +511,7 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
     }
 
-    // MARK: - Fan menu (the only navigation)
+    // MARK: - Menu (the only navigation)
 
     private func openMenu() {
         withAnimation(.easeOut(duration: 0.32)) { menuOpen = true }
@@ -489,272 +521,138 @@ struct ContentView: View {
         withAnimation(.easeIn(duration: 0.26)) { menuOpen = false }
     }
 
-    /// The closed state (modern revamp, user-approved
-    /// 2026-12-03): a FLOATING GLASS DOCK — a rounded bar inset
-    /// from the screen edges with a soft shadow — in the bottom
-    /// nav slot. It is STILL a layout participant under the
-    /// TabView, never an overlay, so game content (keyboards
-    /// included) always ends above it by construction. LEFT chip
-    /// = the game you're on; CENTRE = the gradient MENU orb
-    /// (opens the fan, mechanics unchanged); RIGHT chip = the
-    /// next enabled game in the 1–7 order — tap it and you're
-    /// there.
+    /// The closed state (Dot Matrix chrome, user-approved
+    /// 2026-12-03): a FLUSH BOTTOM BAR — full-width, sitting at
+    /// the very bottom of the screen with NO floating inset and
+    /// NO gap beneath it: its background runs to the screen's
+    /// bottom edge and its content pads by the safe-area bottom
+    /// (the home-indicator zone), exactly like a system tab bar.
+    /// It is STILL a layout participant under the TabView, never
+    /// an overlay, so game content (keyboards included) always
+    /// ends above it by construction. LEFT = the current game
+    /// (icon + mono name); RIGHT = the red MENU pill. There is
+    /// no next-game chip (removed at the user's order) and no
+    /// centre orb (the fan it opened is gone with it).
+    ///
+    /// The bar's footprint above the safe area is fixed: 10pt
+    /// top padding + a 38pt row = 48 — Seven Skies' hand-placed
+    /// bottom inset and the layout tests' replica both reckon
+    /// from that figure.
     private func menuBar(safeBottom: CGFloat) -> some View {
-        ZStack {
+        VStack(spacing: 0) {
+            DottedRule()
             HStack(spacing: 8) {
-                dockChipFace(tab: selectedTab, isCurrent: true)
-                    .accessibilityLabel("Current game: \(selectedTab.title)")
+                HStack(spacing: 7) {
+                    Image(systemName: selectedTab.icon)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(selectedTab.monoTitle)
+                        .font(AppTheme.mono(12.5, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                .foregroundStyle(Color.white)
+                .accessibilityLabel("Current game: \(selectedTab.title)")
+
                 Spacer(minLength: 0)
-                Button { selectedTab = nextGameTab } label: {
-                    dockChipFace(tab: nextGameTab, isCurrent: false)
+
+                Button { openMenu() } label: {
+                    Text("MENU")
+                        .font(AppTheme.mono(12.5, weight: .bold))
+                        .tracking(2)
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 20)
+                        .frame(height: 38)
+                        .background(AppTheme.red, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Next game: \(nextGameTab.title)")
-            }
-            Button { openMenu() } label: { menuButtonFace }
-                .buttonStyle(.plain)
                 .accessibilityLabel("Menu")
+            }
+            .frame(height: 38)
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.bottom, safeBottom)
         .background {
-            RoundedRectangle(cornerRadius: 999, style: .continuous)
-                .fill(Color(red: 0.086, green: 0.102, blue: 0.125).opacity(0.88))
-                .background(.ultraThinMaterial,
-                            in: RoundedRectangle(cornerRadius: 999, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 999, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.5), radius: 16, y: 8)
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
-        .padding(.bottom, safeBottom + 4)
-    }
-
-    /// One dock chip's face: the game's icon + name in a glass
-    /// capsule — the current game wears the lighter glass
-    /// (white 9%), the next game the quieter 5% with an accent
-    /// chevron naming where the tap leads.
-    private func dockChipFace(tab: Tab, isCurrent: Bool) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: tab.icon)
-                .font(.system(size: 13, weight: .semibold))
-            Text(tab.title)
-                .font(.system(size: 12.5, weight: .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            if !isCurrent {
-                Text("›")
-                    .font(.system(size: 15, weight: .heavy))
-                    .foregroundStyle(AppTheme.accentLight)
+            // Self-measurement for the layout tests (see
+            // LayoutMetrics): the bar's real global bottom edge
+            // must land ON the screen's bottom edge.
+            GeometryReader { geo in
+                Color.black
+                    .onAppear { LayoutMetrics.reportMenuBar(maxY: geo.frame(in: .global).maxY) }
+                    .onChange(of: geo.frame(in: .global)) { _, frame in
+                        LayoutMetrics.reportMenuBar(maxY: frame.maxY)
+                    }
             }
         }
-        .foregroundStyle(Color.white)
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8)
-        .background(Color.white.opacity(isCurrent ? 0.09 : 0.05), in: Capsule())
     }
 
-    /// The enabled games in nav order (navItems minus Account):
-    /// the dock next-chip's cycle.
-    private var gameTabsInOrder: [Tab] {
-        navItems.filter { $0 != .account }
-    }
+    /// The open menu (Dot Matrix chrome): a BOTTOM SHEET that
+    /// slides UP over a dimming scrim — a plain LIST, replacing
+    /// the retired arc fan wholesale. Rows are the enabled
+    /// games in the canonical 1–7 order with Account last
+    /// (navItems, the same list the fan used); each row is the
+    /// game's icon + mono name ONLY — no numbering, no "1/7"
+    /// tags, no extra labels (the user's order). The current
+    /// game is highlighted in the one red. A row tap writes
+    /// selectedTab and closes; a scrim tap closes with no
+    /// change; any selection change closes an open sheet.
+    private func menuSheetOverlay(safeBottom: CGFloat) -> some View {
+        ZStack(alignment: .bottom) {
+            if menuOpen {
+                Color.black.opacity(0.55)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                    .onTapGesture { closeMenu() }
 
-    /// The next game after the current tab in the canonical 1–7
-    /// order, wrapping from the last game back to the first. On
-    /// Account (not a game) the next game is the first enabled
-    /// one. Word Trio is always enabled, so the cycle is never
-    /// empty.
-    private var nextGameTab: Tab {
-        let games = gameTabsInOrder
-        guard let index = games.firstIndex(of: selectedTab) else {
-            return games.first ?? .wordTrio
-        }
-        return games[(index + 1) % games.count]
-    }
-
-    /// The gradient MENU orb, shared by the closed dock's centre
-    /// button and the open fan's hub (tapping it there closes
-    /// the fan).
-    private var menuButtonFace: some View {
-        ZStack {
-            Circle()
-                .fill(AppTheme.accentGradient)
-                .frame(width: 52, height: 52)
-                .shadow(color: AppTheme.accentDeep.opacity(0.45), radius: 10, y: 4)
-            VStack(spacing: 1) {
-                Image(systemName: "square.grid.3x3.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                Text("MENU")
-                    .font(.system(size: 8, weight: .heavy))
-            }
-            .foregroundStyle(Color.white)
-        }
-    }
-
-    /// One fan item's resting place on the arc.
-    private struct FanSpot {
-        let angle: Double    // degrees: -171 far left ... -8 far right; -90 is straight up
-        let radius: CGFloat
-    }
-
-    /// The arc layout, computed from the item COUNT so the
-    /// spacing guarantees hold at any count (user-approved spec,
-    /// 2026-12-02): a wide, tall arc (spread ≈ -171°...-8°),
-    /// circles ~46pt with a name chip under each, ≥ ≈85pt
-    /// centre-to-centre between neighbours, a slight alternating
-    /// radius stagger as insurance, never overlapping and never
-    /// clipping the screen edges — the radius is fitted to the
-    /// available width, and if the full spread would crowd the
-    /// neighbours at that radius the step widens (up to a cap)
-    /// rather than the circles closing up.
-    private func fanSpots(count: Int, width: CGFloat) -> [FanSpot] {
-        guard count > 1 else { return [FanSpot(angle: -90, radius: 150)] }
-        // The end circles sit at |cos 171°| ≈ 0.988 of the radius
-        // from centre; reserve 36pt beyond them for the circle +
-        // name chip so nothing clips the edge.
-        let radius = min(185, max(110, (width / 2 - 36) / 0.988))
-        let fullStep = 163.0 / Double(count - 1)
-        let minStep = 2 * asin(min(1.0, 85.0 / (2 * Double(radius)))) * 180 / Double.pi
-        let step = min(max(fullStep, minStep), 200.0 / Double(count - 1))
-        return (0..<count).map { i in
-            FanSpot(angle: -89.5 + (Double(i) - Double(count - 1) / 2) * step,
-                    radius: radius * (i % 2 == 0 ? 1.0 : 0.86))
-        }
-    }
-
-    /// The open fan: a dimming scrim (a tap anywhere outside the
-    /// circles closes it with no change) and the game circles
-    /// blooming around the hub. The items are ALWAYS mounted —
-    /// parked invisibly at the hub while closed — so opening and
-    /// closing animate the same views along the same arc (the
-    /// sweep in, reversed out), never a pop.
-    private func fanOverlay(size: CGSize, safeBottom: CGFloat) -> some View {
-        // The hub sits exactly on the dock's MENU orb: its centre
-        // is the bar's bottom padding (safeBottom + 4) + the
-        // dock's vertical padding (6) + the orb's radius (26)
-        // above the screen's bottom edge.
-        let hub = CGPoint(x: size.width / 2, y: size.height - (safeBottom + 36))
-        let spots = fanSpots(count: navItems.count, width: size.width)
-        return ZStack {
-            Color.black.opacity(menuOpen ? 0.32 : 0)
-                .ignoresSafeArea()
-                .onTapGesture { closeMenu() }
-
-            // The hub in the open fan: tapping it closes.
-            Button { closeMenu() } label: { menuButtonFace }
-                .buttonStyle(.plain)
-                .position(x: hub.x, y: hub.y)
-                .opacity(menuOpen ? 1 : 0)
-                .accessibilityLabel("Close menu")
-
-            ForEach(Array(navItems.enumerated()), id: \.element) { index, tab in
-                fanItem(tab, spot: spots[index], hub: hub)
-                    .animation(.easeOut(duration: 0.36)
-                        .delay(fanDelay(index: index)), value: menuOpen)
+                VStack(spacing: 0) {
+                    DottedRule()
+                    ForEach(Array(navItems.enumerated()), id: \.element) { index, tab in
+                        Button {
+                            selectedTab = tab
+                            closeMenu()
+                        } label: {
+                            menuRowFace(tab: tab)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tab.title)
+                        if index < navItems.count - 1 {
+                            DottedRule(color: AppTheme.dotted.opacity(0.6))
+                                .padding(.horizontal, 14)
+                        }
+                    }
+                }
+                .padding(.top, 6)
+                .padding(.bottom, safeBottom + 8)
+                .background(Color.black)
+                .transition(.move(edge: .bottom))
             }
         }
         .allowsHitTesting(menuOpen)
     }
 
-    /// The ~30ms per-item stagger: in item order on the way out,
-    /// reversed on the way back in — closing retraces the sweep.
-    private func fanDelay(index: Int) -> Double {
-        if menuOpen { return Double(index) * 0.03 }
-        return Double(max(0, navItems.count - 1 - index)) * 0.03
-    }
-
-    private func fanItem(_ tab: Tab, spot: FanSpot, hub: CGPoint) -> some View {
-        FanItemView(title: tab.title,
-                    icon: tab.icon,
-                    selected: tab == selectedTab,
-                    hub: hub,
-                    angle: spot.angle,
-                    radius: spot.radius,
-                    progress: menuOpen ? 1 : 0) {
-            selectedTab = tab
-            closeMenu()
-        }
-    }
-}
-
-/// One circle of the fan: an icon in a ~46pt circle with the
-/// game's name as a small chip underneath. Its position is a
-/// POLAR interpolation from the hub — the angle sweeps from
-/// straight up (-90°) to the item's resting angle while the
-/// radius grows 0 → resting radius — so the item glides up from
-/// the MENU button and sweeps along the arc into place: a
-/// curved path, never a straight-line flight or a pop. The
-/// parent drives `progress` 0↔1 with an ease-out and a ~30ms
-/// stagger; closing runs the same interpolation backwards. The
-/// current game is accent-filled; tapping a circle writes the
-/// same `selectedTab` a tab tap used to write and closes the
-/// fan.
-private struct FanItemView: View, Animatable {
-    let title: String
-    let icon: String
-    let selected: Bool
-    let hub: CGPoint
-    let angle: Double
-    let radius: CGFloat
-    var progress: CGFloat
-    let action: () -> Void
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    /// The circle's centre for the current progress.
-    private var centre: CGPoint {
-        let p = Double(progress)
-        let theta = (-90 + (angle + 90) * p) * Double.pi / 180
-        let r = radius * CGFloat(p)
-        return CGPoint(x: hub.x + r * CGFloat(cos(theta)),
-                       y: hub.y + r * CGFloat(sin(theta)))
-    }
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                ZStack {
-                    // Revamp glass: the current game wears the
-                    // accent gradient; the rest are dark-glass
-                    // circles with a hairline edge.
-                    Circle()
-                        .fill(selected ? AnyShapeStyle(AppTheme.accentGradient)
-                                       : AnyShapeStyle(Color.white.opacity(0.08)))
-                        .frame(width: 46, height: 46)
-                        .overlay(
-                            Circle().strokeBorder(
-                                Color.white.opacity(selected ? 0 : 0.12), lineWidth: 1)
-                        )
-                        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
-                    Image(systemName: icon)
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(selected ? Color.white : Color.primary)
-                }
-                Text(title)
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(Color.black.opacity(0.55)))
+    /// One menu row's face: icon + mono name, nothing else.
+    /// The current game reads in the one red with a red marker
+    /// square; the rest are white on black.
+    private func menuRowFace(tab: Tab) -> some View {
+        let isCurrent = tab == selectedTab
+        return HStack(spacing: 12) {
+            Image(systemName: tab.icon)
+                .font(.system(size: 16, weight: .semibold))
+                .frame(width: 24)
+            Text(tab.monoTitle)
+                .font(AppTheme.mono(14, weight: .bold))
+                .tracking(1)
+            Spacer(minLength: 0)
+            if isCurrent {
+                Rectangle()
+                    .fill(AppTheme.red)
+                    .frame(width: 8, height: 8)
             }
-            .frame(width: 78)
         }
-        .buttonStyle(.plain)
-        .scaleEffect(0.55 + 0.45 * progress)
-        .opacity(Double(progress))
-        // The stack's centre sits ~9pt below the circle's centre
-        // (circle 46 + gap 3 + chip ≈ 15): position the stack so
-        // the CIRCLE lands exactly on the arc point.
-        .position(x: centre.x, y: centre.y + 9)
-        .accessibilityLabel(title)
+        .foregroundStyle(isCurrent ? AppTheme.red : Color.white)
+        .padding(.horizontal, 14)
+        .frame(height: 48)
+        .contentShape(Rectangle())
     }
 }
 
@@ -818,12 +716,17 @@ private struct WindowSafeAreaProbe: UIViewRepresentable {
 /// ONLY when the viewed date really is today; on past dates the
 /// shortcut back is labelled "Back to today" instead.
 ///
-/// Modern revamp (2026-12-03): the pager is a slim GLASS PILL,
-/// centred at the very top of every game — chevrons in the accent
-/// light, the date semibold, TODAY as a tracked micro-label under
-/// it. Its TOP EDGE is unchanged (the layout tests measure it
-/// against the safe area exactly as before); only the clothes —
-/// and the width, now fitted to the content — changed.
+/// Dot Matrix (2026-12-03): the pager is a slim DOTTED PILL,
+/// centred at the very top of every game — chevrons in the one
+/// red, the date semibold, TODAY as a tracked mono micro-label
+/// under it. There is NO separate back button beside it (the
+/// Build 511 glass pill rendered its previous-day chevron as a
+/// stray circle at its left on device; the chevrons live INSIDE
+/// this pill, and the hand-rolled dotted surface has no glass
+/// chrome to break out). Its TOP EDGE is unchanged (the layout
+/// tests measure it against the safe area exactly as before);
+/// only the clothes — and the width, fitted to the content —
+/// changed.
 struct DatePagerView: View {
     @Binding var selectedDate: Date
 
@@ -840,7 +743,7 @@ struct DatePagerView: View {
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(AppTheme.accentLight)
+                        .foregroundStyle(AppTheme.red)
                         .frame(width: 40, height: 40)
                 }
                 .disabled(!canGoBack)
@@ -861,15 +764,16 @@ struct DatePagerView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if isToday {
                         Text("Today")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.mono(10, weight: .bold))
                             .tracking(0.8)
                             .textCase(.uppercase)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.dimText)
                     } else {
                         Button("Back to today") {
                             selectedDate = GameCalendar.today
                         }
-                        .font(.caption.bold())
+                        .font(AppTheme.mono(11, weight: .bold))
+                        .foregroundStyle(AppTheme.red)
                     }
                 }
                 .padding(.horizontal, 4)
@@ -879,7 +783,7 @@ struct DatePagerView: View {
                 } label: {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(AppTheme.accentLight)
+                        .foregroundStyle(AppTheme.red)
                         .frame(width: 40, height: 40)
                 }
                 .disabled(isToday)
@@ -888,7 +792,7 @@ struct DatePagerView: View {
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
-            .glassSurface(cornerRadius: 999)
+            .dottedSurface(cornerRadius: 999)
 
             Spacer(minLength: 0)
         }
@@ -919,11 +823,11 @@ struct FreeGamesCountdownView: View {
 
     var body: some View {
         Text(freeGamesLeft == 1 ? "1 free game left" : "\(freeGamesLeft) free games left")
-            .font(.caption.bold())
-            .foregroundStyle(Color(red: 0.72, green: 0.52, blue: 0.22))
+            .font(AppTheme.mono(11, weight: .bold))
+            .foregroundStyle(AppTheme.red)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .glassSurface(cornerRadius: 999, tint: Color(red: 0.78, green: 0.56, blue: 0.24))
+            .dottedSurface(cornerRadius: 999)
             .frame(maxWidth: .infinity)
     }
 }
@@ -958,7 +862,7 @@ struct ProLockView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(GradientButtonStyle())
+            .buttonStyle(RedButtonStyle())
             Text("Test purchase — no charge")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -968,7 +872,7 @@ struct ProLockView: View {
                 .multilineTextAlignment(.center)
         }
         .padding(20)
-        .glassSurface(cornerRadius: 20)
+        .dottedSurface(cornerRadius: 14)
     }
 }
 
@@ -1041,8 +945,9 @@ struct OnboardingView: View {
         .oddOne: false, .twinTwo: false,
     ]
 
-    /// Slate-teal, the suite's calm accent (#4E8098).
-    private let accent = Color(red: 0.306, green: 0.502, blue: 0.596)
+    /// The Dot Matrix accent: the one red, shared with the app
+    /// it leads into.
+    private let accent = AppTheme.red
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1092,9 +997,9 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
         }
-        .background(AppTheme.accentGradient)
+        .background(AppTheme.red)
         .foregroundStyle(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
     // MARK: Screen 1 — welcome + name
@@ -1123,8 +1028,12 @@ struct OnboardingView: View {
                 .font(.title3)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 13)
-                .background(Color(uiColor: .secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .background(Color.black)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+                )
 
             Spacer(minLength: 20)
             primaryButton("Let's go") { step = 1 }
@@ -1325,7 +1234,7 @@ struct OnboardingView: View {
                 .padding(.top, 2)
             }
             .padding(12)
-            .glassSurface(cornerRadius: 16)
+            .dottedSurface(cornerRadius: 12)
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.primary)
@@ -1368,7 +1277,7 @@ struct OnboardingView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
-            .glassSurface(cornerRadius: 16)
+            .dottedSurface(cornerRadius: 12)
 
             Spacer(minLength: 20)
             primaryButton("Start playing") { onFinish() }
