@@ -37,6 +37,10 @@ struct AccountView: View {
                 .padding(16)
             }
             .navigationTitle("Account")
+            // Small and centred (the confirmed layout): the
+            // inline display mode keeps the title a modest
+            // centred label, never a large headline.
+            .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 refreshHistory()
                 refreshPremium()
@@ -57,9 +61,9 @@ struct AccountView: View {
             } onCompletion: { result in
                 handleApple(result)
             }
-            .signInWithAppleButtonStyle(.black)
+            .signInWithAppleButtonStyle(.white)
             .frame(height: 54)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(Capsule())
         }
     }
 
@@ -67,18 +71,23 @@ struct AccountView: View {
 
     private var premiumSection: some View {
         VStack(alignment: .leading, spacing: 12) {
+            // Revamp type: the section eyebrow is a micro-label.
             Text("Pro")
-                .font(.title3.bold())
+                .font(.system(size: 11, weight: .semibold))
+                .tracking(1.1)
+                .textCase(.uppercase)
+                .foregroundStyle(Color.white.opacity(0.55))
             Text(premiumCounter)
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
             // Slim free-games progress bar under the counter
             // (approved mockup, 2026-12-02): filled to
-            // freeGamesUsed / 20, no extra text.
+            // freeGamesUsed / 20, no extra text. The fill is the
+            // accent gradient (revamp).
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.secondary.opacity(0.25))
-                    Capsule().fill(Color.accentColor)
+                    Capsule().fill(Color.white.opacity(0.12))
+                    Capsule().fill(AppTheme.accentGradient)
                         .frame(width: geo.size.width * premiumFraction)
                 }
             }
@@ -87,12 +96,26 @@ struct AccountView: View {
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
 
+            // The Pro card (revamp): a gradient-TINTED glass card
+            // — accent light at the top-left fading to plain
+            // glass — with a hairline edge.
             ProRow(owned: proOwned) {
                 PremiumAccess.buyProTestPurchase()
                 refreshPremium()
             }
-            .padding(.horizontal, 12)
-            .glassSurface(cornerRadius: 16)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .background {
+                RoundedRectangle(cornerRadius: 22)
+                    .fill(LinearGradient(
+                        colors: [AppTheme.accentLight.opacity(0.20),
+                                 Color.white.opacity(0.05)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 22)
+                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+            }
         }
     }
 
@@ -139,7 +162,7 @@ struct AccountView: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .glassSurface(cornerRadius: 16)
+                .glassSurface(cornerRadius: 20)
             }
         }
     }
@@ -186,7 +209,7 @@ struct AccountView: View {
     /// Display only: it is not a control.
     private func bellIndicator(on: Bool) -> some View {
         Image(systemName: on ? "bell.fill" : "bell")
-            .foregroundStyle(on ? Color.accentColor : Color.secondary)
+            .foregroundStyle(on ? AppTheme.accentLight : Color.secondary)
             .accessibilityHidden(true)
     }
 
@@ -249,7 +272,7 @@ struct AccountView: View {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .glassSurface(cornerRadius: 12)
+                    .glassSurface(cornerRadius: 20)
                 }
 
                 // Clear history (user's self-serve button,
@@ -347,10 +370,10 @@ private struct SignedInSection: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 54)
             }
-            .glassSurface(cornerRadius: 16)
+            .glassSurface(cornerRadius: 20)
         }
         .padding(12)
-        .glassSurface(cornerRadius: 16)
+        .glassSurface(cornerRadius: 20)
     }
 
     private var initials: String {
@@ -393,9 +416,10 @@ private struct ProRow: View {
                         Text("Buy — $3/yr").font(.headline)
                         Text("Test purchase — no charge").font(.caption2)
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 14)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(GradientButtonStyle(cornerRadius: 999))
             }
         }
         .padding(.vertical, 10)
