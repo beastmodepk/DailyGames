@@ -1545,7 +1545,7 @@ check("Dot Matrix surfaces: the flat red style carries every game's own primary 
 check("Dot Matrix account: the free-games meter is a row of 20 blocks (used red, left faint) under the counter — the gradient progress bar is gone",
       "ForEach(0..<20, id: \\.self)" in acct_src
       and "i < usedBlocks ? AppTheme.red : Color.white.opacity(0.12)" in acct_src
-      and "MicroLabel(\"Pro // Status\")" in acct_src,
+      and "MicroLabel(text: \"Pro // Status\")" in acct_src,
       "")
 check("Dot Matrix skies: Seven Skies flies a NIGHT sky — radial deep blue-black into the true black, dotted-outline clouds, the storm outlined in the one red; the pale daytime gradient is gone",
       "RadialGradient" in skies_src

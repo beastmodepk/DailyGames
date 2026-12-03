@@ -79,7 +79,7 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 12) {
             // Dot Matrix type: the section eyebrow is the red
             // mono micro-label.
-            MicroLabel("Pro // Status")
+            MicroLabel(text: "Pro // Status")
             Text(premiumCounter)
                 .font(AppTheme.mono(13))
                 .foregroundStyle(Color.secondary)
