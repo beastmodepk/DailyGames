@@ -501,13 +501,13 @@ struct SevenSkiesView: View {
         }
     }
 
-    /// The non-flight states share one overlaid column: the title
-    /// UP HIGH in the top safe area over the sky, the compact
-    /// date pager directly under it, then the state's content —
-    /// the lock card, the briefing, or the results.
+    /// The non-flight states share one overlaid column: the
+    /// shared date pager at the very top over the sky (no game
+    /// title heading anywhere — the nav names the game), then
+    /// the state's content — the lock card, the briefing, or
+    /// the results.
     private var stateColumn: some View {
         VStack(spacing: 10) {
-            header
             DatePagerView(selectedDate: $selectedDate)
 
             if canPlay && PremiumAccess.showCountdownWarning {
@@ -538,16 +538,6 @@ struct SevenSkiesView: View {
     /// The title, overlaid on the sky at the top of the screen —
     /// deep slate against the pale sky, with a soft white shadow
     /// to keep it legible over the brightest part of the gradient.
-    private var header: some View {
-        Text("Seven Skies")
-            .font(.largeTitle.bold())
-            .tracking(-0.5)
-            .foregroundStyle(Color(red: 0.13, green: 0.23, blue: 0.30))
-            .shadow(color: .white.opacity(0.7), radius: 3, x: 0, y: 1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal)
-    }
-
     private var briefingView: some View {
         VStack(spacing: 14) {
             Spacer(minLength: 0)

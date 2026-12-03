@@ -132,8 +132,6 @@ struct DraftFiveView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            header
-
             DatePagerView(selectedDate: $selectedDate)
 
             // No free-games counter on the game screen — only the
@@ -208,14 +206,6 @@ struct DraftFiveView: View {
             loadGame()
             refreshAccess()
         }
-    }
-
-    private var header: some View {
-        Text("Draft Five")
-            .font(.largeTitle.bold())
-            .tracking(-0.5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal)
     }
 
     /// The category card: pinned at the top of the column, above

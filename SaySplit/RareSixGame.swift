@@ -134,8 +134,6 @@ struct RareSixView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            header
-
             DatePagerView(selectedDate: $selectedDate)
 
             // No free-games counter on the game screen — only the
@@ -198,14 +196,6 @@ struct RareSixView: View {
         }
         .onDisappear { isActive = false }
         .onReceive(timer) { _ in tick() }
-    }
-
-    private var header: some View {
-        Text("Rare Six")
-            .font(.largeTitle.bold())
-            .tracking(-0.5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal)
     }
 
     @ViewBuilder

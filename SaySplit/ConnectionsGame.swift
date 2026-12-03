@@ -151,8 +151,6 @@ struct ConnectionsView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            header
-
             DatePagerView(selectedDate: $selectedDate)
 
             // No free-days counter on the game screen — the full
@@ -214,14 +212,6 @@ struct ConnectionsView: View {
     }
 
     /// Title at the very top (where the date used to be).
-    private var header: some View {
-        Text("Group Four")
-            .font(.largeTitle.bold())
-            .tracking(-0.5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal)
-    }
-
     /// Normal / Hard switch (Item D presentation; Hard is the Pro
     /// decoy set). In every Hard puzzle the final group hides 2 words
     /// that look like they belong to another group in the same puzzle
