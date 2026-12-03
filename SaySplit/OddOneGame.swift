@@ -215,7 +215,7 @@ struct OddOneView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .background { AppBackdrop() }
         .onAppear {
             loadGame()
             refreshAccess()
@@ -244,7 +244,7 @@ struct OddOneView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(GradientButtonStyle())
                 if !message.isEmpty {
                     Text(message)
                         .font(.subheadline)
@@ -274,26 +274,33 @@ struct OddOneView: View {
         .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(rowBackground(word, isImpostor: isImpostor),
-                    in: RoundedRectangle(cornerRadius: 14))
+                    in: RoundedRectangle(cornerRadius: 17))
         .overlay {
             if !dayState.decided && selected == word {
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 17)
+                    .strokeBorder(AppTheme.accentLight, lineWidth: 2)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 14))
+        .contentShape(RoundedRectangle(cornerRadius: 17))
         .onTapGesture {
             if !dayState.decided { selected = word }
         }
         .accessibilityLabel("Word \(word)")
     }
 
-    private func rowBackground(_ word: String, isImpostor: Bool) -> Color {
+    /// Row fills (modern revamp): on the reveal the group words
+    /// wear the green gradient and the impostor a soft red wash;
+    /// in play a selected row tints accent-light, the rest are
+    /// plain glass.
+    private func rowBackground(_ word: String, isImpostor: Bool) -> AnyShapeStyle {
         if dayState.decided {
-            return isImpostor ? Color.gray.opacity(0.15)
-                              : Color(red: 0.45, green: 0.62, blue: 0.47)
+            return isImpostor
+                ? AnyShapeStyle(Color(red: 0.94, green: 0.46, blue: 0.42).opacity(0.16))
+                : AnyShapeStyle(AppTheme.greenGradient)
         }
-        return selected == word ? Color.accentColor.opacity(0.18) : Color.gray.opacity(0.15)
+        return selected == word
+            ? AnyShapeStyle(AppTheme.accentLight.opacity(0.18))
+            : AnyShapeStyle(Color.white.opacity(0.06))
     }
 
     /// The reveal: outcome + points, the real connection, and the
@@ -333,10 +340,10 @@ struct OddOneView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(GradientButtonStyle())
         }
         .padding(16)
-        .glassSurface(cornerRadius: 16)
+        .glassSurface(cornerRadius: 22)
     }
 
     private var shareText: String {
