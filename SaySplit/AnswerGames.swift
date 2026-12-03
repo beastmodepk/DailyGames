@@ -161,8 +161,10 @@ enum AnswerMatcher {
 /// and the wide WordleSpecialKeyView submit key + ⌫ flanking the
 /// bottom letter row, exactly where Word Trio puts ENTER and ⌫.
 /// The submit key keeps each game's own label ("ENTER" in
-/// Word Trio, "✓" in both answer games) at the same size and in
-/// the same place. The answer
+/// Word Trio, "✓" in Rare Six, "Pass" in Draft Five — the
+/// Pass/Enter swap, 2026-12-02: Draft Five's ✓ moved up beside
+/// its display bar and Pass took the wide key) at the same size
+/// and in the same place. The answer
 /// games add ONE thing Word Trio doesn't need — the wide SPACE
 /// row underneath (answers are free text and often multi-word,
 /// "Fennec Fox", board-game titles) — drawn by this same
@@ -178,8 +180,9 @@ enum AnswerMatcher {
 /// over a void). No autocorrect or predictive bar exists on a
 /// custom keyboard — fine, and consistent with Word Trio.
 struct GameKeyboardView: View {
-    /// Submit key label: "ENTER" (Word Trio), "✓" (Draft Five
-    /// and Rare Six) — same key, same place, own word.
+    /// Submit key label: "ENTER" (Word Trio), "✓" (Rare Six),
+    /// "Pass" (Draft Five, carrying the pass action — the swap)
+    /// — same key, same place, own word.
     let submitTitle: String
     /// The answer games show the wide SPACE row; Word Trio doesn't.
     let showsSpaceRow: Bool
@@ -270,7 +273,8 @@ struct GameKeyboardView: View {
 /// bounded). All layout lives in GameKeyboardView.
 struct AnswerKeyboardView: View {
     @Binding var text: String
-    /// Submit key label: "✓" in both answer games.
+    /// Wide-key label: "✓" in Rare Six; "Pass" in Draft Five
+    /// (where the key carries the pass action — the swap).
     let submitTitle: String
     /// Passed through to the shared keyboard: Rare Six turns it
     /// on (its stage hands the keyboard the leftover height);

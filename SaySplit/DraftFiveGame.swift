@@ -326,13 +326,16 @@ struct DraftFiveView: View {
     }
 
     /// The answer entry, pinned at the bottom of the column: the
-    /// typed answer in a display bar (Pass beside it — it consumes
-    /// this round's pick while the House still takes its scheduled
-    /// pick, leaves a "Passed" slot in the lineup, and has no
-    /// limit), any refusal message, and the in-app custom keyboard
-    /// (AnswerKeyboardView — its submit key is a ✓ check, same
-    /// as Rare Six; the word DRAFT came off the key on the
-    /// user's order, 2026-12-02).
+    /// typed answer in a display bar with the ✓ SUBMIT button
+    /// beside it, any refusal message, and the in-app custom
+    /// keyboard — whose wide bottom-left key is PASS in this
+    /// game (the Pass/Enter swap, user's order, 2026-12-02:
+    /// the ✓ moved UP beside the display bar where the Pass
+    /// pill used to sit, and Pass took the wide key's place).
+    /// Pass consumes this round's pick while the House still
+    /// takes its scheduled pick, leaves a "Passed" slot in the
+    /// lineup, and has no limit. Rare Six is unchanged: its ✓
+    /// stays on the keyboard.
     /// No system TextField, no focus, no system keyboard: nothing
     /// here can shrink or scroll the game away (see the body).
     private var entrySection: some View {
@@ -348,10 +351,17 @@ struct DraftFiveView: View {
             VStack(spacing: 6) {
                 HStack(spacing: 8) {
                     AnswerDisplayBar(text: typed, placeholder: "Draft an answer")
-                    Button("Pass") { passRound() }
-                        .buttonStyle(.bordered)
+                    Button { submitPick() } label: {
+                        Image(systemName: "checkmark")
+                            .font(.title3.bold())
+                            .frame(width: 52, height: 52)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel("Submit pick")
                 }
-                AnswerKeyboardView(text: $typed, submitTitle: "✓") { submitPick() }
+                // The wide bottom-left key IS Pass here: the
+                // adapter's submit slot carries the pass action.
+                AnswerKeyboardView(text: $typed, submitTitle: "Pass") { passRound() }
             }
         }
     }

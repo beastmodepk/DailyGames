@@ -743,11 +743,15 @@ check("Display bar: no caret, no system-field chrome — a readout strip in the 
 df_body = swift_block(df_src, "var body: some View {")
 df_card = swift_block(df_src, "private var categoryCard")
 df_entry = swift_block(df_src, "private var entrySection")
-check("Draft Five entry: display bar + Pass beside it + custom keyboard with ✓ submit (same check as Rare Six — the DRAFT word came off the key on the user's order), below the board",
+check("Draft Five entry (Pass/Enter swap, user's order 2026-12-02): the ✓ SUBMIT button sits beside the display bar where Pass used to be, and the keyboard's wide bottom-left key reads Pass and carries the pass action; no Pass pill remains beside the bar",
       "AnswerDisplayBar(text: typed" in df_entry
-      and 'Button("Pass")' in df_entry
+      and "Button { submitPick() }" in df_entry
+      and 'Image(systemName: "checkmark")' in df_entry
+      and df_entry.index("AnswerDisplayBar(text: typed") < df_entry.index("Button { submitPick() }")
+      and 'Button("Pass")' not in df_entry
       and "AnswerKeyboardView(text: $typed" in df_entry
-      and 'submitTitle: "✓"' in df_entry
+      and 'submitTitle: "Pass") { passRound() }' in df_entry
+      and 'submitTitle: "✓"' not in df_entry
       and 'submitTitle: "DRAFT"' not in df_src
       and df_body.index("draftBoard") < df_body.index("entrySection"),
       "")
