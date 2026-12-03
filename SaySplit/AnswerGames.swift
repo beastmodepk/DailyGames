@@ -188,15 +188,19 @@ struct GameKeyboardView: View {
     let showsSpaceRow: Bool
     /// Flexible height (fix: one keyboard size, no dead gap,
     /// 2026-12-02 — "there is a gap in rare 6 above the menu and
-    /// the keyboard — fill that with keyboards"). Off (Word
-    /// Trio): the keyboard keeps its natural height and the
-    /// BOARD flexes around it. On (the answer games): the
-    /// keyboard is greedy — it takes whatever height its
-    /// container offers and grows its rows to fill it, never
-    /// below the natural metrics, so the keyboard block runs
-    /// from its anchor to just above the nav with no dead band
-    /// in any game, and the footprint (rows, widths, labels) is
-    /// identical everywhere.
+    /// the keyboard — fill that with keyboards"). Off: the
+    /// keyboard keeps its natural height (the blocked Pro Hard
+    /// board, inside its ScrollView). On: the keyboard is
+    /// greedy — it takes whatever height its container offers
+    /// and grows its rows to fill it, never below the natural
+    /// metrics, so the keyboard block runs from its anchor to
+    /// just above the nav with no dead band in any game, and
+    /// the footprint (rows, widths, labels) is identical
+    /// everywhere. Rare Six's stage hands it the leftover
+    /// height directly; Word Trio (2026-12-03) hands it the
+    /// exact height its board layout budgeted, so its keys grow
+    /// past the natural metrics with the room the pager fix
+    /// reclaimed.
     var flexibleHeight: Bool = false
     /// Per-letter key state: Word Trio passes its feedback states;
     /// the answer games pass nil for every letter.
@@ -213,9 +217,29 @@ struct GameKeyboardView: View {
             GeometryReader { geo in
                 rows(letterHeight: stretchedLetterHeight(available: geo.size.height),
                      spaceHeight: stretchedSpaceHeight(available: geo.size.height))
+                    .background { keyboardFrameReporter(letterHeight: stretchedLetterHeight(available: geo.size.height)) }
             }
         } else {
             rows(letterHeight: 54, spaceHeight: 48)
+                .background { keyboardFrameReporter(letterHeight: 54) }
+        }
+    }
+
+    /// Self-measurement for the layout tests (see LayoutMetrics in
+    /// ContentView.swift): report the keyboard's real global frame
+    /// and the letter-row height in use, so tests can MEASURE that
+    /// Word Trio's flexible-height keyboard actually grew past the
+    /// natural 54pt rows and that its bottom edge stays above the
+    /// MENU zone.
+    private func keyboardFrameReporter(letterHeight: CGFloat) -> some View {
+        GeometryReader { geo in
+            Color.clear
+                .onAppear {
+                    LayoutMetrics.reportKeyboard(frame: geo.frame(in: .global), letterHeight: letterHeight)
+                }
+                .onChange(of: geo.frame(in: .global)) { _, frame in
+                    LayoutMetrics.reportKeyboard(frame: frame, letterHeight: letterHeight)
+                }
         }
     }
 

@@ -69,6 +69,37 @@ import AuthenticationServices
 /// in-game state changes. The probe also now reports only when the
 /// insets actually change, so layout churn no longer writes state
 /// (and re-renders this scaffold) on every pass.
+///
+/// MEASURED DIAGNOSIS (2026-12-03, the "dates at the very top"
+/// fix that finally held): Build 421's pager still sat at a
+/// MEASURED 130pt from the top of the screen on the user's
+/// phone (both his Word Trio and Group Four screenshots, pixel-
+/// counted: the pager card's top edge is at pixel row 390 of
+/// 2868 = 130.0pt on a 440x956 screen) — against a safe-area
+/// top of 59pt, that is a 71pt gap, not the intended 6pt. The
+/// scaffold's own maths said 65pt (59 + 6), so a whole second
+/// safe-area inset (~65pt) was being added UNDERNEATH the
+/// scaffold's padding: the tab container insets each tab's
+/// content by the safe area before the scaffold's manual
+/// padding is applied, so the safe area was counted TWICE —
+/// once by the container, once by resolvedTopInset. (The
+/// "full-bleed" claim above, dating from the tab-pill era, is
+/// wrong on current iOS: with the manual padding removed the
+/// content would start at the safe-area top, not the screen
+/// top.) Build 421 only shrank the +24 constant to +6, which
+/// is why the pager barely moved. THE FIX: every tab's content
+/// now IGNORES the safe area (gameTabChrome below), so the
+/// container contributes NO inset and the scaffold's manual
+/// inset — resolved safe-area top + ChromeInsets.topGap — is
+/// the ONE AND ONLY inset; the pager lands at safe-area top +
+/// 6pt by construction. Seven Skies' tab ignores the safe area
+/// the same way (its internal placement already adds the
+/// scaffold's insets itself). This is verified by MEASUREMENT,
+/// not by the constants: LayoutMetrics (below) has the pager
+/// and the shared keyboard report their real global frames,
+/// and unit tests host the real scaffold at a real device size
+/// and assert the pager's measured minY sits within 8pt of the
+/// safe-area top in every game (see SaySplitTests).
 
 /// The ONE gap between the safe area and the top of every game
 /// screen (user's order, 2026-12-02: "bring the dates all the
@@ -82,6 +113,61 @@ import AuthenticationServices
 /// game leaving a gap above it.
 enum ChromeInsets {
     static let topGap: CGFloat = 6
+}
+
+/// Layout self-measurement (2026-12-03): the date pager and the
+/// shared keyboard report their REAL global frames here as they
+/// render, so the layout unit tests can MEASURE the pager's
+/// distance below the safe-area top (and Word Trio's grown key
+/// height / the keyboard's clearance above the MENU zone) in a
+/// real hosting window instead of trusting the inset constants —
+/// the constants were "right" in Build 421 while the pager sat
+/// 71pt too low. Written on the main thread during layout;
+/// tests reset it before each hosting.
+enum LayoutMetrics {
+    static var pagerMinY: CGFloat?
+    static var pagerSamples = 0
+    static var keyboardFrame: CGRect?
+    static var keyboardLetterHeight: CGFloat?
+    static var keyboardSamples = 0
+
+    static func reset() {
+        pagerMinY = nil
+        pagerSamples = 0
+        keyboardFrame = nil
+        keyboardLetterHeight = nil
+        keyboardSamples = 0
+    }
+
+    static func reportPager(minY: CGFloat) {
+        pagerMinY = minY
+        pagerSamples += 1
+    }
+
+    static func reportKeyboard(frame: CGRect, letterHeight: CGFloat) {
+        keyboardFrame = frame
+        keyboardLetterHeight = letterHeight
+        keyboardSamples += 1
+    }
+}
+
+extension View {
+    /// The scaffold's per-tab chrome (fix: dates at the very
+    /// top, 2026-12-03): the tab content IGNORES the safe area —
+    /// defeating the container's own safe-area inset of the tab
+    /// content, which used to stack UNDER the scaffold's manual
+    /// padding and count the safe area twice (see the measured
+    /// diagnosis in ContentView's header comment) — and then
+    /// takes the scaffold's resolved insets as manual padding,
+    /// the ONE AND ONLY inset. Every padded game tab goes
+    /// through this single helper so the treatment can never
+    /// drift per game; the layout tests measure through it too.
+    func gameTabChrome(top: CGFloat, bottom: CGFloat) -> some View {
+        self
+            .ignoresSafeArea(edges: [.top, .bottom])
+            .padding(.top, top)
+            .padding(.bottom, bottom)
+    }
 }
 
 struct ContentView: View {
@@ -238,8 +324,8 @@ struct ContentView: View {
             VStack(spacing: 0) {
             TabView(selection: $selectedTab) {
                 WordleView(selectedDate: $selectedDate)
-                    .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
-                    .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                    .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                   bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(.hidden, for: .tabBar)
                     .tag(Tab.wordTrio)
@@ -249,8 +335,8 @@ struct ContentView: View {
                 // placeholder tab. Word Trio and Account always show.
                 if gamePrefs.isEnabled(.groupFour) {
                     ConnectionsView(selectedDate: $selectedDate)
-                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
-                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                       bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.groupFour)
@@ -258,8 +344,8 @@ struct ContentView: View {
                 }
                 if gamePrefs.isEnabled(.draftFive) {
                     DraftFiveView(selectedDate: $selectedDate)
-                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
-                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                       bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.draftFive)
@@ -267,8 +353,8 @@ struct ContentView: View {
                 }
                 if gamePrefs.isEnabled(.rareSix) {
                     RareSixView(selectedDate: $selectedDate)
-                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
-                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                       bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.rareSix)
@@ -278,10 +364,15 @@ struct ContentView: View {
                     // Seven Skies is FULL-BLEED (user, 2026-12-02):
                     // the scaffold does NOT pad this tab — the sky
                     // runs edge to edge and the view places its own
-                    // chrome with the insets handed to it.
+                    // chrome with the insets handed to it. The tab
+                    // content ignores the safe area so the container
+                    // cannot push the view's origin down by a second
+                    // safe-area inset (the double-inset defect —
+                    // see the measured diagnosis in the header).
                     SevenSkiesView(selectedDate: $selectedDate,
                                    safeTopInset: resolvedSafeTop(geometryTop: proxy.safeAreaInsets.top),
                                    bottomInset: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom) + 68)
+                        .ignoresSafeArea(edges: [.top, .bottom])
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.rareSeven)
@@ -289,8 +380,8 @@ struct ContentView: View {
                 }
                 if gamePrefs.isEnabled(.oddOne) {
                     OddOneView(selectedDate: $selectedDate)
-                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
-                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                       bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.oddOne)
@@ -298,8 +389,8 @@ struct ContentView: View {
                 }
                 if gamePrefs.isEnabled(.twinTwo) {
                     TwinTwoView(selectedDate: $selectedDate)
-                        .padding(.top, resolvedTopInset(geometryTop: proxy.safeAreaInsets.top))
-                        .padding(.bottom, resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                       bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.twinTwo)
@@ -666,6 +757,17 @@ struct DatePagerView: View {
         .padding(.vertical, 6)
         .glassSurface(cornerRadius: 14)
         .padding(.horizontal, 12)
+        // Self-measurement for the layout tests (see LayoutMetrics):
+        // report the pager's real global top edge on every layout.
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { LayoutMetrics.reportPager(minY: geo.frame(in: .global).minY) }
+                    .onChange(of: geo.frame(in: .global)) { _, frame in
+                        LayoutMetrics.reportPager(minY: frame.minY)
+                    }
+            }
+        }
     }
 }
 
