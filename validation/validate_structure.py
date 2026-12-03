@@ -904,11 +904,13 @@ check("Rare Six: keyboard never clipped — the resolved list is sized from the 
       and _r6_list(5, 700, 190) == 153
       and _r6_list(3, 660, 190) == 113,
       "")
-check("Shared keyboard: flexible-height mode grows its rows past the natural metrics to fill the offered height; Word Trio keeps the natural-height default",
+check("Shared keyboard: flexible-height mode grows its rows past the natural metrics to fill the offered height; Word Trio grows its keyboard in that mode too (2026-12-03 — only the blocked Pro Hard board keeps the natural height)",
       "var flexibleHeight: Bool = false" in kb_shared
       and "GeometryReader { geo in" in kb_shared
       and "stretchedLetterHeight(available:" in kb_shared
       and "stretchedSpaceHeight(available:" in kb_shared
+      and "keyboardView(flexible: true)" in wv_src
+      and "keyboardView(flexible: false)" in wv_src
       and "var height: CGFloat = 54" in wv_src
       and "var height: CGFloat = 48" in kb_src,
       "")
@@ -1249,12 +1251,39 @@ check("Date headings aligned: every game root is full-height + TOP-anchored; Sev
 # Seven Skies' overlaid state column, so the shared pager is
 # the first thing under the status bar at the identical
 # position in every game, with no game leaving a gap above it.
+#
+# 2026-12-03 ROOT-CAUSE FIX: Build 421 still measured the
+# pager at 130pt from the screen top (pixel-counted from the
+# user's screenshots) against a 59pt safe-area top — the tab
+# container insets tab content by the safe area UNDER the
+# scaffold's manual padding, counting the safe area TWICE.
+# Every tab's content now goes through the ONE gameTabChrome
+# helper, which IGNORES the safe area (the container then
+# contributes no inset) and applies the resolved insets as the
+# only padding; Seven Skies' tab ignores it the same way. The
+# constant pins below are NOT the verification for this — the
+# verification is the MEASUREMENT tests (LayoutMetrics frame
+# reporters + hosting tests asserting the pager's measured
+# minY within 8pt of the safe-area top in every game), pinned
+# here so they can never be dropped silently.
 check("Date at the very top: one minimal shared top gap (ChromeInsets.topGap = 6) drives the scaffold inset for all four padded game tabs and Seven Skies' overlaid pager alike",
       "static let topGap: CGFloat = 6" in content_src
       and "resolvedSafeTop(geometryTop: geometryTop) + ChromeInsets.topGap" in content_src
       and content_src.count("resolvedTopInset(geometryTop: proxy.safeAreaInsets.top)") == 6
       and ".padding(.top, safeTopInset + ChromeInsets.topGap)" in swift_block(skies_src_full, "private var stateColumn")
       and "safeTopInset + 24" not in skies_src_full,
+      "")
+check("Date at the very top (2026-12-03 fix): every tab ignores the safe area via the ONE gameTabChrome helper (container inset defeated — no double-count), and MEASUREMENT tests pin the pager's real frame in every game",
+      "func gameTabChrome(top: CGFloat, bottom: CGFloat)" in content_src
+      and content_src.count(".gameTabChrome(top:") == 6
+      and ".ignoresSafeArea(edges: [.top, .bottom])" in swift_block(content_src, "func gameTabChrome")
+      and "enum LayoutMetrics" in content_src
+      and "LayoutMetrics.reportPager(minY:" in content_src
+      and "LayoutMetrics.reportKeyboard(frame:" in kb_src
+      and "func testLayoutPagerAtTopInFullScaffold" in tests_src
+      and "func testLayoutPagerAtTopInEveryGame" in tests_src
+      and "func testLayoutSevenSkiesPagerAtTop" in tests_src
+      and "func testLayoutWordTrioKeyboardGrownAndAboveNav" in tests_src,
       "")
 
 # Word Trio board is HEIGHT-sized (user screenshot, 2026-12-02:
@@ -1263,14 +1292,19 @@ check("Date at the very top: one minimal shared top gap (ChromeInsets.topGap = 6
 # box: width-only tiles made a ~404pt board, the spacers
 # bottomed out, and the fixed column spilled past the tab's
 # frame under the dock). The board+status+keyboard group now
-# lives in a height-bounded GeometryReader region, the tiles
-# derive from the available HEIGHT (boardTileSide, capped by
-# the width size), the status line is a reserved fixed slot,
-# and the group is bottom-anchored — the keyboard's bottom
-# edge is the region's bottom edge by construction.
-check("Word Trio: tiles derive from the available HEIGHT (boardTileSide) in a bounded region; reserved status slot; no width-only flexible grid remains",
-      "boardTileSide(availableWidth:" in wordle_src_full
-      and "gameGroup(tileSide: boardTileSide(availableWidth: geo.size.width" in wordle_src_full
+# lives in a height-bounded GeometryReader region, the layout
+# derives from the available HEIGHT (boardLayout), the status
+# line is a reserved fixed slot, and the group is
+# bottom-anchored — the keyboard's bottom edge is the region's
+# bottom edge by construction. 2026-12-03: boardLayout also
+# budgets the KEYBOARD's growth (rows up to 68pt, tiles keep a
+# 40pt floor, tiles take any room left) — the space the pager
+# fix reclaimed is spent on bigger keys, per the user's order.
+check("Word Trio: layout derives from the available HEIGHT (boardLayout) in a bounded region — keyboard grows first (flexible-height, up to 68pt rows), tiles take the rest; reserved status slot; no width-only flexible grid remains",
+      "boardLayout(availableWidth:" in wordle_src_full
+      and "gameGroup(tileSide: layout.tileSide" in wordle_src_full
+      and "keyboardHeight: layout.keyboardHeight" in wordle_src_full
+      and "3 * 68 + 14" in wordle_src_full
       and "LazyVGrid" not in wordle_src_full
       and ".frame(height: 24)" in wordle_src_full
       and "cell(row: row, col: col, tileSide: tileSide)" in wordle_src_full,

@@ -1314,4 +1314,181 @@ final class SaySplitTests: XCTestCase {
         XCTAssertEqual(ProHardBank.answers.first, "JAZZY")
         XCTAssertEqual(ProHardBank.answers.last, "AVIAN")
     }
+
+    // MARK: - Layout MEASUREMENT (2026-12-03): the date at the very top, proven
+
+    /// The pager-at-the-top fix is verified by MEASUREMENT, not by
+    /// the inset constants (Build 421's constants were "right" while
+    /// the pager sat a measured 71pt too low — the tab container
+    /// insets tab content by the safe area UNDER the scaffold's
+    /// manual padding, counting the safe area twice). These tests
+    /// host the real views in a real window on the test device
+    /// (real size, real safe areas), let the pager's and keyboard's
+    /// own frame reporters (LayoutMetrics) fire, and assert the
+    /// MEASURED frames: the pager's top edge within 8pt of the
+    /// safe-area top in every game, and Word Trio's keyboard grown
+    /// past the standard 54pt rows with its bottom edge above the
+    /// MENU zone.
+
+    /// Borrows a throwaway account namespace for the duration of a
+    /// layout test (fresh free-games pool, so no earlier test can
+    /// have locked the hosted games), restoring the previous
+    /// account afterwards. Returns the restore closure.
+    private func borrowLayoutAccount() -> () -> Void {
+        let d = UserDefaults.standard
+        let previous = d.string(forKey: "auth.accountId")
+        d.set("layout-measurement", forKey: "auth.accountId")
+        return {
+            if let previous {
+                d.set(previous, forKey: "auth.accountId")
+            } else {
+                d.removeObject(forKey: "auth.accountId")
+            }
+        }
+    }
+
+    /// Hosts `build`'s view in a real window attached to the app's
+    /// window scene (real device size, real safe areas), passing
+    /// the window's measured safe-area insets to the builder (the
+    /// scaffold replica needs them), pumps the run loop until the
+    /// layout reporters have fired, and returns the window.
+    private func hostForLayout<V: View>(_ build: (CGFloat, CGFloat) -> V) -> UIWindow? {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).first else { return nil }
+        let window = UIWindow(windowScene: scene)
+        window.frame = scene.coordinateSpace.bounds
+        window.rootViewController = UIHostingController(rootView: Color.clear)
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        let top = window.safeAreaInsets.top
+        let bottom = window.safeAreaInsets.bottom
+        window.rootViewController = UIHostingController(rootView: build(top, bottom))
+        let deadline = Date(timeIntervalSinceNow: 3.0)
+        var settled = Date(timeIntervalSinceNow: 0.4)
+        while Date() < deadline {
+            RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+            window.layoutIfNeeded()
+            if LayoutMetrics.pagerSamples > 0 && Date() > settled { break }
+            if LayoutMetrics.pagerSamples == 0 { settled = Date(timeIntervalSinceNow: 0.4) }
+        }
+        window.layoutIfNeeded()
+        return window
+    }
+
+    private func assertPagerAtTop(_ window: UIWindow, _ label: String,
+                                  file: StaticString = #filePath, line: UInt = #line) {
+        let safeTop = window.safeAreaInsets.top
+        XCTAssertGreaterThan(safeTop, 0, "\(label): test window must have a real safe area", file: file, line: line)
+        XCTAssertGreaterThan(LayoutMetrics.pagerSamples, 0, "\(label): the pager never reported its frame", file: file, line: line)
+        guard let minY = LayoutMetrics.pagerMinY else {
+            XCTFail("\(label): no pager frame reported", file: file, line: line)
+            return
+        }
+        let gap = minY - safeTop
+        XCTAssertGreaterThanOrEqual(gap, -1, "\(label): pager overlaps the status area (gap \(gap))", file: file, line: line)
+        XCTAssertLessThanOrEqual(gap, 8, "\(label): pager sits \(gap)pt below the safe-area top — the date must be all the way up", file: file, line: line)
+    }
+
+    func testLayoutPagerAtTopInFullScaffold() {
+        let restore = borrowLayoutAccount()
+        defer { restore() }
+        LayoutMetrics.reset()
+        let auth = AuthManager()
+        guard let window = hostForLayout({ _, _ in
+            ContentView().environmentObject(auth)
+        }) else { XCTFail("no window scene to host in"); return }
+        assertPagerAtTop(window, "full scaffold (Word Trio)")
+        // Word Trio is the scaffold's default tab: its keyboard must
+        // be the GROWN one, ending above the MENU bar's zone (the
+        // bar is 6 + 56 + safeBottom + 4 tall, in the layout under
+        // the TabView).
+        XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0, "the keyboard never reported its frame")
+        if let height = LayoutMetrics.keyboardLetterHeight {
+            XCTAssertGreaterThan(height, 54, "Word Trio key height \(height) did not grow past the standard 54")
+        } else {
+            XCTFail("no keyboard letter height reported")
+        }
+        if let frame = LayoutMetrics.keyboardFrame {
+            let menuZoneTop = window.frame.height - (66 + window.safeAreaInsets.bottom)
+            XCTAssertLessThanOrEqual(frame.maxY, menuZoneTop + 1,
+                                     "keyboard bottom \(frame.maxY) reaches into the MENU zone (top \(menuZoneTop))")
+        } else {
+            XCTFail("no keyboard frame reported")
+        }
+    }
+
+    func testLayoutPagerAtTopInEveryGame() {
+        let restore = borrowLayoutAccount()
+        defer { restore() }
+        let today = GameCalendar.today
+        let games: [(String, AnyView)] = [
+            ("Word Trio", AnyView(WordleView(selectedDate: .constant(today)))),
+            ("Group Four", AnyView(ConnectionsView(selectedDate: .constant(today)))),
+            ("Draft Five", AnyView(DraftFiveView(selectedDate: .constant(today)))),
+            ("Rare Six", AnyView(RareSixView(selectedDate: .constant(today)))),
+            ("Odd One", AnyView(OddOneView(selectedDate: .constant(today)))),
+            ("Twin Two", AnyView(TwinTwoView(selectedDate: .constant(today)))),
+        ]
+        for (name, game) in games {
+            LayoutMetrics.reset()
+            guard let window = hostForLayout({ top, bottom in
+                TabView {
+                    game
+                        .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
+                        .toolbar(.hidden, for: .tabBar)
+                }
+            }) else { XCTFail("\(name): no window scene to host in"); continue }
+            assertPagerAtTop(window, name)
+        }
+    }
+
+    func testLayoutSevenSkiesPagerAtTop() {
+        let restore = borrowLayoutAccount()
+        defer { restore() }
+        LayoutMetrics.reset()
+        let today = GameCalendar.today
+        guard let window = hostForLayout({ top, bottom in
+            TabView {
+                SevenSkiesView(selectedDate: .constant(today),
+                               safeTopInset: top,
+                               bottomInset: bottom + 10 + 68)
+                    .ignoresSafeArea(edges: [.top, .bottom])
+                    .toolbar(.hidden, for: .tabBar)
+            }
+        }) else { XCTFail("no window scene to host in"); return }
+        assertPagerAtTop(window, "Seven Skies")
+    }
+
+    func testLayoutWordTrioKeyboardGrownAndAboveNav() {
+        let restore = borrowLayoutAccount()
+        defer { restore() }
+        LayoutMetrics.reset()
+        let today = GameCalendar.today
+        guard let window = hostForLayout({ top, bottom in
+            VStack(spacing: 0) {
+                TabView {
+                    WordleView(selectedDate: .constant(today))
+                        .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
+                        .toolbar(.hidden, for: .tabBar)
+                }
+                // The MENU bar's footprint, as in the real scaffold:
+                // the keyboard must end above this zone.
+                Color.clear.frame(height: 66 + bottom)
+            }
+        }) else { XCTFail("no window scene to host in"); return }
+        XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0, "the keyboard never reported its frame")
+        if let height = LayoutMetrics.keyboardLetterHeight {
+            XCTAssertGreaterThan(height, 54, "Word Trio key height \(height) did not grow past the standard 54")
+        } else {
+            XCTFail("no keyboard letter height reported")
+        }
+        if let frame = LayoutMetrics.keyboardFrame {
+            let navZoneTop = window.frame.height - (66 + window.safeAreaInsets.bottom)
+            XCTAssertLessThanOrEqual(frame.maxY, navZoneTop + 1,
+                                     "keyboard bottom \(frame.maxY) reaches into the nav zone (top \(navZoneTop))")
+            XCTAssertGreaterThan(frame.height, 176, "keyboard height \(frame.height) did not grow past the natural 176")
+        } else {
+            XCTFail("no keyboard frame reported")
+        }
+    }
 }
