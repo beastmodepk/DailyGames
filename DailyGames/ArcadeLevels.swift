@@ -27,18 +27,19 @@ import Foundation
 //                    more frequent as the level rises; level 8's
 //                    multiset is exactly the classic
 //                    [40, 40, 60, 60, 85, 85, 100].
-//   Rooftop Runner — a fixed course seed + generator ranges
-//                    (gap roll, roof-step half-range, spike
-//                    threshold, stair threshold) that widen with
-//                    the level but NEVER exceed the date-course
-//                    generator's proven envelope (gap 3.0...5.4 m,
-//                    step ±1.5 m, spikes on 40% of roofs, stairs
-//                    on ~30% of transitions) — so the stress
-//                    bed's per-transition bot proof for the
-//                    widest settings covers every level. Every
-//                    stair tread rises at most 0.8 m, under even
-//                    level 1's step cap, so the chained rises
-//                    stay inside the same proof.
+//   Rooftop Runner — a hand-authored TILE LEVEL per bank slot
+//                    (platformer rebuild, 2026-12-04: the seeded
+//                    stair-roof generator is RETIRED — levels are
+//                    data now, tile strings in RooftopRunnerGame
+//                    .swift, interpreted by the platformer
+//                    engine). The spec carries only the level's
+//                    THEME (1-5 Rooftop Heights day, 6-10 Skyline
+//                    Caverns dusk, 11-15 Penthouse Storm night)
+//                    and its countdown; length, gaps and enemy
+//                    density escalate inside the authored data.
+//                    The stress bed's bot plays all 15 authored
+//                    levels through the real physics and proves
+//                    every one completable.
 //   Stack Tower    — a config tuple: starting width narrows
 //                    (1.00 -> 0.72), base slide speed rises
 //                    (0.90 -> 1.32 u/s), the per-floor speed
@@ -71,24 +72,39 @@ struct SevenSkiesLevelSpec: Equatable {
     var rareCount: Int { specialTiers.filter { $0 >= 85 }.count }
 }
 
-/// One Rooftop Runner level: the course seed plus the
-/// generator's difficulty ranges for this level. All ranges are
-/// in the generator's own units (tenths of a metre for the gap
-/// and step rolls) and stay inside the proven envelope.
+/// The three Rooftop Runner stage themes (platformer
+/// rebuild, 2026-12-04). The theme drives the SpriteKit
+/// scene's palette, backdrop and decorations; the tile data
+/// itself is theme-free (the same legend in every stage).
+enum RooftopTheme: Equatable {
+    /// Levels 1-5: day overworld above the rooftops.
+    case heights
+    /// Levels 6-10: the under-roof service level at dusk.
+    case caverns
+    /// Levels 11-15: the night hazard stage, storm rolling in.
+    case storm
+
+    /// Player-facing stage name (briefing + results).
+    var displayName: String {
+        switch self {
+        case .heights: return "Rooftop Heights"
+        case .caverns: return "Skyline Caverns"
+        case .storm: return "Penthouse Storm"
+        }
+    }
+}
+
+/// One Rooftop Runner level: its theme band and its
+/// countdown. The layout itself is authored tile data in
+/// RooftopRunnerGame.swift (RooftopLevels) — the spec never
+/// carries geometry, so a new stage is new data, not new code.
 struct RooftopLevelSpec: Equatable {
     let level: Int
-    let seed: Int
-    /// Gap roll: gap = 3.0 + randBelow(gapRoll)/10 metres.
-    let gapRoll: Int
-    /// Roof-step half-range in tenths: step = randBelow(2*stepHalf+1) - stepHalf.
-    let stepHalf: Int
-    /// A roof carries spikes iff randBelow(10) < spikeThreshold.
-    let spikeThreshold: Int
-    /// A transition becomes a stair run iff randBelow(10) <
-    /// stairThreshold (variety upgrade, 2026-12-04): gap ->
-    /// 2...3 treads of 0.4...0.8 m chained rises -> gap, the
-    /// total rise possibly exceeding the single-step cap.
-    let stairThreshold: Int
+    let theme: RooftopTheme
+    /// Stage countdown in seconds: reach the flagpole before
+    /// it expires (expiry costs a life). Grows with the level
+    /// because the authored stages grow longer.
+    let timeLimit: Int
 }
 
 /// One Stack Tower level: the pure-logic config for a run.
@@ -139,23 +155,14 @@ enum ArcadeLevels {
 
     // MARK: Rooftop Runner
 
-    /// Gaps widen 3.0...4.2 m -> the full proven 3.0...5.4 m,
-    /// roof steps ±0.9 m -> the full proven ±1.5 m, spike
-    /// frequency 20% -> the proven 40%, and stair runs grow
-    /// from ~10% of transitions to the classic ~30% (variety
-    /// upgrade, 2026-12-04 — more frequent elevation changes
-    /// at higher levels). Level 15 IS the widest date-course
-    /// setting; no level ever exceeds it.
+    /// Themes band by five (1-5 Heights, 6-10 Caverns,
+    /// 11-15 Storm) and the countdown grows 6 s per level
+    /// (156 s -> 240 s) because the authored stages grow
+    /// longer (112 -> 192 tiles) and denser as they rise.
     static func rooftopLevel(_ level: Int) -> RooftopLevelSpec {
         let l = min(max(level, 1), levelCount)
-        let span = levelCount - 1
-        return RooftopLevelSpec(
-            level: l,
-            seed: Int(SeededShuffle.fnv1a("rooftop-level-\(l)")),
-            gapRoll: 13 + (l - 1) * 12 / span,
-            stepHalf: 9 + (l - 1) * 6 / span,
-            spikeThreshold: 2 + (l - 1) * 2 / span,
-            stairThreshold: 1 + (l - 1) * 2 / span)
+        let theme: RooftopTheme = l <= 5 ? .heights : (l <= 10 ? .caverns : .storm)
+        return RooftopLevelSpec(level: l, theme: theme, timeLimit: 150 + 6 * l)
     }
 
     // MARK: Stack Tower

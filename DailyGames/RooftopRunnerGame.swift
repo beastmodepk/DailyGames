@@ -1,579 +1,1090 @@
 import SwiftUI
+import SpriteKit
+import GameController
+import UIKit
 
-// Rooftop Runner — the Arcade one-tap side-scroller.
+// Rooftop Runner — the Arcade platformer (REBUILT 2026-12-04
+// at the user's order: a classic side-scrolling platformer in
+// the Super Mario Bros. mould — original art and code
+// throughout, no Nintendo IP — with the rooftop-runner theme
+// kept: a person running and jumping across the city's roofs).
 //
-// The runner auto-runs across a skyline of rooftops: buildings of
-// varying heights, lit windows, and gaps between them. One tap =
-// jump; a tap mid-air = double jump (at most 2 jumps per airborne
-// stretch). Red dots (coins) float in arcs over the gaps — flying
-// through one collects it (+25). Spikes on a roof end the run;
-// falling into a gap ends the run.
+// THE OLD GAME IS RETIRED: the one-tap leap-between-roofs
+// runner (seeded stair-roof course generator v2, double jump,
+// score = metres + 25 per red dot) is REPLACED wholesale by
+// this platformer. The generator, its buildings/steps/kinds
+// and the distance metric are gone — honestly retired, not
+// renamed: a run's score is now the platformer score below,
+// and an old-format stored RooftopRun simply no longer
+// decodes (load() reads it as no record, the same as a day
+// never played).
 //
-// SAME COURSE FOR EVERYONE — RETIRED 2026-12-04 (the user's
-// level bank order): the course used to be deterministic from
-// the date via ONE seeded generator. A run now runs a BANK
-// LEVEL's course (ArcadeLevels): the level's fixed seed and its
-// ramped ranges through the SAME generator core, dealt fresh
-// every play by the per-account rotation — a new course every
-// run instead of the same one all day. The date path survives
-// below (the classic settings at full width), and the generator
-// is implemented identically here (Swift) and in the Python
-// reference in validation/stress_rooftop_runner.py; the stress
-// bed pins the generation invariants and the physics over 5,000
-// date seeds, plus the 15 level courses exactly.
+// THE GAME: run right across a hand-authored tile stage to
+// the flagpole before the countdown ends. Momentum movement
+// (acceleration, skid, a SPRINT button that raises top
+// speed), variable-height jumps (tap = hop, hold = high arc,
+// jump cut on release), coyote time and jump buffering.
+// Hit supply crates from below: coin crates pay a coin, star
+// crates release a power-up that walks out for the taking.
+// Loose-tile bricks bounce in Small state and BREAK in Super
+// state. Pigeons patrol the roofs, maintenance drones patrol
+// the air: stomp either from above (+200), touch one from
+// the side and it costs a power step — or the run's life in
+// Small state. Power states: Small -> Super (taller, breaks
+// bricks, one-hit buffer) -> Bolt (the FIRE button throws
+// bouncing bolts that defeat enemies). 100 coins = 1 extra
+// life; 3 lives per run; a death restarts the stage at its
+// spawn with the countdown reset (coins and blocks already
+// collected stay collected); running out of time costs a
+// life the same way. Reaching the flagpole banks a time
+// bonus (10 pts per second left) and ends the run.
 //
-// GENERATOR SPEC (v2 — the variety & challenge upgrade,
-// 2026-12-04, the user's order: "different types of buildings
-// and longer roof, shorter roof, stairs maybe to go up etc"):
-// PRNG LCG, state = (1664525*state + 1013904223) mod 2^32,
-// seeded with dayNumber (date path) or the level's seed (bank
-// path); randBelow(n) advances once and returns state % n. All
-// course geometry is generated in integer TENTHS of a metre
-// (then divided by 10) so Swift and the Python reference agree
-// exactly. The ranges below are the CLASSIC (widest) settings;
-// a bank level narrows the gap roll, the roof-step roll, the
-// spike threshold and the stair threshold (see
-// ArcadeLevels.rooftopLevel) but never exceeds them. 40
-// buildings per course:
-//   building 0 — the safe start: startX 0, width 18.0, roofY 8.0,
-//     plain kind, no spikes, no rolls consumed.
-//   building i (1...39) — rolls consumed in THIS order:
-//     kind roll = randBelow(5): 0 plain, 1 water tower,
-//       2 antenna, 3 AC unit, 4 billboard — the building's
-//       silhouette in the scene (scenery only, see the kind).
-//     elevation: mode roll = randBelow(10); a STAIR candidate
-//       iff roll < stairThreshold (classic 3). A candidate
-//       rolls direction (randBelow(2): 0 = up, 1 = down),
-//       tread count 2 + randBelow(2) (2...3), and per tread a
-//       rise of 4 + randBelow(5) tenths (0.4...0.8 m) and a
-//       width of 22 + randBelow(9) tenths (2.2...3.0 m). The
-//       stair STANDS iff the final roof (prev +/- total rise)
-//       stays inside 4.0...14.0 m; otherwise the transition
-//       falls back to a plain step (the rolls stay consumed).
-//     gaps: a stair transition rolls TWO gaps (one onto the
-//       first tread, one off the last tread onto the roof),
-//       each 30 + randBelow(gapRoll) tenths (classic
-//       3.0...5.4 m); a plain transition rolls ONE gap and the
-//       classic roof step: roofYTenths = clamp(prev +
-//       randBelow(2*stepHalf+1) - stepHalf, 40, 140).
-//     width: band roll = randBelow(100) — short roofs
-//       (roll < 25): 50 + randBelow(31) tenths (5.0...8.0 m);
-//       medium (roll < 75): 90 + randBelow(71) (9.0...16.0 m,
-//       the classic band); long: 170 + randBelow(51)
-//       (17.0...22.0 m).
-//     spike roll  = randBelow(10); a spike exists iff
-//       roll < spikeThreshold AND widthTenths >= 90 (a shorter
-//       roof cannot hold a spike with the guaranteed clearances,
-//       so short roofs never carry one)
-//       spikeWidthTenths  = 9 + randBelow(7)      (0.9...1.5 m)
-//       spikeOffsetTenths = 25 + randBelow(maxOffset - 25 + 1),
-//         where maxOffset = widthTenths - spikeWidthTenths - 50
-//         (the spike keeps >= 2.5 m of clear roof on both sides)
-//     coins over the gap BEFORE this building (for a stair,
-//       over the FIRST gap — the leap onto the staircase):
-//       3 + randBelow(3) coins (3...5) spaced evenly across
-//       the gap on a sine arc peaking 1.2 + 1.6 m above the
-//       higher of the two surfaces it joins; every 6th coin
-//       of the course (global index % 6 == 5) is a bonus coin,
-//       drawn dotted gold — same 25 pts, only the clothes differ.
+// LEVELS ARE DATA: 15 authored stages as tile strings (the
+// legend is on RooftopLevels below), interpreted by the
+// engine — a new stage needs new strings, never engine
+// changes. The bank maps onto the EXISTING 15-level rotation
+// (ArcadeLevels): levels 1-5 "Rooftop Heights" (day), 6-10
+// "Skyline Caverns" (the dusk under-roof service level),
+// 11-15 "Penthouse Storm" (night hazard stage); length,
+// gaps and enemy density escalate inside each theme. The
+// rotation wrapper is untouched: shuffled blocks, no repeat
+// until all 15 are dealt, per-account persistence, a fresh
+// draw on EVERY completed run.
 //
-// TRAVERSABILITY (pinned by the invariants tests and the
-// stress bed's per-transition bot): every SEGMENT of a
-// transition sits inside the proven jump envelope — each gap
-// is 3.0...maxGap like a plain transition, each individual
-// rise (plain step, single stair tread, or the hop off the
-// last tread onto the roof) is at most the level's step cap,
-// and stair treads cap at 0.8 m, under every level's step cap.
-// A stair's TOTAL rise (up to 3 x 0.8 = 2.4 m) may exceed the
-// single-step cap precisely because it is climbed in chained
-// rises, each one provably crossable; consecutive buildings
-// may therefore differ by more than the step cap ONLY when a
-// stair run stands between them. Treads are contiguous (each
-// starts exactly where the previous one ends), so the run up
-// or down a staircase is grounded running between two ordinary
-// gap jumps.
+// LANDSCAPE: while this game is on screen the app plays in
+// landscape; leaving returns the app to portrait (the
+// OrientationLock + app-delegate hook — no global plist
+// change, every other screen stays portrait-locked).
 //
-// PHYSICS (RooftopPhysics — mirrored numerically by the stress
-// bed): run speed 9.0 m/s, gravity -30.0 m/s^2, jump velocity
-// 11.0 m/s, double-jump velocity 10.0 m/s. A double jump from the
-// edge carries ~9.7 m to a roof 1.5 m higher, against a maximum
-// generated gap of 5.4 m — every gap is crossable with margin,
-// which the stress bed's perfect-play bot proves per transition.
+// CONTROLS: virtual left/right pad bottom-left, JUMP and
+// SPRINT/FIRE buttons bottom-right (hold-buttons), haptics
+// on jump / stomp / block hits; an MFi controller works too
+// (d-pad or stick to move, A jumps, B/X is the sprint/fire
+// button) whenever one is connected.
 //
-// SCORING & RECORDING: score = distance in whole metres (1 pt
-// per metre) + 25 per dot collected. Mirroring Seven Skies
-// EXACTLY: exactly 3 runs a day (the shared ArcadeAttemptStore
-// HARD CAP, 2026-12-04) — a run may only start by claiming one
-// of the day's 3 slots, every completed run is recorded, and
-// the day's BEST recorded run is the stored one — the
-// game+date counts once in the shared 20-free-games pool via
-// PremiumAccess however many of the 3 slots are used, the
-// personal best is the best RECORDED score, and a new best
-// earns its own history row. When the 3 are used the day is
-// done: no fourth run can start. A run is a "win" for
-// history when it reaches RooftopScoring.winThreshold (500 pts).
-//
-// INTEGRATION NOTE: this file references two cases the
-// integrator adds alongside it — PlayedGame.rooftopRunner
-// (WordGame.swift) and ReminderGame.rooftopRunner
-// (Reminders.swift) — exactly as Seven Skies uses .rareSeven.
-//
-// FULL SCREEN (2026-12-04, the user's order from a TestFlight
-// screenshot): the run used to sit in a 340pt dotted box in the
-// top ~40% of the screen, dead black below it, taps registering
-// only inside the box. The scene is now FULL-BLEED in every
-// state — the skyline paints the whole screen area edge to
-// edge, the date pager / HUD / bottom bar float over it, and a
-// tap anywhere on the scene jumps — the Seven Skies treatment,
-// mirrored. The scaffold still pads this tab (gameTabChrome),
-// so the scene layer paints on an oversized, offset canvas
-// whose overflow covers the scaffold's inset zones (under the
-// status bar, behind the bottom bar) while every gameplay
-// anchor is computed in the tab's own frame, so the rendering
-// is identical whether or not the overflow is clipped by the
-// tab container. Speeds, physics, course generation, scoring
-// and the recording model are UNCHANGED.
+// RECORDING (unchanged rules, the user's 2026-12-04 orders):
+// exactly 3 runs a day through the shared ArcadeAttemptStore
+// HARD CAP — a run may only start by claiming one of the
+// day's 3 slots, every completed run is recorded, the day's
+// BEST recorded run is the stored one, the game+date counts
+// once in the shared 20-free-games pool via PremiumAccess,
+// the personal best is the best recorded score, and a new
+// best earns its own history row. When the 3 are used the
+// day is done: no fourth run can start. A run is a "win"
+// for history when it reaches the flagpole.
 
 // MARK: - Physics & scoring constants
 
-/// The one set of physics/scoring constants for the game. The
-/// Python stress bed mirrors these numbers exactly; change them
-/// in both places or not at all.
+/// The one set of physics/scoring constants for the game,
+/// in TILE units (1 tile = 1 unit) at a fixed 60 Hz step.
+/// The Python reference in validation/stress_rooftop_runner.py
+/// mirrors these numbers and the engine's tick order exactly;
+/// change them in both places or not at all.
 enum RooftopPhysics {
-    /// Horizontal auto-run speed, metres per second.
-    static let runSpeed: Double = 9.0
-    /// Gravity, metres per second squared (signed: downward).
-    static let gravity: Double = -30.0
-    /// Take-off velocity of the first jump, m/s.
-    static let jumpVelocity: Double = 11.0
-    /// Take-off velocity of the mid-air double jump, m/s.
-    static let doubleJumpVelocity: Double = 10.0
-    /// Max jumps per airborne stretch (jump + double jump).
-    static let maxJumps = 2
-    /// Height of a spike cluster, metres — running (or landing)
-    /// into this band above a spiked roof ends the run.
-    static let spikeHeight: Double = 1.0
-    /// The runner's centre height above its feet, for coin reach.
-    static let runnerCentreHeight: Double = 0.9
-    /// Coin collection radius, metres (centre to centre).
-    static let coinRadius: Double = 1.15
-    /// A run ends as a fall once the feet drop below this y.
-    static let fallDeathY: Double = -2.0
-    /// Where the runner starts on the first roof, metres.
-    static let startX: Double = 2.0
+    static let gravity: Double = 52.0
+    static let jumpVelocity: Double = 20.5
+    /// Releasing jump early clamps the rise to this velocity.
+    static let jumpCutVelocity: Double = 7.0
+    static let walkSpeed: Double = 5.0
+    static let sprintSpeed: Double = 8.0
+    static let groundAccel: Double = 46.0
+    static let groundDecel: Double = 60.0
+    static let skidDecel: Double = 70.0
+    static let airAccel: Double = 32.0
+    static let airDecel: Double = 10.0
+    static let maxFallSpeed: Double = 26.0
+    static let coyoteTime: Double = 0.10
+    static let jumpBufferTime: Double = 0.10
+    static let playerWidth: Double = 0.8
+    static let smallHeight: Double = 0.9
+    static let bigHeight: Double = 1.8
+    static let stompBounce: Double = 11.0
+    static let stompBounceHigh: Double = 17.0
+    static let pigeonSpeed: Double = 1.2
+    static let droneSpeed: Double = 1.7
+    static let dronePatrolRange: Double = 3.0
+    static let droneBobAmplitude: Double = 0.35
+    static let projectileSpeed: Double = 8.5
+    static let projectileGravity: Double = 30.0
+    static let projectileBounce: Double = 6.0
+    static let fireCooldown: Double = 0.35
+    static let maxProjectiles = 2
+    static let damageInvincible: Double = 1.5
+    static let respawnInvincible: Double = 2.0
+    static let startLives = 3
+    /// A fall below this y costs a life.
+    static let killY: Double = -3.0
+    /// Enemies wake when the runner comes within this range.
+    static let enemyActivationRange: Double = 17.0
+    static let itemSpeed: Double = 2.2
+    /// The fixed simulation step (seconds).
+    static let fixedStep: Double = 1.0 / 60.0
 }
 
 enum RooftopScoring {
-    /// Points per dot (coin) collected.
-    static let coinPoints = 25
-    /// The history "won" bar: a recorded run at or above this
-    /// score counts as a win.
-    static let winThreshold = 500
+    static let coinPoints = 100
+    static let enemyPoints = 200
+    static let brickPoints = 50
+    static let powerPoints = 500
+    /// Flagpole bonus per whole second left on the countdown.
+    static let timeBonusPerSecond = 10
+    /// Coins that convert into one extra life.
+    static let coinsPerExtraLife = 100
+}
 
-    /// The score formula — the ONLY place it is computed, so the
-    /// HUD, the record and the stress bed can never disagree:
-    /// whole metres run + 25 per dot.
-    static func score(distanceMetres: Double, dots: Int) -> Int {
-        max(0, Int(distanceMetres)) + coinPoints * dots
+// MARK: - Power state
+
+/// The runner's power state: Small (one hit is fatal) ->
+/// Super (taller, breaks loose-tile bricks, one buffer hit)
+/// -> Bolt (Super plus the FIRE button's bouncing bolts).
+/// A hit steps the state DOWN one rung (with a brief
+/// invincibility); a power-up steps it UP one rung.
+enum RooftopPowerState: Int, Equatable {
+    case small = 0
+    case superForm = 1
+    case bolt = 2
+
+    /// Collision height in tiles for this state.
+    var height: Double {
+        self == .small ? RooftopPhysics.smallHeight : RooftopPhysics.bigHeight
+    }
+
+    mutating func powerUp() {
+        self = RooftopPowerState(rawValue: min(rawValue + 1, RooftopPowerState.bolt.rawValue)) ?? .bolt
+    }
+
+    mutating func stepDown() {
+        self = RooftopPowerState(rawValue: max(rawValue - 1, RooftopPowerState.small.rawValue)) ?? .small
     }
 }
 
-// MARK: - Course model
+// MARK: - Level data (tile strings)
 
-/// A building's silhouette in the scene (variety upgrade,
-/// 2026-12-04). Assigned deterministically by the course seed
-/// (one randBelow(5) roll per building; building 0 is always
-/// plain). VISUAL ONLY: the roof line, the spike placement and
-/// the physics never read the kind — the furniture is drawn
-/// behind the runner's plane, set on the roof, and carries no
-/// hitbox; the only obstacles in the game remain the spikes.
-enum RooftopBuildingKind: Equatable {
-    case plain
-    case waterTower
-    case antenna
-    case acUnit
-    case billboard
+/// The tile legend for every stage:
+///   `#` solid roof/building block    `?` coin supply crate
+///   `*` power supply crate           `B` loose-tile brick
+///   `o` coin                         `^` spike strip
+///   `S` spawn                        `P` pigeon spawn
+///   `D` drone spawn                  `F` flagpole base
+///   `.` empty air
+/// Rows are written TOP FIRST in the data (readable as the
+/// stage looks); the parser flips them to the engine's
+/// bottom-first rows. `u` (a spent crate) exists only at
+/// runtime, never in the data.
+enum RooftopTile {
+    static let solids: Set<Character> = ["#", "?", "*", "B", "u"]
+    static let legend: Set<Character> = ["#", "?", "*", "B", "o", "^", "S", "P", "D", "F", "."]
 }
 
-struct RooftopBuilding: Equatable {
-    let index: Int
-    /// Left edge, metres from the course origin.
-    let startX: Double
-    let width: Double
-    /// Roof height (the y the runner stands on), metres.
-    let roofY: Double
-    /// Spike cluster offset from the building's left edge, and
-    /// its width — nil when the roof carries no spikes. Never on
-    /// building 0, and always >= 2.5 m clear of both roof edges.
-    let spikeOffset: Double?
-    let spikeWidth: Double
-    /// The building's silhouette (scenery only — see the kind).
-    let kind: RooftopBuildingKind
+/// One parsed stage: the tile grid plus everything the
+/// engine and scene need, extracted from the strings once.
+struct RooftopTileMap {
+    let width: Int
+    let height: Int
+    /// Tiles in BOTTOM-FIRST rows (tiles[0] is the ground row).
+    private(set) var tiles: [[Character]]
+    let spawnCol: Int
+    let spawnRow: Int
+    let flagCol: Int
+    let coinCells: [(col: Int, row: Int)]
+    let enemySpawns: [(kind: RooftopEnemyKind, col: Int, row: Int)]
 
-    var endX: Double { startX + width }
-    var spikeRange: ClosedRange<Double>? {
-        guard let spikeOffset else { return nil }
-        return (startX + spikeOffset)...(startX + spikeOffset + spikeWidth)
-    }
-    func contains(x: Double) -> Bool { x >= startX && x <= endX }
-}
-
-/// One tread of a stair run between two buildings (variety
-/// upgrade, 2026-12-04). A stair transition replaces the plain
-/// gap+step with gap -> 2...3 contiguous treads -> gap: each
-/// tread rises (or drops) 0.4...0.8 m from the previous surface,
-/// so the chained total (up to 2.4 m) can exceed the single-step
-/// cap while every individual rise stays inside it. Treads are
-/// landable surfaces (see RooftopCourse.surface) but never carry
-/// spikes or coins.
-struct RooftopStep: Equatable {
-    /// Left edge, metres from the course origin.
-    let startX: Double
-    let width: Double
-    /// Tread height (the y the runner stands on), metres.
-    let roofY: Double
-    /// The lower roof of the transition the stair belongs to —
-    /// the scene fills the tread block down to this y, giving
-    /// the staircase its solid silhouette. Drawing only.
-    let baseY: Double
-
-    var endX: Double { startX + width }
-    func contains(x: Double) -> Bool { x >= startX && x <= endX }
-}
-
-/// A landable surface under a point: a building's roof (with
-/// its spike range, if any) or a stair tread (never spiked).
-/// The engine runs on surfaces, so stairs need no physics of
-/// their own — landing, snapping and walking off an edge all
-/// behave exactly as they do on a roof.
-struct RooftopSurface: Equatable {
-    let roofY: Double
-    let spikeRange: ClosedRange<Double>?
-}
-
-struct RooftopCoin: Equatable {
-    let index: Int
-    let x: Double
-    let y: Double
-    /// Bonus coins are drawn dotted gold; same 25 pts.
-    let isBonus: Bool
-}
-
-struct RooftopCourse: Equatable {
-    let buildings: [RooftopBuilding]
-    let coins: [RooftopCoin]
-    /// Every stair tread in the course, in course order
-    /// (empty when a course rolled no stairs).
-    let steps: [RooftopStep]
-
-    /// The building whose roof is under `x`, if any (nil = a gap).
-    func building(atX x: Double) -> RooftopBuilding? {
-        buildings.first { $0.contains(x: x) }
-    }
-
-    /// The stair tread under `x`, if any.
-    func step(atX x: Double) -> RooftopStep? {
-        steps.first { $0.contains(x: x) }
-    }
-
-    /// The landable surface under `x`, if any (nil = a gap).
-    /// Buildings and treads never overlap in x — a tread stands
-    /// strictly inside the gap between its two buildings.
-    func surface(atX x: Double) -> RooftopSurface? {
-        if let building = building(atX: x) {
-            return RooftopSurface(roofY: building.roofY, spikeRange: building.spikeRange)
-        }
-        if let step = step(atX: x) {
-            return RooftopSurface(roofY: step.roofY, spikeRange: nil)
-        }
-        return nil
-    }
-}
-
-// MARK: - Seeded course generator
-
-enum RooftopCourseGenerator {
-    static let buildingCount = 40
-
-    /// The classic date-course settings — the widest ranges the
-    /// generator ever runs. Bank level 15's spec equals these;
-    /// no level exceeds them (ArcadeLevels.rooftopLevel).
-    static let classicGapRoll = 25
-    static let classicStepHalf = 15
-    static let classicSpikeThreshold = 4
-    static let classicStairThreshold = 3
-
-    /// Stair geometry bounds (generator v2): a tread rises or
-    /// drops 0.4...0.8 m — the cap below is under EVERY level's
-    /// step cap (the tightest is level 1's 0.9 m), which is what
-    /// makes every tread individually provably climbable — and
-    /// a tread is 2.2...3.0 m wide, wide enough to land on out
-    /// of the gap jump in front of it (the bed's bot proves it).
-    static let maxStairRise: Double = 0.8
-
-    static func course(dayNumber: Int) -> RooftopCourse {
-        course(seed: dayNumber, gapRoll: classicGapRoll,
-               stepHalf: classicStepHalf, spikeThreshold: classicSpikeThreshold,
-               stairThreshold: classicStairThreshold)
-    }
-
-    /// A bank level's course (ArcadeLevels): the level's fixed
-    /// seed and its ramped ranges through the same core.
-    static func course(level: Int) -> RooftopCourse {
-        let spec = ArcadeLevels.rooftopLevel(level)
-        return course(seed: spec.seed, gapRoll: spec.gapRoll,
-                      stepHalf: spec.stepHalf, spikeThreshold: spec.spikeThreshold,
-                      stairThreshold: spec.stairThreshold)
-    }
-
-    /// The generator core. Geometry is rolled in integer TENTHS
-    /// (so Swift and the Python reference agree exactly on the
-    /// rolls), then placed as Doubles — with one correction:
-    ///
-    /// THE ULP CLAMP (CI epsilon failure, universes push
-    /// 8603d7d): the model derives a gap by SUBTRACTING Doubles
-    /// (next.startX - prev.endX), and that subtraction can land
-    /// an ulp outside the generated range — the unit tests
-    /// caught gaps of 5.400000000000006 and 2.999999999999943
-    /// against the strict [3.0, 5.4] invariant. So after
-    /// placing each SURFACE (building or stair tread) the
-    /// generator recomputes the DERIVED gap and rise from the
-    /// model's own Doubles (prevEndX / prevRoofY below, which
-    /// track the previously placed surface) and nudges startX /
-    /// roofY by ulps (nextUp / nextDown) until both hold
-    /// EXACTLY. The nudges are ~1e-13 m — physics and scoring
-    /// never see them, and the coins are placed from the
-    /// integer tenths regardless — the invariants hold by
-    /// construction, not by tolerance. The stress bed mirrors
-    /// the clamp.
-    static func course(seed: Int, gapRoll: Int, stepHalf: Int,
-                       spikeThreshold: Int, stairThreshold: Int) -> RooftopCourse {
-        var state: UInt32 = UInt32(truncatingIfNeeded: seed)
-        func randBelow(_ n: Int) -> Int {
-            state = state &* 1664525 &+ 1013904223
-            return Int(state % UInt32(n))
-        }
-
-        var buildings: [RooftopBuilding] = []
-        var coins: [RooftopCoin] = []
-        var steps: [RooftopStep] = []
-        // Building 0: the safe start — wide, mid-height, plain,
-        // no spikes.
-        var prevEndT = 180            // tenths: start 0 + width 18.0
-        var prevRoofT = 80            // tenths: roofY 8.0
-        buildings.append(RooftopBuilding(index: 0, startX: 0, width: 18.0,
-                                         roofY: 8.0, spikeOffset: nil, spikeWidth: 0,
-                                         kind: .plain))
-        // The model's own Doubles for the previously placed
-        // SURFACE (the previous building, or the last tread of
-        // a stair run while a transition is being placed) —
-        // the clamp derives gaps/rises exactly as the model
-        // (and the unit-test invariants) compute them.
-        var prevEndX = 18.0           // building 0's startX + width
-        var prevRoofY = 8.0           // building 0's roofY
-        let maxGap = Double(30 + gapRoll - 1) / 10.0
-        let maxStep = Double(stepHalf) / 10.0
-
-        /// THE ULP CLAMP for one placed segment (see the core's
-        /// doc comment): nudges a placed startX by ulps until
-        /// its derived gap from `fromEndX` lies in [3.0, maxGap]
-        /// EXACTLY.
-        func clampedStartX(_ startX: Double, fromEndX: Double) -> Double {
-            var startX = startX
-            let derivedGap = startX - fromEndX
-            if derivedGap < 3.0 {
-                startX = fromEndX + 3.0
-                while startX - fromEndX < 3.0 { startX = startX.nextUp }
-            } else if derivedGap > maxGap {
-                startX = fromEndX + maxGap
-                while startX - fromEndX > maxGap { startX = startX.nextDown }
-            }
-            return startX
-        }
-
-        /// THE ULP CLAMP for one placed rise: nudges a placed
-        /// roofY by ulps until its derived rise from `fromRoofY`
-        /// is within `cap` EXACTLY.
-        func clampedRoofY(_ roofY: Double, fromRoofY: Double, cap: Double) -> Double {
-            var roofY = roofY
-            while abs(roofY - fromRoofY) > cap {
-                roofY = roofY > fromRoofY ? roofY.nextDown : roofY.nextUp
-            }
-            return roofY
-        }
-
-        for i in 1..<buildingCount {
-            // 1. The building's kind (scenery only).
-            let kind: RooftopBuildingKind
-            switch randBelow(5) {
-            case 1: kind = .waterTower
-            case 2: kind = .antenna
-            case 3: kind = .acUnit
-            case 4: kind = .billboard
-            default: kind = .plain
-            }
-
-            // 2. Elevation: a stair candidate rolls its whole
-            // staircase up front; it stands iff the final roof
-            // stays inside 4.0...14.0 m, else the transition
-            // falls back to a plain step below.
-            var isStair = false
-            var stairSign = 1
-            var treadRisesT: [Int] = []
-            var treadWidthsT: [Int] = []
-            var finalRoofT = prevRoofT
-            if randBelow(10) < stairThreshold {
-                let up = randBelow(2) == 0
-                let treadCount = 2 + randBelow(2)
-                var rises: [Int] = []
-                var widths: [Int] = []
-                for _ in 0..<treadCount {
-                    rises.append(4 + randBelow(5))     // 0.4...0.8 m
-                    widths.append(22 + randBelow(9))   // 2.2...3.0 m
-                }
-                let target = up ? prevRoofT + rises.reduce(0, +)
-                                : prevRoofT - rises.reduce(0, +)
-                if (40...140).contains(target) {
-                    isStair = true
-                    stairSign = up ? 1 : -1
-                    treadRisesT = rises
-                    treadWidthsT = widths
-                    finalRoofT = target
+    init(rows topFirst: [String]) {
+        let height = topFirst.count
+        let width = topFirst.map { $0.count }.max() ?? 0
+        var grid: [[Character]] = []
+        var coins: [(col: Int, row: Int)] = []
+        var enemies: [(kind: RooftopEnemyKind, col: Int, row: Int)] = []
+        var spawn = (col: 2, row: 2)
+        var flag = width - 3
+        for (i, rowString) in topFirst.enumerated() {
+            let r = height - 1 - i          // bottom-first row index
+            var row: [Character] = []
+            for (c, ch) in rowString.enumerated() {
+                switch ch {
+                case "S": spawn = (c, r); row.append(".")
+                case "F": flag = c; row.append(".")
+                case "P": enemies.append((.pigeon, c, r)); row.append(".")
+                case "D": enemies.append((.drone, c, r)); row.append(".")
+                case "o": coins.append((c, r)); row.append("o")
+                default: row.append(ch)
                 }
             }
+            while row.count < width { row.append(".") }
+            grid.append(row)
+        }
+        grid.reverse()  // appended top-first; store bottom-first
+        self.width = width
+        self.height = height
+        self.tiles = grid
+        self.spawnCol = spawn.col
+        self.spawnRow = spawn.row
+        self.flagCol = flag
+        self.coinCells = coins
+        self.enemySpawns = enemies
+    }
 
-            // 3. Gaps and this building's roof (integer tenths).
-            let gap1T = 30 + randBelow(gapRoll)
-            let gap2T = isStair ? 30 + randBelow(gapRoll) : 0
-            let roofT = isStair ? finalRoofT
-                : min(140, max(40, prevRoofT + randBelow(2 * stepHalf + 1) - stepHalf))
-            let treadSpanT = treadWidthsT.reduce(0, +)
-            let startT = prevEndT + gap1T + treadSpanT + gap2T
+    /// The tile at (col, row-from-bottom). Out of the grid:
+    /// air above/below, solid past the side edges (the world
+    /// is walled at its ends, like the reference engine).
+    func tile(_ c: Int, _ r: Int) -> Character {
+        if r < 0 || r >= height { return "." }
+        if c < 0 || c >= width { return "#" }
+        return tiles[r][c]
+    }
 
-            // 4. Width: the band roll — short / classic / long.
-            let bandRoll = randBelow(100)
-            let widthT: Int
-            if bandRoll < 25 {
-                widthT = 50 + randBelow(31)            // 5.0...8.0 m
-            } else if bandRoll < 75 {
-                widthT = 90 + randBelow(71)            // 9.0...16.0 m
+    func isSolid(_ c: Int, _ r: Int) -> Bool {
+        if c < 0 || c >= width { return true }
+        if r < 0 || r >= height { return false }
+        return RooftopTile.solids.contains(tiles[r][c])
+    }
+
+    mutating func setTile(_ c: Int, _ r: Int, _ ch: Character) {
+        guard r >= 0, r < height, c >= 0, c < width else { return }
+        tiles[r][c] = ch
+    }
+}
+
+enum RooftopEnemyKind: Equatable {
+    case pigeon
+    case drone
+}
+
+/// The 15 authored stages (tile strings, TOP row first —
+/// see the legend on RooftopTile). Difficulty escalates
+/// inside each theme: widths 112 -> 192 tiles, gaps widen
+/// to 5, enemy counts and spike strips grow. Every stage
+/// is proven completable by the stress bed's bot playing
+/// the real physics (validation/stress_rooftop_runner.py).
+enum RooftopLevels {
+    static let all: [[String]] = [
+        // Level 1 — Rooftop Heights 1 (width 112)
+        [
+            "................................................................................................................",
+            "................................................................................................................",
+            "................................................................................................................",
+            "................................................................................................................",
+            "........................................................................*.......................................",
+            "................................................................................................................",
+            "..............?...........................?B?.......................................................D...........",
+            "................................................................oooo..........P.................................",
+            "............................................................#########################...........................",
+            "..S.....ooo...........P.............ooo...........P.........#########################.......ooo.............F...",
+            "##############################...#######################....#########################...########################",
+            "##############################...#######################....#########################...########################",
+        ],
+        // Level 2 — Rooftop Heights 2 (width 124)
+        [
+            "............................................................................................................................",
+            "............................................................................................................................",
+            "............................................................................................................................",
+            "............................................................................................................................",
+            "................................................................D.......B?B.................................................",
+            "............................................................................................................................",
+            "..........?*?...............................ooo...........................................................?.................",
+            "....................................................................ooo.....................................................",
+            "..............................................................###################...........................................",
+            "..S.............ooo..P................^^........P............####################..............P....oooo................F...",
+            "##########################....#######################...#########################....#######################################",
+            "##########################....#######################...#########################....#######################################",
+        ],
+        // Level 3 — Rooftop Heights 3 (width 132)
+        [
+            "....................................................................................................................................",
+            "....................................................................................................................................",
+            "....................................................................................................................................",
+            "............................................................................?.?.....................................................",
+            "...............?B*..................................................................................................................",
+            "....................................................................................................................................",
+            "......................................................D...............oooo..........P...............................................",
+            "..S.....oooo..........P.........................................###########################.........................................",
+            "############################...................................############################.........................................",
+            "############################............P.....P..#oooo........#############################.............^^....oooo....P.........F...",
+            "############################....###########################...#############################....#####################################",
+            "############################....###########################...#############################....#####################################",
+        ],
+        // Level 4 — Rooftop Heights 4 (width 140)
+        [
+            "............................................................................................................................................",
+            "............................................................................................................................................",
+            "............................................................................................................................................",
+            "............................................................................................................................................",
+            "............................................................................D...............................................................",
+            "............................................................................................................................................",
+            ".........???..................ooo.............B*B.......................................................?B?.................................",
+            "..............................###.....................................oooo.......#..P.......................................................",
+            ".................................................................############################...............................................",
+            "..S...............P..ooo................P.............^.ooo......############################...................P...oooo....P...........F...",
+            "###########################......############################....############################...############################################",
+            "###########################......############################....############################...############################################",
+        ],
+        // Level 5 — Rooftop Heights 5 (width 148)
+        [
+            "....................................................................................................................................................",
+            "....................................................................................................................................................",
+            "..................................................................?B?..........D....................................................................",
+            "....................................................................................................................................................",
+            "....................................................................................................................................................",
+            "..........................................................................oooo......................................................................",
+            "................*?*.......................................###########################........D.......................................?..............",
+            ".........................................................############################...............................................................",
+            "..................................oooo....P....^........#############################...............................................................",
+            "..S.........P................########################...#############################..............#......P...oooo............ooooo.............F...",
+            "#########################....########################...#############################....############################...############################",
+            "#########################....########################...#############################....############################...############################",
+        ],
+        // Level 6 — Skyline Caverns 1 (width 136)
+        [
+            "........................................................................................................................................",
+            "........................................................................................................................................",
+            "........................................................................................................................................",
+            "......###############...................................................................................................................",
+            "........................................................................D...............................................................",
+            "........................................................................................................................................",
+            "..........?*?.....D................................B?B......................................................???...........D.............",
+            "...................................................................oooo......#..P.......................................................",
+            "..............................................................###########################...............................................",
+            "..S..................oooo...............P......^^.............###########################.............P............#oooo............F...",
+            "#############################....##########################...###########################....###########################################",
+            "#############################....##########################...###########################....###########################################",
+        ],
+        // Level 7 — Skyline Caverns 2 (width 144)
+        [
+            "................................................................................................................................................",
+            "................................................................................................................................................",
+            "................................................................................................................................................",
+            "................................................................................................................................................",
+            ".......................................................................?.?......................................................................",
+            "................................................................................................................................................",
+            ".................................?B*.....D.............ooo....................................................D.................?...............",
+            ".......................................................###..........P.......P...................................................................",
+            "..S....oooo....P.............................................##########################.........................................................",
+            "#######################......................^...............##########################............^^...oooo..........................P.....F...",
+            "#######################....########################..........##########################....############################...######################",
+            "#######################....########################..........##########################....############################...######################",
+        ],
+        // Level 8 — Skyline Caverns 3 (width 152)
+        [
+            "........................................................................................................................................................",
+            "........................................................................................................................................................",
+            "........................................................................................................................................................",
+            "....................................................*...................................................................................................",
+            "........................................................................................................................................................",
+            "..........................................................................................................................................D.............",
+            "............D...B?B.....................ooooo...P...........................................................?B?.........................................",
+            ".................................##########################.............................................................................................",
+            "................................###########################...........P....oooo....^.oooo...............................................................",
+            "..S............................############################....############################...........^^............P...............oooo............F...",
+            "###########################....############################....############################...#############################....#########################",
+            "###########################....############################....############################...#############################....#########################",
+        ],
+        // Level 9 — Skyline Caverns 4 (width 158)
+        [
+            "..............................................................................................................................................................",
+            "..............................................................................................................................................................",
+            "..............................................................................................................................................................",
+            "..............................................................................B*B.............................................................................",
+            ".........?.?..................................................................................................................................................",
+            ".................................................................ooo..........................................................................................",
+            "....................................D.............ooo............###....................P.................................???.................................",
+            "..S..............P.....................................................############################...........................................................",
+            "#########################..................................###.........############################...........................................................",
+            "#########################................#..P....^.....................############################...........P.......P......................^..oooo......F...",
+            "#########################....##########################................############################....############################...########################",
+            "#########################....##########################................############################....############################...########################",
+        ],
+        // Level 10 — Skyline Caverns 5 (width 164)
+        [
+            "....................................................................................................................................................................",
+            "....................................................................................................................................................................",
+            "............................................................................?B?....D................................................................................",
+            "....................................................................................................................................................................",
+            "....................................................................................................................................................................",
+            "......................................D.................................P....#..............................................................?....D..................",
+            "..........*B*.................................................###########################...........................................................................",
+            ".............................................................############################...........................................................................",
+            ".............................................^^..oooo.......#############################..........................................ooooo............^...........F...",
+            "..S................P...........##########################...#############################...........P.................P......#######################################",
+            "###########################....##########################...#############################....############################....#######################################",
+            "###########################....##########################...#############################....############################....#######################################",
+        ],
+        // Level 11 — Penthouse Storm 1 (width 168)
+        [
+            "........................................................................................................................................................................",
+            "........................................................................................................................................................................",
+            "......................................................................D...B?B...........................................................................................",
+            "........................................................................................................................................................................",
+            "........................................................................................................................................................................",
+            "........................................................................................................................................................................",
+            "...............?*?...........................................##########################.....ooo.............................................D............?..............",
+            "............................................................###########################.....###.........................................................................",
+            "......................................^^......P..oooo......############################.................................................................................",
+            "..S........P..................##########################...############################...................P.......P.....^.........................ooooo.............F...",
+            "##########################....##########################...############################...........#############################....#####################################",
+            "##########################....##########################...############################...........#############################....#####################################",
+        ],
+        // Level 12 — Penthouse Storm 2 (width 174)
+        [
+            "..............................................................................................................................................................................",
+            "..............................................................................................................................................................................",
+            "..............................................................................................................................................................................",
+            "..............................................................................................................................................................................",
+            "..................................................................*B*...........................D.........D...................................................................",
+            ".........???....D.............................................................................................................................................................",
+            "..............................................oooo........................................................................................?.?.................................",
+            "............................................................................P......................ooooo......................................................................",
+            "..S.......................................................###########################....############################.........................................................",
+            "########################...........P......^^........P....############################....############################...........P......^.....................oooo.........F...",
+            "########################....##########################...############################....############################...############################....######################",
+            "########################....##########################...############################....############################...############################....######################",
+        ],
+        // Level 13 — Penthouse Storm 3 (width 180)
+        [
+            "....................................................................................................................................................................................",
+            "....................................................................................................................................................................................",
+            ".........................................................................................................................?..........................................................",
+            "....................................................................................................................................................................................",
+            "...............................................ooo..................................................................................................................................",
+            ".............................................................................................................ooooo....P.............................................................",
+            "..........D.........?B?...................................................B*B.....D...................###########################.......................D...........................",
+            ".......................................^.....P.....P.................................................############################...................................................",
+            "...............................###########################...###....................................#############################...................................................",
+            "..S...........#..P.............###########################..............................^^.........##############################.............P....#............#.....ooooo.....F...",
+            "###########################....###########################.........############################....##############################....###############################################",
+            "###########################....###########################.........############################....##############################....###############################################",
+        ],
+        // Level 14 — Penthouse Storm 4 (width 186)
+        [
+            "..........................................................................................................................................................................................",
+            "..........................................................................................................................................................................................",
+            "................................................................................?B?.............D.........................................................................................",
+            "..........................................................................................................................................................................................",
+            "..........................................................................................................................................................................................",
+            ".........*?*......................................................ooo.................P...#...............................................................................................",
+            "...........................................D......................###...#############################..........................................???.............D..........................",
+            "........................................................................#############################.....................................................................................",
+            "..S...............P.........................................###.........#############################...........P.......^^..ooooo.........................................................",
+            "#########################...........^^.........#.P......................#############################....############################.............P......#..................oooo......F...",
+            "#########################....###########################................#############################....############################...############################....##################",
+            "#########################....###########################................#############################....############################...############################....##################",
+        ],
+        // Level 15 — Penthouse Storm 5 (width 192)
+        [
+            "................................................................................................................................................................................................",
+            "................................................................................................................................................................................................",
+            "................................................................................................................*B*...........D.................................................................",
+            "................................................................................................................................................................................................",
+            "..................................................B?B...........................................................................................................................................",
+            "........................................................................................................................ooooo...................................................................",
+            ".........?*?..........ooo......................................ooo......................................###########################...............................................D.?...........",
+            ".......................................^^......P...............###.....................................############################.............................................................",
+            "...............................############################...........................................#############################............P.......^^....P..................................",
+            "..S...............P............############################.................P.............P..........##############################....############################.........oooooo..........F...",
+            "###########################....############################..........############################....##############################....############################...##########################",
+            "###########################....############################..........############################....##############################....############################...##########################",
+        ],
+    ]
+
+    /// The parsed stage for a bank level (1...15, clamped).
+    static func map(level: Int) -> RooftopTileMap {
+        let index = min(max(level, 1), all.count) - 1
+        return RooftopTileMap(rows: all[index])
+    }
+}
+
+
+// MARK: - Input
+
+/// One tick of player input (held-state; the engine derives
+/// the pressed edges itself from the previous tick).
+struct RooftopInput {
+    var left = false
+    var right = false
+    var jump = false
+    var sprint = false
+    var fire = false
+}
+
+/// The shared held-state the touch buttons and the MFi
+/// controller write and the scene reads once per tick.
+final class RooftopInputState {
+    var touchLeft = false
+    var touchRight = false
+    var touchJump = false
+    var touchAction = false   // the SPRINT/FIRE button
+    var padLeft = false
+    var padRight = false
+    var padJump = false
+    var padAction = false
+
+    var current: RooftopInput {
+        RooftopInput(left: touchLeft || padLeft,
+                     right: touchRight || padRight,
+                     jump: touchJump || padJump,
+                     sprint: touchAction || padAction,
+                     fire: touchAction || padAction)
+    }
+
+    func reset() {
+        touchLeft = touchRight = touchJump = touchAction = false
+        padLeft = padRight = padJump = padAction = false
+    }
+}
+
+// MARK: - Enemies
+
+final class RooftopEnemy {
+    let kind: RooftopEnemyKind
+    let spawnX: Double
+    let spawnY: Double
+    let w: Double
+    let h: Double
+    var x: Double = 0
+    var y: Double = 0
+    var dir: Double = -1
+    var alive = true
+    var active = false
+    var vy: Double = 0
+    var bob: Double = 0
+
+    init(kind: RooftopEnemyKind, col: Int, row: Int) {
+        self.kind = kind
+        self.spawnX = Double(col)
+        self.spawnY = Double(row)
+        self.w = kind == .pigeon ? 0.9 : 1.0
+        self.h = kind == .pigeon ? 0.7 : 0.8
+        reset()
+    }
+
+    func reset() {
+        x = spawnX + (1.0 - w) / 2.0
+        y = spawnY
+        dir = -1
+        alive = true
+        active = false
+        vy = 0
+        bob = 0
+    }
+}
+
+// MARK: - Engine
+
+/// The platformer engine: pure Foundation logic at a fixed
+/// 60 Hz step, driven by the SpriteKit scene. It mirrors the
+/// Python reference in validation/stress_rooftop_runner.py
+/// STEP FOR STEP (same tick order, same collision
+/// resolution), so the stress bed's bot proofs apply to this
+/// code exactly. The scene reads the position state every
+/// frame; the HUD-facing values are @Published.
+final class RooftopPlatformerEngine: ObservableObject {
+    private(set) var map: RooftopTileMap
+    let timeLimit: Double
+
+    // Runner state (tile units, y up, (x, y) = the box's
+    // bottom-left corner).
+    private(set) var x: Double = 0
+    private(set) var y: Double = 0
+    private(set) var vx: Double = 0
+    private(set) var vy: Double = 0
+    private(set) var facing: Double = 1
+    private(set) var grounded = true
+    private(set) var elapsed: Double = 0
+    private(set) var timeLeft: Double = 0
+
+    @Published private(set) var power: RooftopPowerState = .small
+    @Published private(set) var score = 0
+    @Published private(set) var coins = 0
+    @Published private(set) var lives = RooftopPhysics.startLives
+    @Published private(set) var displaySecondsLeft: Int = 0
+    @Published private(set) var finished = false
+    private(set) var endCause: String? = nil
+
+    private(set) var enemies: [RooftopEnemy] = []
+    private(set) var collectedCoins: Set<Int> = []   // indices into map.coinCells
+    private(set) var projectiles: [(x: Double, y: Double, vx: Double, vy: Double)] = []
+    private(set) var item: (x: Double, y: Double, vx: Double, vy: Double)? = nil
+
+    private var invincible: Double = 0
+    private var coyote: Double = 0
+    private var buffer: Double = 0
+    private var jumpCutDone = true
+    private var fireCooldown: Double = 0
+    private var prevInput = RooftopInput()
+    private var currentInput = RooftopInput()
+    private var events: [String] = []
+    private(set) var stopped = false
+
+    var onFinish: ((RooftopRun) -> Void)?
+
+    var playerHeight: Double { power.height }
+    /// Seconds of post-hit / post-respawn invincibility left
+    /// (the scene blinks the runner while it runs down).
+    var invincibleRemaining: Double { invincible }
+    var flagX: Double { Double(map.flagCol) }
+    var spawnX: Double { Double(map.spawnCol) + (1.0 - RooftopPhysics.playerWidth) / 2.0 }
+    var spawnY: Double { Double(map.spawnRow) }
+
+    init(map: RooftopTileMap, timeLimit: Int) {
+        self.map = map
+        self.timeLimit = Double(timeLimit)
+        resetRun()
+    }
+
+    private func resetRun() {
+        x = spawnX
+        y = spawnY
+        vx = 0
+        vy = 0
+        facing = 1
+        grounded = true
+        power = .small
+        lives = RooftopPhysics.startLives
+        coins = 0
+        score = 0
+        timeLeft = timeLimit
+        displaySecondsLeft = Int(ceil(timeLeft))
+        invincible = 0
+        coyote = 0
+        buffer = 0
+        jumpCutDone = true
+        fireCooldown = 0
+        projectiles = []
+        item = nil
+        prevInput = RooftopInput()
+        elapsed = 0
+        endCause = nil
+        enemies = map.enemySpawns.map { RooftopEnemy(kind: $0.kind, col: $0.col, row: $0.row) }
+    }
+
+    func stop() { stopped = true }
+
+    /// Events since the last drain (haptics / effects):
+    /// "jump", "stomp", "blockHit", "blockBreak", "hurt",
+    /// "death", "powerUp", "extraLife", "shot".
+    func drainEvents() -> [String] {
+        let out = events
+        events = []
+        return out
+    }
+
+    // MARK: Tile helpers (mirror the reference exactly)
+
+    private func tile(_ c: Int, _ r: Int) -> Character { map.tile(c, r) }
+    private func solid(_ c: Int, _ r: Int) -> Bool { map.isSolid(c, r) }
+
+    private func overlappedSolids(_ bx: Double, _ by: Double, _ bw: Double, _ bh: Double) -> [(Int, Int)] {
+        let eps = 1e-9
+        var out: [(Int, Int)] = []
+        let c0 = Int(floor(bx)), c1 = Int(floor(bx + bw - eps))
+        let r0 = Int(floor(by)), r1 = Int(floor(by + bh - eps))
+        if r1 < r0 || c1 < c0 { return out }
+        for r in r0...r1 {
+            for c in c0...c1 where solid(c, r) {
+                out.append((c, r))
+            }
+        }
+        return out
+    }
+
+    private func supported() -> Bool {
+        let r = Int(floor(y - 0.05))
+        let c0 = Int(floor(x)), c1 = Int(floor(x + RooftopPhysics.playerWidth - 1e-9))
+        return (c0...c1).contains { solid($0, r) }
+    }
+
+    private static func approach(_ v: Double, _ target: Double, _ delta: Double) -> Double {
+        v < target ? min(v + delta, target) : max(v - delta, target)
+    }
+
+    private static func overlaps(_ ax: Double, _ ay: Double, _ aw: Double, _ ah: Double,
+                                 _ bx: Double, _ by: Double, _ bw: Double, _ bh: Double) -> Bool {
+        ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by
+    }
+
+    // MARK: Pieces
+
+    private func addCoin() {
+        coins += 1
+        score += RooftopScoring.coinPoints
+        if coins % RooftopScoring.coinsPerExtraLife == 0 {
+            lives += 1
+            events.append("extraLife")
+        }
+    }
+
+    private func tryFire() {
+        guard power == .bolt, fireCooldown <= 0,
+              projectiles.count < RooftopPhysics.maxProjectiles else { return }
+        let px = facing > 0 ? x + RooftopPhysics.playerWidth + 0.05 : x - 0.5
+        let py = y + playerHeight * 0.55
+        projectiles.append((px, py, facing * RooftopPhysics.projectileSpeed, 0))
+        fireCooldown = RooftopPhysics.fireCooldown
+    }
+
+    private func hitBlock(_ c: Int, _ r: Int) {
+        switch tile(c, r) {
+        case "?":
+            map.setTile(c, r, "u")
+            addCoin()
+            events.append("blockHit")
+        case "*":
+            map.setTile(c, r, "u")
+            item = (Double(c) + 0.1, Double(r + 1), RooftopPhysics.itemSpeed, 0)
+            events.append("blockHit")
+        case "B":
+            if power == .small {
+                events.append("blockHit")
             } else {
-                widthT = 170 + randBelow(51)           // 17.0...22.0 m
+                map.setTile(c, r, ".")
+                score += RooftopScoring.brickPoints
+                events.append("blockBreak")
             }
-
-            // 5. Spikes — never on a roof too short to hold one
-            // with the guaranteed 2.5 m clearances (width < 9.0).
-            var spikeOffset: Double? = nil
-            var spikeWidth: Double = 0
-            if randBelow(10) < spikeThreshold && widthT >= 90 {
-                let spikeWidthT = 9 + randBelow(7)
-                let maxOffsetT = widthT - spikeWidthT - 50
-                let spikeOffsetT = 25 + randBelow(maxOffsetT - 25 + 1)
-                spikeOffset = Double(spikeOffsetT) / 10.0
-                spikeWidth = Double(spikeWidthT) / 10.0
-            }
-
-            // 6. Place the stair treads, segment by segment,
-            // each clamped against the previously placed
-            // surface. Tread 1 is placed from its tenths and
-            // gap-clamped like a building; every later tread
-            // starts EXACTLY at the previous tread's end
-            // (contiguous — the derived gap is 0 by
-            // construction); every tread's rise is clamped to
-            // the 0.8 m tread cap.
-            var firstTreadRoofT = roofT
-            if isStair {
-                let baseY = Double(min(prevRoofT, finalRoofT)) / 10.0
-                var treadStartT = prevEndT + gap1T
-                var cumRiseT = 0
-                for j in 0..<treadWidthsT.count {
-                    cumRiseT += treadRisesT[j]
-                    let treadRoofT = prevRoofT + stairSign * cumRiseT
-                    if j == 0 { firstTreadRoofT = treadRoofT }
-                    var treadStartX = Double(treadStartT) / 10.0
-                    if j == 0 {
-                        treadStartX = clampedStartX(treadStartX, fromEndX: prevEndX)
-                    } else {
-                        treadStartX = prevEndX   // contiguous, exactly
-                    }
-                    let treadRoofY = clampedRoofY(Double(treadRoofT) / 10.0,
-                                                  fromRoofY: prevRoofY,
-                                                  cap: maxStairRise)
-                    let tread = RooftopStep(startX: treadStartX,
-                                            width: Double(treadWidthsT[j]) / 10.0,
-                                            roofY: treadRoofY,
-                                            baseY: baseY)
-                    steps.append(tread)
-                    prevEndX = tread.startX + tread.width
-                    prevRoofY = tread.roofY
-                    treadStartT += treadWidthsT[j]
-                }
-            }
-
-            // 7. Place the building: its gap is measured from
-            // the last placed surface (the previous building, or
-            // the staircase's last tread), and its rise is
-            // clamped to the step cap — or, off a staircase, to
-            // the tread cap, since the hop from the last tread
-            // is one of the stair's chained rises.
-            var startX = Double(startT) / 10.0
-            startX = clampedStartX(startX, fromEndX: prevEndX)
-            let roofY = clampedRoofY(Double(roofT) / 10.0, fromRoofY: prevRoofY,
-                                     cap: isStair ? maxStairRise : maxStep)
-
-            let building = RooftopBuilding(index: i,
-                                           startX: startX,
-                                           width: Double(widthT) / 10.0,
-                                           roofY: roofY,
-                                           spikeOffset: spikeOffset,
-                                           spikeWidth: spikeWidth,
-                                           kind: kind)
-            buildings.append(building)
-            prevEndX = building.startX + building.width
-            prevRoofY = building.roofY
-
-            // Coins arc over the FIRST gap of the transition
-            // (between the previous building's end and this
-            // building's start — or, for a stair, the first
-            // tread's start: the leap onto the staircase).
-            let coinCount = 3 + randBelow(3)
-            let gapStart = Double(prevEndT) / 10.0
-            let gapWidth = Double(gap1T) / 10.0
-            let arcBase = max(Double(prevRoofT), Double(firstTreadRoofT)) / 10.0
-            for k in 0..<coinCount {
-                let frac = Double(k + 1) / Double(coinCount + 1)
-                let coinIndex = coins.count
-                coins.append(RooftopCoin(
-                    index: coinIndex,
-                    x: gapStart + frac * gapWidth,
-                    y: arcBase + 1.2 + sin(.pi * frac) * 1.6,
-                    isBonus: coinIndex % 6 == 5))
-            }
-
-            prevEndT = startT + widthT
-            prevRoofT = roofT
+        default:
+            break
         }
-        return RooftopCourse(buildings: buildings, coins: coins, steps: steps)
     }
 
-    static func course(for date: Date) -> RooftopCourse {
-        course(dayNumber: DailyWordProvider.dayNumber(for: date))
+    private func damage() {
+        if power == .small {
+            loseLife("hit")
+        } else {
+            power.stepDown()
+            invincible = RooftopPhysics.damageInvincible
+            events.append("hurt")
+        }
+    }
+
+    private func loseLife(_ cause: String) {
+        lives -= 1
+        events.append("death")
+        if lives <= 0 {
+            finish(cause == "time" ? "time" : "lives")
+        } else {
+            respawn()
+        }
+    }
+
+    private func respawn() {
+        x = spawnX
+        y = spawnY
+        vx = 0
+        vy = 0
+        power = .small
+        timeLeft = timeLimit
+        invincible = RooftopPhysics.respawnInvincible
+        grounded = true
+        coyote = 0
+        buffer = 0
+        projectiles = []
+        item = nil
+        for e in enemies { e.reset() }
+    }
+
+    private func finish(_ cause: String) {
+        guard !finished else { return }
+        if cause == "goal" {
+            score += Int(timeLeft) * RooftopScoring.timeBonusPerSecond
+        }
+        finished = true
+        endCause = cause
+        onFinish?(RooftopRun(score: score, coins: coins,
+                             goalReached: cause == "goal", endCause: cause))
+    }
+
+    // MARK: Tick (mirrors the reference step for step)
+
+    func tick(dt: Double, input: RooftopInput) {
+        guard !finished, !stopped, dt > 0 else { return }
+        currentInput = input
+        elapsed += dt
+        if invincible > 0 { invincible -= dt }
+        if fireCooldown > 0 { fireCooldown -= dt }
+        if coyote > 0 { coyote -= dt }
+        if buffer > 0 { buffer -= dt }
+        if input.jump && !prevInput.jump { buffer = RooftopPhysics.jumpBufferTime }
+        if input.fire && !prevInput.fire { tryFire() }
+        prevInput = input
+
+        let direction = (input.right ? 1 : 0) - (input.left ? 1 : 0)
+        if direction != 0 { facing = Double(direction) }
+        let maxSpeed = input.sprint ? RooftopPhysics.sprintSpeed : RooftopPhysics.walkSpeed
+        if grounded {
+            if direction != 0 {
+                let reversing = vx != 0 && (vx > 0) != (direction > 0)
+                let rate = reversing ? RooftopPhysics.skidDecel : RooftopPhysics.groundAccel
+                vx = Self.approach(vx, Double(direction) * maxSpeed, rate * dt)
+            } else {
+                vx = Self.approach(vx, 0, RooftopPhysics.groundDecel * dt)
+            }
+        } else {
+            if direction != 0 {
+                vx = Self.approach(vx, Double(direction) * maxSpeed, RooftopPhysics.airAccel * dt)
+            } else {
+                vx = Self.approach(vx, 0, RooftopPhysics.airDecel * dt)
+            }
+        }
+
+        if buffer > 0 && (grounded || coyote > 0) {
+            vy = RooftopPhysics.jumpVelocity
+            grounded = false
+            coyote = 0
+            buffer = 0
+            jumpCutDone = false
+            events.append("jump")
+        }
+        if !input.jump && !grounded && !jumpCutDone && vy > RooftopPhysics.jumpCutVelocity {
+            vy = RooftopPhysics.jumpCutVelocity
+            jumpCutDone = true
+        }
+        if !grounded {
+            vy = max(vy - RooftopPhysics.gravity * dt, -RooftopPhysics.maxFallSpeed)
+        }
+
+        if vx != 0 {
+            x += vx * dt
+            let solids = overlappedSolids(x, y, RooftopPhysics.playerWidth, playerHeight)
+            if !solids.isEmpty {
+                if vx > 0 {
+                    x = Double(solids.map { $0.0 }.min()!) - RooftopPhysics.playerWidth
+                } else {
+                    x = Double(solids.map { $0.0 }.max()!) + 1
+                }
+                vx = 0
+            }
+        }
+
+        if !grounded {
+            y += vy * dt
+            let solids = overlappedSolids(x, y, RooftopPhysics.playerWidth, playerHeight)
+            if !solids.isEmpty {
+                if vy <= 0 {
+                    y = Double(solids.map { $0.1 }.max()!) + 1
+                    vy = 0
+                    grounded = true
+                } else {
+                    let minRow = solids.map { $0.1 }.min()!
+                    y = Double(minRow) - playerHeight
+                    vy = 0
+                    // The head-bump target: the min-row cell with
+                    // the greatest horizontal overlap (ties keep
+                    // the first in row-major order).
+                    var head: (Int, Int)? = nil
+                    var best = -1.0
+                    for (c, r) in solids where r == minRow {
+                        let overlap = min(x + RooftopPhysics.playerWidth, Double(c) + 1) - max(x, Double(c))
+                        if overlap > best {
+                            best = overlap
+                            head = (c, r)
+                        }
+                    }
+                    if let head { hitBlock(head.0, head.1) }
+                }
+            }
+        } else if !supported() {
+            grounded = false
+            coyote = RooftopPhysics.coyoteTime
+        }
+
+        updateEnemies(dt)
+        updateItem(dt)
+        updateProjectiles(dt)
+        interact()
+        if finished { return }
+        timeLeft -= dt
+        displaySecondsLeft = max(0, Int(ceil(timeLeft)))
+        if timeLeft <= 0 {
+            timeLeft = 0
+            loseLife("time")
+            return
+        }
+        if y < RooftopPhysics.killY {
+            loseLife("fall")
+        }
+    }
+
+    private func updateEnemies(_ dt: Double) {
+        let pcx = x + RooftopPhysics.playerWidth / 2.0
+        for e in enemies {
+            guard e.alive else { continue }
+            if !e.active {
+                if abs((e.x + e.w / 2.0) - pcx) < RooftopPhysics.enemyActivationRange {
+                    e.active = true
+                } else {
+                    continue
+                }
+            }
+            if e.kind == .pigeon {
+                var step = e.dir * RooftopPhysics.pigeonSpeed * dt
+                let frontX = e.dir > 0 ? e.x + e.w + step : e.x + step
+                let frontCol = Int(floor(frontX))
+                let wall = solid(frontCol, Int(floor(e.y + 0.1)))
+                let groundAhead = solid(frontCol, Int(floor(e.y - 0.05)))
+                if wall || !groundAhead {
+                    e.dir = -e.dir
+                    step = -step
+                }
+                e.x += step
+                e.vy = max(e.vy - RooftopPhysics.gravity * dt, -RooftopPhysics.maxFallSpeed)
+                e.y += e.vy * dt
+                let solids = overlappedSolids(e.x, e.y, e.w, e.h)
+                if !solids.isEmpty && e.vy <= 0 {
+                    e.y = Double(solids.map { $0.1 }.max()!) + 1
+                    e.vy = 0
+                }
+            } else {
+                e.bob += dt * 3.0
+                e.y = e.spawnY + sin(e.bob) * RooftopPhysics.droneBobAmplitude
+                e.x += e.dir * RooftopPhysics.droneSpeed * dt
+                if e.x < e.spawnX - RooftopPhysics.dronePatrolRange {
+                    e.x = e.spawnX - RooftopPhysics.dronePatrolRange
+                    e.dir = 1
+                } else if e.x > e.spawnX + RooftopPhysics.dronePatrolRange {
+                    e.x = e.spawnX + RooftopPhysics.dronePatrolRange
+                    e.dir = -1
+                }
+                let frontX = e.dir > 0 ? e.x + e.w + 0.05 : e.x - 0.05
+                if solid(Int(floor(frontX)), Int(floor(e.y + 0.3))) {
+                    e.dir = -e.dir
+                }
+            }
+        }
+    }
+
+    private func updateItem(_ dt: Double) {
+        guard var it = item else { return }
+        it.x += it.vx * dt
+        var solids = overlappedSolids(it.x, it.y, 0.8, 0.8)
+        if !solids.isEmpty {
+            if it.vx > 0 {
+                it.x = Double(solids.map { $0.0 }.min()!) - 0.8
+            } else {
+                it.x = Double(solids.map { $0.0 }.max()!) + 1
+            }
+            it.vx = -it.vx
+        }
+        it.vy = max(it.vy - RooftopPhysics.gravity * dt, -RooftopPhysics.maxFallSpeed)
+        it.y += it.vy * dt
+        solids = overlappedSolids(it.x, it.y, 0.8, 0.8)
+        if !solids.isEmpty && it.vy <= 0 {
+            it.y = Double(solids.map { $0.1 }.max()!) + 1
+            it.vy = 0
+        }
+        item = it.y < RooftopPhysics.killY ? nil : it
+    }
+
+    private func updateProjectiles(_ dt: Double) {
+        var keep: [(x: Double, y: Double, vx: Double, vy: Double)] = []
+        for var p in projectiles {
+            p.vy -= RooftopPhysics.projectileGravity * dt
+            p.x += p.vx * dt
+            if !overlappedSolids(p.x, p.y, 0.45, 0.45).isEmpty {
+                continue   // wall: despawn
+            }
+            p.y += p.vy * dt
+            let solids = overlappedSolids(p.x, p.y, 0.45, 0.45)
+            if !solids.isEmpty && p.vy <= 0 {
+                p.y = Double(solids.map { $0.1 }.max()!) + 1
+                p.vy = RooftopPhysics.projectileBounce
+            }
+            if p.y < RooftopPhysics.killY { continue }
+            keep.append(p)
+        }
+        projectiles = keep
+    }
+
+    private func interact() {
+        let pw = RooftopPhysics.playerWidth
+        let ph = playerHeight
+        // Coins.
+        for (index, cell) in map.coinCells.enumerated() where !collectedCoins.contains(index) {
+            if Self.overlaps(x, y, pw, ph, Double(cell.col) + 0.05, Double(cell.row) - 0.15, 0.9, 1.1) {
+                collectedCoins.insert(index)
+                addCoin()
+            }
+        }
+        // Power-up item.
+        if let it = item,
+           Self.overlaps(x, y, pw, ph, it.x, it.y, 0.8, 0.8) {
+            item = nil
+            score += RooftopScoring.powerPoints
+            if power != .bolt { power.powerUp() }
+            events.append("powerUp")
+        }
+        // Enemies: stomp from above, damage from the side.
+        for e in enemies {
+            guard e.alive, e.active else { continue }
+            guard Self.overlaps(x, y, pw, ph, e.x + 0.05, e.y + 0.05, e.w - 0.1, e.h - 0.1) else { continue }
+            if vy < 0 && y >= e.y + e.h - 0.42 {
+                e.alive = false
+                score += RooftopScoring.enemyPoints
+                vy = currentInput.jump ? RooftopPhysics.stompBounceHigh : RooftopPhysics.stompBounce
+                grounded = false
+                events.append("stomp")
+            } else if invincible <= 0 {
+                damage()
+                if finished { return }
+            }
+        }
+        // Spikes.
+        if invincible <= 0 {
+            let c0 = Int(floor(x)), c1 = Int(floor(x + pw - 1e-9))
+            let r0 = Int(floor(y)), r1 = Int(floor(y + ph - 1e-9))
+            var hit = false
+            if r1 >= r0 && c1 >= c0 {
+                for r in r0...r1 {
+                    for c in c0...c1 where tile(c, r) == "^" {
+                        if Self.overlaps(x, y, pw, ph, Double(c) + 0.15, Double(r), 0.7, 0.6) {
+                            hit = true
+                        }
+                    }
+                }
+            }
+            if hit {
+                damage()
+                if finished { return }
+            }
+        }
+        // Projectiles vs enemies.
+        var consumed = Set<Int>()
+        for (pi, p) in projectiles.enumerated() {
+            for e in enemies where e.alive && e.active {
+                if Self.overlaps(p.x, p.y, 0.45, 0.45, e.x, e.y, e.w, e.h) {
+                    e.alive = false
+                    score += RooftopScoring.enemyPoints
+                    consumed.insert(pi)
+                    events.append("shot")
+                    break
+                }
+            }
+        }
+        if !consumed.isEmpty {
+            projectiles = projectiles.enumerated().filter { !consumed.contains($0.offset) }.map { $0.element }
+        }
+        // Goal: the flagpole.
+        if x + pw >= flagX + 0.5 {
+            finish("goal")
+        }
     }
 }
 
 // MARK: - Run result & progress store
 
-/// A completed run: everything about it is recomputed from these
-/// three numbers via RooftopScoring, one source of truth (the
-/// Seven Skies flight pattern).
+/// A completed run (platformer rebuild): the final score
+/// (coins, stomps, blocks and the flagpole time bonus, all
+/// accumulated by the engine), the coin count, whether the
+/// flagpole was reached, and how the run ended — "goal",
+/// "lives" or "time". The old distance-based payload
+/// (distanceMetres / dots) no longer decodes into this
+/// shape: pre-rebuild records read as no record, honestly
+/// retired with the game they belonged to.
 struct RooftopRun: Codable, Equatable {
-    var distanceMetres: Double
-    var dots: Int
-    /// How the run ended: "spike" or "fall".
+    var score: Int
+    var coins: Int
+    var goalReached: Bool
+    /// "goal" | "lives" | "time".
     var endCause: String
 
-    var score: Int { RooftopScoring.score(distanceMetres: distanceMetres, dots: dots) }
-    var won: Bool { score >= RooftopScoring.winThreshold }
+    var won: Bool { goalReached }
 }
 
 /// Per-date Rooftop Runner recordings, keyed
@@ -641,144 +1152,998 @@ enum RooftopRunnerProgress {
     }
 }
 
-// MARK: - Run engine
+// MARK: - Orientation (landscape play)
 
-/// Runs one run: a 60 fps timer advances the physics in fixed
-/// steps of dt. The physics core (tick(dt:)) is pure Foundation —
-/// no SwiftUI — so it is directly testable, and the Python stress
-/// bed mirrors it step for step:
-///   1. x advances at runSpeed;
-///   2. if airborne, vy += gravity * dt, then y += vy * dt;
-///   3. coins within coinRadius of the runner's centre collect;
-///   4. spikes kill (feet within spikeHeight of a spiked roof
-///      while over the spike range), a falling runner lands when
-///      it crosses a roof from above, walking off an edge starts
-///      a fall with the first jump spent, and y < fallDeathY is
-///      a fatal fall.
-final class RooftopRunnerEngine: ObservableObject {
-    let course: RooftopCourse
-    @Published private(set) var runnerX: Double = RooftopPhysics.startX
-    @Published private(set) var runnerY: Double = 8.0   // building 0's roof
-    @Published private(set) var velocityY: Double = 0
-    @Published private(set) var grounded = true
-    @Published private(set) var jumpsUsed = 0
-    @Published private(set) var collectedCoins: Set<Int> = []
-    @Published private(set) var elapsed: Double = 0
-    @Published private(set) var finished = false
-    @Published private(set) var endCause: String? = nil
+/// The app-wide orientation mask the app delegate reports.
+/// Every screen is portrait-locked EXCEPT Rooftop Runner,
+/// which requests landscape while it is on screen and hands
+/// portrait back when it leaves (the standard iOS 16+
+/// geometry-update flow — no global Info.plist change).
+enum OrientationLock {
+    static var mask: UIInterfaceOrientationMask = .portrait
 
-    private var timer: Timer?
-    private var lastTick: Date?
-    var onFinish: ((RooftopRun) -> Void)?
+    static func request(_ newMask: UIInterfaceOrientationMask) {
+        mask = newMask
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })
+            ?? UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).first
+        else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: newMask))
+        for window in scene.windows {
+            window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
+    }
+}
 
-    init(course: RooftopCourse) {
-        self.course = course
-        runnerY = course.buildings.first?.roofY ?? 8.0
+// MARK: - Art (all original, drawn in code — no assets)
+
+/// Programmatic textures for the platformer: every sprite is
+/// rendered once with UIGraphicsImageRenderer (3x) from
+/// vector shapes — a shaded runner with a two-frame run
+/// cycle and distinct Small / Super / Bolt outfits, pigeons,
+/// drones, crates, coins, and per-theme rooftop chunks with
+/// parapets, lit windows and roof furniture baked in.
+enum RooftopArt {
+    /// Points per tile in the scene.
+    static let tilePt: CGFloat = 34
+
+    struct Palette {
+        let skyTop: UIColor
+        let skyBottom: UIColor
+        let farSilhouette: UIColor
+        let nearSilhouette: UIColor
+        let body: UIColor
+        let bodyShade: UIColor
+        let parapet: UIColor
+        let roofline: UIColor
+        let windowLit: UIColor
+        let windowDark: UIColor
+        let pipe: UIColor
+        let beacon: UIColor
     }
 
-    var distanceMetres: Double { max(0, runnerX - RooftopPhysics.startX) }
-    var dots: Int { collectedCoins.count }
-    var score: Int { RooftopScoring.score(distanceMetres: distanceMetres, dots: dots) }
-
-    /// One tap: jump from the ground, double jump mid-air, and
-    /// nothing once both jumps are spent.
-    func jump() {
-        guard !finished else { return }
-        if grounded {
-            velocityY = RooftopPhysics.jumpVelocity
-            grounded = false
-            jumpsUsed = 1
-        } else if jumpsUsed < RooftopPhysics.maxJumps {
-            velocityY = RooftopPhysics.doubleJumpVelocity
-            jumpsUsed = RooftopPhysics.maxJumps
+    static func palette(_ theme: RooftopTheme) -> Palette {
+        switch theme {
+        case .heights:
+            return Palette(skyTop: UIColor(red: 0.36, green: 0.56, blue: 0.88, alpha: 1),
+                           skyBottom: UIColor(red: 0.78, green: 0.89, blue: 0.98, alpha: 1),
+                           farSilhouette: UIColor(red: 0.42, green: 0.55, blue: 0.78, alpha: 1),
+                           nearSilhouette: UIColor(red: 0.27, green: 0.40, blue: 0.66, alpha: 1),
+                           body: UIColor(red: 0.40, green: 0.35, blue: 0.31, alpha: 1),
+                           bodyShade: UIColor(red: 0.33, green: 0.28, blue: 0.25, alpha: 1),
+                           parapet: UIColor(red: 0.55, green: 0.47, blue: 0.40, alpha: 1),
+                           roofline: UIColor(red: 0.72, green: 0.63, blue: 0.53, alpha: 1),
+                           windowLit: UIColor(red: 1.0, green: 0.90, blue: 0.62, alpha: 1),
+                           windowDark: UIColor(red: 0.23, green: 0.32, blue: 0.44, alpha: 1),
+                           pipe: UIColor(red: 0.62, green: 0.57, blue: 0.50, alpha: 1),
+                           beacon: UIColor(red: 0.95, green: 0.30, blue: 0.25, alpha: 1))
+        case .caverns:
+            return Palette(skyTop: UIColor(red: 0.13, green: 0.11, blue: 0.20, alpha: 1),
+                           skyBottom: UIColor(red: 0.23, green: 0.18, blue: 0.28, alpha: 1),
+                           farSilhouette: UIColor(red: 0.16, green: 0.14, blue: 0.24, alpha: 1),
+                           nearSilhouette: UIColor(red: 0.11, green: 0.09, blue: 0.17, alpha: 1),
+                           body: UIColor(red: 0.24, green: 0.27, blue: 0.34, alpha: 1),
+                           bodyShade: UIColor(red: 0.18, green: 0.21, blue: 0.27, alpha: 1),
+                           parapet: UIColor(red: 0.36, green: 0.40, blue: 0.49, alpha: 1),
+                           roofline: UIColor(red: 0.52, green: 0.58, blue: 0.68, alpha: 1),
+                           windowLit: UIColor(red: 1.0, green: 0.68, blue: 0.34, alpha: 1),
+                           windowDark: UIColor(red: 0.10, green: 0.12, blue: 0.17, alpha: 1),
+                           pipe: UIColor(red: 0.45, green: 0.50, blue: 0.60, alpha: 1),
+                           beacon: UIColor(red: 1.0, green: 0.55, blue: 0.20, alpha: 1))
+        case .storm:
+            return Palette(skyTop: UIColor(red: 0.04, green: 0.06, blue: 0.13, alpha: 1),
+                           skyBottom: UIColor(red: 0.10, green: 0.14, blue: 0.25, alpha: 1),
+                           farSilhouette: UIColor(red: 0.08, green: 0.11, blue: 0.20, alpha: 1),
+                           nearSilhouette: UIColor(red: 0.05, green: 0.07, blue: 0.14, alpha: 1),
+                           body: UIColor(red: 0.13, green: 0.16, blue: 0.23, alpha: 1),
+                           bodyShade: UIColor(red: 0.09, green: 0.12, blue: 0.18, alpha: 1),
+                           parapet: UIColor(red: 0.22, green: 0.27, blue: 0.37, alpha: 1),
+                           roofline: UIColor(red: 0.36, green: 0.43, blue: 0.58, alpha: 1),
+                           windowLit: UIColor(red: 0.82, green: 0.90, blue: 1.0, alpha: 1),
+                           windowDark: UIColor(red: 0.06, green: 0.08, blue: 0.13, alpha: 1),
+                           pipe: UIColor(red: 0.30, green: 0.35, blue: 0.46, alpha: 1),
+                           beacon: UIColor(red: 1.0, green: 0.25, blue: 0.22, alpha: 1))
         }
     }
 
-    func start() {
-        guard timer == nil, !finished else { return }
-        lastTick = Date()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            let now = Date()
-            let dt = min(now.timeIntervalSince(lastTick ?? now), 0.1)
-            lastTick = now
-            self.tick(dt: dt)
+    /// Deterministic scenery hash (never the run's state):
+    /// the same (level, col, row) always decorates the same.
+    static func hash(_ level: Int, _ c: Int, _ r: Int) -> UInt32 {
+        var h = UInt32(truncatingIfNeeded: level) &* 2246822519
+        h &+= UInt32(truncatingIfNeeded: c) &* 374761393
+        h &+= UInt32(truncatingIfNeeded: r) &* 668265263
+        h = (h ^ (h >> 13)) &* 1274126177
+        return h ^ (h >> 16)
+    }
+
+    private static func render(_ size: CGSize, _ draw: (CGContext, CGRect) -> Void) -> SKTexture {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { context in
+            draw(context.cgContext, CGRect(origin: .zero, size: size))
+        }
+        return SKTexture(image: image)
+    }
+
+    // MARK: Static level chunks
+
+    static let chunkCols = 24
+
+    /// One chunk of the stage's solid geometry (24 tiles x
+    /// the full 12 rows), decorations baked in. Crates,
+    /// bricks, spikes and coins are separate sprites (they
+    /// change or move); only `#` cells paint here.
+    static func chunkTexture(map: RooftopTileMap, level: Int, theme: RooftopTheme, chunk: Int) -> SKTexture {
+        let pal = palette(theme)
+        let tp = tilePt
+        let size = CGSize(width: CGFloat(chunkCols) * tp, height: CGFloat(map.height) * tp)
+        return render(size) { ctx, _ in
+            // Image space is y-DOWN: image row 0 is the stage's TOP.
+            func cellRect(_ c: Int, _ r: Int) -> CGRect {
+                CGRect(x: CGFloat(c - chunk * chunkCols) * tp,
+                       y: CGFloat(map.height - 1 - r) * tp,
+                       width: tp, height: tp)
+            }
+            for r in 0..<map.height {
+                for c in (chunk * chunkCols)..<min(map.width, (chunk + 1) * chunkCols) {
+                    guard map.tile(c, r) == "#" else { continue }
+                    let rect = cellRect(c, r)
+                    pal.body.setFill()
+                    ctx.fill(rect)
+                    // A darker foot line gives stacked cells depth.
+                    pal.bodyShade.setFill()
+                    ctx.fill(CGRect(x: rect.minX, y: rect.maxY - 3, width: tp, height: 3))
+                    let aboveSolid = map.isSolid(c, r + 1)
+                    if !aboveSolid {
+                        // Parapet: a raised lip with a bright
+                        // roofline — the stage's readable surface.
+                        pal.parapet.setFill()
+                        ctx.fill(CGRect(x: rect.minX, y: rect.minY, width: tp, height: tp * 0.34))
+                        pal.roofline.setFill()
+                        ctx.fill(CGRect(x: rect.minX, y: rect.minY, width: tp, height: 3))
+                        pal.bodyShade.setFill()
+                        ctx.fill(CGRect(x: rect.minX, y: rect.minY + tp * 0.34, width: tp, height: 2.5))
+                        if theme == .storm && hash(level, c, r) % 5 == 0 {
+                            pal.beacon.setFill()
+                            ctx.fill(CGRect(x: rect.midX - 2, y: rect.minY + 4, width: 4, height: 4))
+                        }
+                    } else {
+                        // Buried cell: windows / pipes / vents.
+                        let h = hash(level, c, r)
+                        if theme == .caverns {
+                            if h % 3 == 0 {
+                                pal.pipe.setFill()
+                                ctx.fill(CGRect(x: rect.minX, y: rect.midY - 1.5, width: tp, height: 3))
+                            } else if h % 7 == 0 {
+                                pal.windowLit.setFill()
+                                ctx.fill(CGRect(x: rect.midX - 3, y: rect.midY - 3, width: 6, height: 6))
+                            }
+                        } else if h % 10 < 4 {
+                            (h % 10 < 2 ? pal.windowLit : pal.windowDark).setFill()
+                            ctx.fill(CGRect(x: rect.midX - 5, y: rect.midY - 7, width: 10, height: 14))
+                        }
+                    }
+                }
+            }
         }
     }
 
-    func stop() {
-        timer?.invalidate()
-        timer = nil
+    /// The deep-city silhouette strip (parallax layers):
+    /// 1024 pt wide, tiling, deterministic per layer.
+    static func skylineTexture(theme: RooftopTheme, layer: Int) -> SKTexture {
+        let pal = palette(theme)
+        let size = CGSize(width: 1024, height: layer == 0 ? 210 : 150)
+        return render(size) { ctx, rect in
+            (layer == 0 ? pal.farSilhouette : pal.nearSilhouette).setFill()
+            let themeSeed = theme == .heights ? 11 : (theme == .caverns ? 47 : 83)
+            var x: CGFloat = 0
+            var i = 0
+            while x < rect.width {
+                let h = hash(layer * 977 + themeSeed, i, 7)
+                let w = CGFloat(38 + Int(h % 5) * 17)
+                let top = CGFloat(Int(h >> 4) % 90) + 30
+                ctx.fill(CGRect(x: x, y: rect.height - top - 40, width: w, height: top + 40))
+                if h % 4 == 0 {   // water tower silhouette
+                    ctx.fill(CGRect(x: x + w * 0.3, y: rect.height - top - 58, width: w * 0.4, height: 20))
+                }
+                // Sparse lit windows in the far layer.
+                if layer == 0 && h % 3 == 0 {
+                    pal.windowLit.withAlphaComponent(0.5).setFill()
+                    ctx.fill(CGRect(x: x + w * 0.4, y: rect.height - top - 10, width: 5, height: 7))
+                }
+                x += w + CGFloat(Int(h >> 9) % 22)
+                i += 1
+            }
+        }
     }
 
-    /// One physics step — the testable core (see the type comment
-    /// for the step order the stress bed mirrors).
-    func tick(dt: Double) {
-        guard !finished, dt > 0 else { return }
-        elapsed += dt
-        let previousY = runnerY
-        runnerX += RooftopPhysics.runSpeed * dt
+    static func skyTexture(theme: RooftopTheme) -> SKTexture {
+        let pal = palette(theme)
+        return render(CGSize(width: 8, height: 256)) { ctx, rect in
+            let colors = [pal.skyTop.cgColor, pal.skyBottom.cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                         colors: colors, locations: [0, 1]) {
+                ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: 0),
+                                       end: CGPoint(x: 0, y: rect.height), options: [])
+            }
+        }
+    }
 
-        if !grounded {
-            velocityY += RooftopPhysics.gravity * dt
-            runnerY += velocityY * dt
+    // MARK: Sprites (small textures, cached)
+
+    private static var cache: [String: SKTexture] = [:]
+    private static func cached(_ key: String, _ make: () -> SKTexture) -> SKTexture {
+        if let hit = cache[key] { return hit }
+        let made = make()
+        cache[key] = made
+        return made
+    }
+
+    static func coinTexture(frame: Int) -> SKTexture {
+        cached("coin\(frame)") {
+            let widths: [CGFloat] = [26, 15, 5]
+            return render(CGSize(width: 30, height: 30)) { ctx, _ in
+                let w = widths[frame % 3]
+                let rect = CGRect(x: 15 - w / 2, y: 3, width: w, height: 24)
+                UIColor(red: 0.85, green: 0.62, blue: 0.12, alpha: 1).setFill()
+                ctx.fillEllipse(in: rect)
+                UIColor(red: 1.0, green: 0.82, blue: 0.30, alpha: 1).setFill()
+                ctx.fillEllipse(in: rect.insetBy(dx: 2.5, dy: 2.5))
+                if frame == 0 {
+                    UIColor(red: 0.85, green: 0.62, blue: 0.12, alpha: 1).setFill()
+                    let star = starPath(centre: CGPoint(x: 15, y: 15), radius: 6.5)
+                    ctx.addPath(star)
+                    ctx.fillPath()
+                }
+            }
+        }
+    }
+
+    static func crateTexture(power: Bool) -> SKTexture {
+        cached(power ? "cratePower" : "crateCoin") {
+            render(CGSize(width: 34, height: 34)) { ctx, rect in
+                if power {
+                    UIColor(red: 0.20, green: 0.32, blue: 0.48, alpha: 1).setFill()
+                    ctx.fill(rect)
+                    UIColor(red: 0.13, green: 0.22, blue: 0.34, alpha: 1).setStroke()
+                    ctx.setLineWidth(3)
+                    ctx.stroke(rect.insetBy(dx: 1.5, dy: 1.5))
+                    UIColor(red: 1.0, green: 0.72, blue: 0.20, alpha: 1).setFill()
+                    ctx.addPath(boltPath(centre: CGPoint(x: 17, y: 17), scale: 1.0))
+                    ctx.fillPath()
+                } else {
+                    UIColor(red: 0.62, green: 0.44, blue: 0.26, alpha: 1).setFill()
+                    ctx.fill(rect)
+                    UIColor(red: 0.48, green: 0.33, blue: 0.19, alpha: 1).setFill()
+                    ctx.fill(CGRect(x: 0, y: 10, width: 34, height: 3))
+                    ctx.fill(CGRect(x: 0, y: 21, width: 34, height: 3))
+                    UIColor(red: 0.42, green: 0.28, blue: 0.15, alpha: 1).setStroke()
+                    ctx.setLineWidth(3)
+                    ctx.stroke(rect.insetBy(dx: 1.5, dy: 1.5))
+                    let text = NSAttributedString(
+                        string: "?",
+                        attributes: [.font: UIFont.monospacedSystemFont(ofSize: 21, weight: .heavy),
+                                     .foregroundColor: UIColor.white])
+                    text.draw(at: CGPoint(x: 10.5, y: 4))
+                }
+                // Corner rivets.
+                UIColor.white.withAlphaComponent(0.35).setFill()
+                for (dx, dy) in [(4, 4), (27, 4), (4, 27), (27, 27)] {
+                    ctx.fillEllipse(in: CGRect(x: dx, y: dy, width: 3, height: 3))
+                }
+            }
+        }
+    }
+
+    static func usedTexture() -> SKTexture {
+        cached("used") {
+            render(CGSize(width: 34, height: 34)) { ctx, rect in
+                UIColor(red: 0.30, green: 0.27, blue: 0.24, alpha: 1).setFill()
+                ctx.fill(rect)
+                UIColor(red: 0.20, green: 0.18, blue: 0.16, alpha: 1).setStroke()
+                ctx.setLineWidth(3)
+                ctx.stroke(rect.insetBy(dx: 1.5, dy: 1.5))
+                UIColor.white.withAlphaComponent(0.25).setFill()
+                for (dx, dy) in [(4, 4), (27, 4), (4, 27), (27, 27)] {
+                    ctx.fillEllipse(in: CGRect(x: dx, y: dy, width: 3, height: 3))
+                }
+            }
+        }
+    }
+
+    static func brickTexture() -> SKTexture {
+        cached("brick") {
+            render(CGSize(width: 34, height: 34)) { ctx, rect in
+                UIColor(red: 0.66, green: 0.36, blue: 0.24, alpha: 1).setFill()
+                ctx.fill(rect)
+                UIColor(red: 0.52, green: 0.27, blue: 0.18, alpha: 1).setFill()
+                ctx.fill(CGRect(x: 0, y: 10, width: 34, height: 3))
+                ctx.fill(CGRect(x: 0, y: 21, width: 34, height: 3))
+                ctx.fill(CGRect(x: 15, y: 0, width: 3, height: 10))
+                ctx.fill(CGRect(x: 6, y: 13, width: 3, height: 8))
+                ctx.fill(CGRect(x: 24, y: 13, width: 3, height: 8))
+                ctx.fill(CGRect(x: 15, y: 24, width: 3, height: 10))
+                // The crack that says "loose".
+                UIColor(red: 0.30, green: 0.15, blue: 0.10, alpha: 1).setStroke()
+                ctx.setLineWidth(1.6)
+                ctx.beginPath()
+                ctx.move(to: CGPoint(x: 20, y: 2))
+                ctx.addLine(to: CGPoint(x: 16, y: 12))
+                ctx.addLine(to: CGPoint(x: 21, y: 22))
+                ctx.addLine(to: CGPoint(x: 17, y: 32))
+                ctx.strokePath()
+            }
+        }
+    }
+
+    static func spikeTexture() -> SKTexture {
+        cached("spike") {
+            render(CGSize(width: 34, height: 34)) { ctx, rect in
+                UIColor(red: 0.16, green: 0.16, blue: 0.18, alpha: 1).setFill()
+                ctx.fill(CGRect(x: 0, y: rect.height - 7, width: 34, height: 7))
+                for i in 0..<4 {
+                    let x0 = CGFloat(i) * 8.5
+                    let path = CGMutablePath()
+                    path.move(to: CGPoint(x: x0, y: rect.height - 6))
+                    path.addLine(to: CGPoint(x: x0 + 4.25, y: 4))
+                    path.addLine(to: CGPoint(x: x0 + 8.5, y: rect.height - 6))
+                    path.closeSubpath()
+                    ctx.addPath(path)
+                    UIColor(red: 0.72, green: 0.75, blue: 0.80, alpha: 1).setFill()
+                    ctx.fillPath()
+                    ctx.addPath(path)
+                    UIColor(red: 0.45, green: 0.48, blue: 0.53, alpha: 1).setStroke()
+                    ctx.setLineWidth(1)
+                    ctx.strokePath()
+                }
+            }
+        }
+    }
+
+    static func itemTexture() -> SKTexture {
+        cached("item") {
+            render(CGSize(width: 28, height: 28)) { ctx, _ in
+                UIColor(red: 1.0, green: 0.62, blue: 0.15, alpha: 0.35).setFill()
+                ctx.fillEllipse(in: CGRect(x: 1, y: 1, width: 26, height: 26))
+                UIColor(red: 1.0, green: 0.72, blue: 0.20, alpha: 1).setFill()
+                ctx.fillEllipse(in: CGRect(x: 4, y: 4, width: 20, height: 20))
+                UIColor.white.setFill()
+                ctx.addPath(starPath(centre: CGPoint(x: 14, y: 14), radius: 7))
+                ctx.fillPath()
+            }
+        }
+    }
+
+    static func projectileTexture() -> SKTexture {
+        cached("bolt") {
+            render(CGSize(width: 16, height: 16)) { ctx, _ in
+                UIColor(red: 1.0, green: 0.55, blue: 0.10, alpha: 0.4).setFill()
+                ctx.fillEllipse(in: CGRect(x: 0, y: 0, width: 16, height: 16))
+                UIColor(red: 1.0, green: 0.78, blue: 0.25, alpha: 1).setFill()
+                ctx.fillEllipse(in: CGRect(x: 3, y: 3, width: 10, height: 10))
+                UIColor.white.setFill()
+                ctx.fillEllipse(in: CGRect(x: 5.5, y: 5.5, width: 5, height: 5))
+            }
+        }
+    }
+
+    static func pigeonTexture(frame: Int) -> SKTexture {
+        cached("pigeon\(frame)") {
+            render(CGSize(width: 32, height: 26)) { ctx, _ in
+                // Tail + plump body + head, facing right.
+                UIColor(red: 0.42, green: 0.44, blue: 0.50, alpha: 1).setFill()
+                let tail = CGMutablePath()
+                tail.move(to: CGPoint(x: 2, y: 14))
+                tail.addLine(to: CGPoint(x: 10, y: 10))
+                tail.addLine(to: CGPoint(x: 10, y: 18))
+                tail.closeSubpath()
+                ctx.addPath(tail)
+                ctx.fillPath()
+                UIColor(red: 0.58, green: 0.60, blue: 0.66, alpha: 1).setFill()
+                ctx.fillEllipse(in: CGRect(x: 6, y: 8, width: 20, height: 15))
+                // Wing (raised on frame 1).
+                UIColor(red: 0.45, green: 0.47, blue: 0.55, alpha: 1).setFill()
+                ctx.fillEllipse(in: CGRect(x: 10, y: frame == 0 ? 10 : 5, width: 13, height: 8))
+                // Iridescent neck + head.
+                UIColor(red: 0.25, green: 0.55, blue: 0.50, alpha: 1).setFill()
+                ctx.fillEllipse(in: CGRect(x: 21, y: 7, width: 8, height: 9))
+                UIColor(red: 0.62, green: 0.64, blue: 0.70, alpha: 1).setFill()
+                ctx.fillEllipse(in: CGRect(x: 23, y: 2, width: 9, height: 9))
+                UIColor(red: 0.95, green: 0.55, blue: 0.20, alpha: 1).setFill()
+                let beak = CGMutablePath()
+                beak.move(to: CGPoint(x: 31, y: 5))
+                beak.addLine(to: CGPoint(x: 26, y: 7))
+                beak.addLine(to: CGPoint(x: 31, y: 8.5))
+                beak.closeSubpath()
+                ctx.addPath(beak)
+                ctx.fillPath()
+                UIColor.black.setFill()
+                ctx.fillEllipse(in: CGRect(x: 27.5, y: 4.5, width: 2, height: 2))
+                // Feet.
+                UIColor(red: 0.85, green: 0.40, blue: 0.30, alpha: 1).setFill()
+                ctx.fill(CGRect(x: 13, y: 22, width: 2, height: 4))
+                ctx.fill(CGRect(x: 19, y: 22, width: 2, height: 4))
+            }
+        }
+    }
+
+    static func droneTexture(frame: Int) -> SKTexture {
+        cached("drone\(frame)") {
+            render(CGSize(width: 36, height: 28)) { ctx, _ in
+                // Rotor blur (offset swaps per frame).
+                UIColor.white.withAlphaComponent(0.30).setFill()
+                let rotorY: CGFloat = frame == 0 ? 1 : 3
+                ctx.fillEllipse(in: CGRect(x: 1, y: rotorY, width: 34, height: 5))
+                UIColor(red: 0.55, green: 0.58, blue: 0.64, alpha: 1).setFill()
+                ctx.fill(CGRect(x: 16, y: 5, width: 4, height: 5))
+                // Body.
+                let bodyRect = CGRect(x: 6, y: 9, width: 24, height: 13)
+                UIColor(red: 0.22, green: 0.24, blue: 0.30, alpha: 1).setFill()
+                let bodyPath = CGPath(roundedRect: bodyRect, cornerWidth: 6, cornerHeight: 6,
+                                      transform: nil)
+                ctx.addPath(bodyPath)
+                ctx.fillPath()
+                UIColor(red: 0.38, green: 0.41, blue: 0.48, alpha: 1).setFill()
+                ctx.fill(CGRect(x: 6, y: 9, width: 24, height: 4))
+                // The red eye.
+                UIColor(red: 1.0, green: 0.25, blue: 0.22, alpha: 1).setFill()
+                ctx.fillEllipse(in: CGRect(x: 15, y: 13, width: 6, height: 6))
+                // Skids.
+                UIColor(red: 0.38, green: 0.41, blue: 0.48, alpha: 1).setFill()
+                ctx.fill(CGRect(x: 9, y: 24, width: 18, height: 2.5))
+                ctx.fill(CGRect(x: 11, y: 21, width: 2.5, height: 4))
+                ctx.fill(CGRect(x: 22, y: 21, width: 2.5, height: 4))
+            }
+        }
+    }
+
+    /// The runner: frame 0/1 = run cycle (legs apart/together),
+    /// frame 2 = jump tuck. Drawn facing right.
+    static func playerTexture(power: RooftopPowerState, frame: Int) -> SKTexture {
+        cached("player\(power.rawValue)-\(frame)") {
+            let big = power != .small
+            let size = CGSize(width: 46, height: big ? 78 : 54)
+            return render(size) { ctx, rect in
+                let jacket: UIColor
+                switch power {
+                case .small: jacket = UIColor(red: 0.92, green: 0.92, blue: 0.94, alpha: 1)
+                case .superForm: jacket = UIColor(red: 0.90, green: 0.20, blue: 0.17, alpha: 1)
+                case .bolt: jacket = UIColor(red: 0.15, green: 0.35, blue: 0.85, alpha: 1)
+                }
+                let legs = UIColor(red: 0.16, green: 0.20, blue: 0.38, alpha: 1)
+                let skin = UIColor(red: 0.96, green: 0.76, blue: 0.60, alpha: 1)
+                let cap = UIColor(red: 0.90, green: 0.20, blue: 0.17, alpha: 1)
+                let shoe = UIColor.white
+                let hipY = rect.height - (big ? 26 : 20)
+                let legLen: CGFloat = big ? 25 : 19
+                // Legs (behind torso).
+                legs.setFill()
+                shoe.setFill()
+                func leg(from hip: CGPoint, to foot: CGPoint) {
+                    ctx.setLineWidth(6)
+                    legs.setStroke()
+                    ctx.beginPath()
+                    ctx.move(to: hip)
+                    ctx.addLine(to: foot)
+                    ctx.strokePath()
+                    shoe.setFill()
+                    ctx.fillEllipse(in: CGRect(x: foot.x - 4, y: foot.y - 2.5, width: 9, height: 5))
+                }
+                let hip = CGPoint(x: 23, y: hipY)
+                switch frame {
+                case 0:
+                    leg(from: hip, to: CGPoint(x: 32, y: hipY + legLen))
+                    leg(from: hip, to: CGPoint(x: 14, y: hipY + legLen))
+                case 1:
+                    leg(from: hip, to: CGPoint(x: 26, y: hipY + legLen))
+                    leg(from: hip, to: CGPoint(x: 20, y: hipY + legLen - 3))
+                default:
+                    leg(from: hip, to: CGPoint(x: 31, y: hipY + legLen - 6))
+                    leg(from: hip, to: CGPoint(x: 15, y: hipY + legLen - 9))
+                }
+                // Torso.
+                let torsoH: CGFloat = big ? 34 : 24
+                let torso = CGRect(x: 15, y: hipY - torsoH, width: 16, height: torsoH + 4)
+                jacket.setFill()
+                let torsoPath = CGPath(roundedRect: torso, cornerWidth: 5, cornerHeight: 5, transform: nil)
+                ctx.addPath(torsoPath)
+                ctx.fillPath()
+                if power == .bolt {
+                    UIColor(red: 1.0, green: 0.78, blue: 0.20, alpha: 1).setFill()
+                    ctx.addPath(boltPath(centre: CGPoint(x: 23, y: hipY - torsoH / 2), scale: 0.55))
+                    ctx.fillPath()
+                }
+                // Arm (swings against the legs).
+                skin.setStroke()
+                ctx.setLineWidth(5)
+                ctx.beginPath()
+                let shoulder = CGPoint(x: 23, y: hipY - torsoH + 5)
+                ctx.move(to: shoulder)
+                ctx.addLine(to: CGPoint(x: frame == 0 ? 31 : 16, y: hipY - torsoH + 17))
+                ctx.strokePath()
+                // Head + cap.
+                let headR: CGFloat = 8
+                let headCentre = CGPoint(x: 23, y: hipY - torsoH - headR + 2)
+                skin.setFill()
+                ctx.fillEllipse(in: CGRect(x: headCentre.x - headR, y: headCentre.y - headR,
+                                           width: headR * 2, height: headR * 2))
+                cap.setFill()
+                // The cap dome: the head circle clipped to its
+                // top half (image space is y-down, so the top
+                // half is the smaller-y half), plus the brim.
+                ctx.saveGState()
+                ctx.clip(to: CGRect(x: headCentre.x - headR - 1, y: headCentre.y - headR - 1,
+                                    width: (headR + 1) * 2, height: headR + 1))
+                ctx.fillEllipse(in: CGRect(x: headCentre.x - headR - 0.5, y: headCentre.y - headR - 0.5,
+                                           width: (headR + 0.5) * 2, height: (headR + 0.5) * 2))
+                ctx.restoreGState()
+                ctx.fill(CGRect(x: headCentre.x, y: headCentre.y - 2.5, width: 12, height: 3.5))
+            }
+        }
+    }
+
+    static func flagPoleTexture() -> SKTexture {
+        cached("flagpole") {
+            render(CGSize(width: 10, height: 5 * tilePt)) { ctx, rect in
+                UIColor(red: 0.75, green: 0.78, blue: 0.84, alpha: 1).setFill()
+                ctx.fill(CGRect(x: 3.5, y: 6, width: 3, height: rect.height - 6))
+                UIColor(red: 1.0, green: 0.80, blue: 0.25, alpha: 1).setFill()
+                ctx.fillEllipse(in: CGRect(x: 1.5, y: 0, width: 7, height: 7))
+            }
+        }
+    }
+
+    static func flagTexture() -> SKTexture {
+        cached("flag") {
+            render(CGSize(width: 34, height: 24)) { ctx, _ in
+                let path = CGMutablePath()
+                path.move(to: CGPoint(x: 1, y: 1))
+                path.addLine(to: CGPoint(x: 33, y: 8))
+                path.addLine(to: CGPoint(x: 1, y: 17))
+                path.closeSubpath()
+                ctx.addPath(path)
+                UIColor(red: 0.90, green: 0.20, blue: 0.17, alpha: 1).setFill()
+                ctx.fillPath()
+                UIColor.white.setFill()
+                ctx.fillEllipse(in: CGRect(x: 6, y: 6, width: 4, height: 4))
+                ctx.fillEllipse(in: CGRect(x: 12, y: 8.5, width: 3, height: 3))
+            }
+        }
+    }
+
+    // MARK: Path helpers
+
+    static func starPath(centre: CGPoint, radius: CGFloat) -> CGPath {
+        let path = CGMutablePath()
+        for i in 0..<10 {
+            let r = i % 2 == 0 ? radius : radius * 0.45
+            let a = CGFloat(i) * .pi / 5 - .pi / 2
+            let p = CGPoint(x: centre.x + r * cos(a), y: centre.y + r * sin(a))
+            if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    static func boltPath(centre: CGPoint, scale: CGFloat) -> CGPath {
+        let pts: [(CGFloat, CGFloat)] = [(2, -10), (-4.5, 1.5), (-0.5, 1.5),
+                                         (-2, 10), (4.5, -1.5), (0.5, -1.5)]
+        let path = CGMutablePath()
+        for (i, p) in pts.enumerated() {
+            let point = CGPoint(x: centre.x + p.0 * scale, y: centre.y + p.1 * scale)
+            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+// MARK: - Haptics
+
+/// Impact feedback for the engine's events (the spec's
+/// haptics: jump, stomp and block hits get a tap; hurt and
+/// death get a heavier one).
+enum RooftopHaptics {
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    private static let medium = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
+    private static let notify = UINotificationFeedbackGenerator()
+
+    static func play(_ event: String) {
+        switch event {
+        case "jump": light.impactOccurred()
+        case "blockHit": light.impactOccurred()
+        case "stomp", "blockBreak", "shot": medium.impactOccurred()
+        case "powerUp", "extraLife": notify.notificationOccurred(.success)
+        case "hurt": heavy.impactOccurred()
+        case "death": notify.notificationOccurred(.error)
+        default: break
+        }
+    }
+}
+
+// MARK: - Scene
+
+/// The SpriteKit stage. Owns no game rules: it advances the
+/// engine at the fixed step from `update`, polls the MFi
+/// controller into the shared input state, and syncs sprite
+/// positions/textures from the engine's state every frame.
+/// In preview mode (the briefing/results backdrop) it never
+/// ticks — it poses the stage at the spawn with the runner
+/// standing on the first roof.
+final class RooftopScene: SKScene {
+    private var engine: RooftopPlatformerEngine!
+    private var inputState: RooftopInputState!
+    private var level = 1
+    private var theme: RooftopTheme = .heights
+    private var preview = false
+    private var built = false
+
+    private let worldNode = SKNode()
+    private var playerNode: SKSpriteNode!
+    private var enemyNodes: [SKSpriteNode] = []
+    private var coinNodes: [SKSpriteNode] = []
+    private var blockNodes: [String: SKSpriteNode] = [:]
+    private var itemNode: SKSpriteNode!
+    private var projectileNodes: [SKSpriteNode] = []
+    private var skyNode: SKSpriteNode!
+    private var farLayer: [SKSpriteNode] = []
+    private var nearLayer: [SKSpriteNode] = []
+    private let camNode = SKCameraNode()
+    private var camPos = CGPoint.zero
+    private var camSnapped = false
+
+    private var lastUpdateTime: TimeInterval = 0
+    private var accumulator: Double = 0
+
+    private var tp: CGFloat { RooftopArt.tilePt }
+
+    func configure(engine: RooftopPlatformerEngine, inputState: RooftopInputState,
+                   level: Int, theme: RooftopTheme, preview: Bool) {
+        self.engine = engine
+        self.inputState = inputState
+        self.level = level
+        self.theme = theme
+        self.preview = preview
+        scaleMode = .resizeFill
+        camera = camNode
+        if built { syncScene(snapCamera: true) }
+    }
+
+    override func didMove(to view: SKView) {
+        guard !built, engine != nil else { return }
+        built = true
+        buildScene()
+        syncScene(snapCamera: true)
+    }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        layoutBackdrop()
+        previewSynced = false
+    }
+
+    private func buildScene() {
+        addChild(worldNode)
+        let map = engine.map
+
+        // Static geometry chunks.
+        let chunkCount = (map.width + RooftopArt.chunkCols - 1) / RooftopArt.chunkCols
+        for chunk in 0..<chunkCount {
+            let node = SKSpriteNode(texture: RooftopArt.chunkTexture(
+                map: map, level: level, theme: theme, chunk: chunk))
+            node.anchorPoint = CGPoint(x: 0, y: 0)
+            node.position = CGPoint(x: CGFloat(chunk * RooftopArt.chunkCols) * tp, y: 0)
+            node.zPosition = 2
+            worldNode.addChild(node)
+        }
+        // The drop below the stage: dark silhouette slabs
+        // tiled under the grid so gaps read as height, not void.
+        let underlayTexture = RooftopArt.skylineTexture(theme: theme, layer: 1)
+        var underX: CGFloat = 0
+        while underX < CGFloat(map.width) * tp {
+            let underlay = SKSpriteNode(texture: underlayTexture)
+            underlay.anchorPoint = CGPoint(x: 0, y: 1)
+            underlay.position = CGPoint(x: underX, y: 2)
+            underlay.size = CGSize(width: 1024, height: 320)
+            underlay.zPosition = 1
+            underlay.alpha = 0.55
+            worldNode.addChild(underlay)
+            underX += 1024
         }
 
-        // Coins: flying through one collects it.
-        let centreY = runnerY + RooftopPhysics.runnerCentreHeight
-        for coin in course.coins where !collectedCoins.contains(coin.index) {
-            let dx = coin.x - runnerX
-            guard abs(dx) <= RooftopPhysics.coinRadius else { continue }
-            let dy = coin.y - centreY
-            if dx * dx + dy * dy <= RooftopPhysics.coinRadius * RooftopPhysics.coinRadius {
-                collectedCoins.insert(coin.index)
+        // Crates / bricks / spikes as individual sprites.
+        for r in 0..<map.height {
+            for c in 0..<map.width {
+                let ch = map.tile(c, r)
+                guard ch == "?" || ch == "*" || ch == "B" || ch == "^" else { continue }
+                let texture = ch == "?" ? RooftopArt.crateTexture(power: false)
+                    : ch == "*" ? RooftopArt.crateTexture(power: true)
+                    : ch == "B" ? RooftopArt.brickTexture()
+                    : RooftopArt.spikeTexture()
+                let node = SKSpriteNode(texture: texture)
+                node.anchorPoint = CGPoint(x: 0, y: 0)
+                node.position = CGPoint(x: CGFloat(c) * tp, y: CGFloat(r) * tp)
+                node.size = CGSize(width: tp, height: tp)
+                node.zPosition = 3
+                worldNode.addChild(node)
+                if ch != "^" { blockNodes["\(c),\(r)"] = node }
             }
         }
 
-        if let surface = course.surface(atX: runnerX) {
-            // Spikes: feet inside the spike band over the spike
-            // range ends the run — running into them on the roof
-            // or dropping onto them alike. (Stair treads are
-            // surfaces with no spike range: they land and snap
-            // exactly like a roof, which is all a staircase
-            // needs — climbing one is grounded running over a
-            // chain of small surfaces.)
-            if let range = surface.spikeRange, range.contains(runnerX),
-               runnerY - surface.roofY < RooftopPhysics.spikeHeight,
-               runnerY - surface.roofY >= -0.5 {
-                finish(cause: "spike")
-                return
-            }
-            if grounded {
-                runnerY = surface.roofY
-            } else if velocityY <= 0, previousY >= surface.roofY, runnerY <= surface.roofY {
-                // Landing: crossed this surface from above this step.
-                runnerY = surface.roofY
-                velocityY = 0
-                grounded = true
-                jumpsUsed = 0
-            }
-        } else if grounded {
-            // Ran off a roof edge: the fall begins, and leaving
-            // the ground spends the first jump — one air jump
-            // (the double jump) remains.
-            grounded = false
-            velocityY = 0
-            jumpsUsed = 1
+        // Coins.
+        for cell in map.coinCells {
+            let node = SKSpriteNode(texture: RooftopArt.coinTexture(frame: 0))
+            node.position = CGPoint(x: (CGFloat(cell.col) + 0.5) * tp,
+                                    y: (CGFloat(cell.row) + 0.5) * tp)
+            node.size = CGSize(width: 30, height: 30)
+            node.zPosition = 4
+            worldNode.addChild(node)
+            coinNodes.append(node)
         }
 
-        if runnerY < RooftopPhysics.fallDeathY {
-            finish(cause: "fall")
+        // The flagpole at the goal.
+        let flagBaseX = CGFloat(map.flagCol) * tp
+        let flagBaseY = CGFloat(flagRowY()) * tp
+        let pole = SKSpriteNode(texture: RooftopArt.flagPoleTexture())
+        pole.anchorPoint = CGPoint(x: 0.5, y: 0)
+        pole.position = CGPoint(x: flagBaseX + tp * 0.5, y: flagBaseY)
+        pole.size = CGSize(width: 10, height: 5 * tp)
+        pole.zPosition = 3
+        worldNode.addChild(pole)
+        let flag = SKSpriteNode(texture: RooftopArt.flagTexture())
+        flag.anchorPoint = CGPoint(x: 0, y: 1)
+        flag.position = CGPoint(x: flagBaseX + tp * 0.5 + 4, y: flagBaseY + 5 * tp - 8)
+        flag.size = CGSize(width: 34, height: 24)
+        flag.zPosition = 3
+        worldNode.addChild(flag)
+
+        // Enemies (hidden until they wake).
+        for enemy in engine.enemies {
+            let node = SKSpriteNode(texture: enemy.kind == .pigeon
+                ? RooftopArt.pigeonTexture(frame: 0) : RooftopArt.droneTexture(frame: 0))
+            node.anchorPoint = CGPoint(x: 0.5, y: 0)
+            node.size = CGSize(width: CGFloat(enemy.w) * tp, height: CGFloat(enemy.h) * tp)
+            node.zPosition = 5
+            worldNode.addChild(node)
+            enemyNodes.append(node)
+        }
+
+        // The power-up item + a small projectile pool.
+        itemNode = SKSpriteNode(texture: RooftopArt.itemTexture())
+        itemNode.size = CGSize(width: 28, height: 28)
+        itemNode.zPosition = 5
+        itemNode.isHidden = true
+        worldNode.addChild(itemNode)
+        for _ in 0..<RooftopPhysics.maxProjectiles {
+            let node = SKSpriteNode(texture: RooftopArt.projectileTexture())
+            node.size = CGSize(width: 16, height: 16)
+            node.zPosition = 5
+            node.isHidden = true
+            worldNode.addChild(node)
+            projectileNodes.append(node)
+        }
+
+        // The runner.
+        playerNode = SKSpriteNode(texture: RooftopArt.playerTexture(power: .small, frame: 0))
+        playerNode.anchorPoint = CGPoint(x: 0.5, y: 0)
+        playerNode.zPosition = 6
+        worldNode.addChild(playerNode)
+
+        // Backdrop: sky + two parallax skyline layers ride
+        // the camera (children of the camera node).
+        skyNode = SKSpriteNode(texture: RooftopArt.skyTexture(theme: theme))
+        skyNode.zPosition = -10
+        camNode.addChild(skyNode)
+        for layer in 0...1 {
+            let texture = RooftopArt.skylineTexture(theme: theme, layer: layer)
+            var pair: [SKSpriteNode] = []
+            for _ in 0..<2 {
+                let node = SKSpriteNode(texture: texture)
+                node.anchorPoint = CGPoint(x: 0, y: 0)
+                node.zPosition = layer == 0 ? -9 : -8
+                camNode.addChild(node)
+                pair.append(node)
+            }
+            if layer == 0 { farLayer = pair } else { nearLayer = pair }
+        }
+        layoutBackdrop()
+    }
+
+    /// The flagpole stands on the surface at the flag
+    /// column: the top of its highest solid cell.
+    private func flagRowY() -> Int {
+        let map = engine.map
+        var top = 0
+        for row in 0..<map.height where map.isSolid(map.flagCol, row) {
+            top = row + 1
+        }
+        return top
+    }
+
+    private func layoutBackdrop() {
+        guard built, size.width > 0 else { return }
+        skyNode.size = CGSize(width: size.width + 4, height: size.height + 4)
+        skyNode.position = .zero
+        for (layer, pair) in [(0, farLayer), (1, nearLayer)] {
+            let h: CGFloat = layer == 0 ? 210 : 150
+            for node in pair {
+                node.size = CGSize(width: 1024, height: h)
+            }
+        }
+        positionParallax()
+    }
+
+    private func positionParallax() {
+        guard built else { return }
+        for (layer, pair) in [(0, farLayer), (1, nearLayer)] {
+            let factor: CGFloat = layer == 0 ? 0.25 : 0.5
+            let h: CGFloat = layer == 0 ? 210 : 150
+            let shift = -(camPos.x * factor).truncatingRemainder(dividingBy: 1024)
+            for (i, node) in pair.enumerated() {
+                node.position = CGPoint(
+                    x: -size.width / 2 + shift + CGFloat(i) * 1024,
+                    y: -size.height / 2 - 26 + (layer == 0 ? 30 : 0))
+                node.size = CGSize(width: 1024, height: h)
+            }
         }
     }
 
-    private func finish(cause: String) {
-        guard !finished else { return }
-        finished = true
-        endCause = cause
-        stop()
-        onFinish?(RooftopRun(distanceMetres: distanceMetres,
-                             dots: dots, endCause: cause))
+    private var previewSynced = false
+
+    override func update(_ currentTime: TimeInterval) {
+        guard built, engine != nil else { return }
+        if preview {
+            // The backdrop poses once (and again on resize,
+            // via didChangeSize clearing the flag below).
+            if !previewSynced {
+                syncScene(snapCamera: true)
+                previewSynced = true
+            }
+            return
+        }
+        if lastUpdateTime == 0 { lastUpdateTime = currentTime }
+        let frame = min(currentTime - lastUpdateTime, 0.1)
+        lastUpdateTime = currentTime
+        pollController()
+        accumulator += frame
+        var steps = 0
+        while accumulator >= RooftopPhysics.fixedStep && steps < 6 {
+            engine.tick(dt: RooftopPhysics.fixedStep, input: inputState.current)
+            accumulator -= RooftopPhysics.fixedStep
+            steps += 1
+        }
+        if steps == 6 { accumulator = 0 }
+        for event in engine.drainEvents() {
+            RooftopHaptics.play(event)
+        }
+        syncScene(snapCamera: false)
+    }
+
+    /// MFi / Bluetooth controller: d-pad or left stick moves,
+    /// A jumps, B/X is the sprint/fire button.
+    private func pollController() {
+        guard let pad = GCController.controllers()
+            .first(where: { $0.extendedGamepad != nil })?.extendedGamepad
+        else {
+            inputState.padLeft = false
+            inputState.padRight = false
+            inputState.padJump = false
+            inputState.padAction = false
+            return
+        }
+        let stickX = pad.leftThumbstick.xAxis.value
+        inputState.padLeft = pad.dpad.left.isPressed || stickX < -0.35
+        inputState.padRight = pad.dpad.right.isPressed || stickX > 0.35
+        inputState.padJump = pad.buttonA.isPressed
+        inputState.padAction = pad.buttonB.isPressed || pad.buttonX.isPressed
+    }
+
+    private func syncScene(snapCamera: Bool) {
+        guard built, engine != nil else { return }
+        let e = engine!
+
+        // Runner.
+        let frame: Int
+        if !e.grounded {
+            frame = 2
+        } else if abs(e.vx) > 0.4 {
+            frame = Int(e.elapsed / 0.09) % 2
+        } else {
+            frame = 0
+        }
+        playerNode.texture = RooftopArt.playerTexture(power: e.power, frame: frame)
+        let visualH: CGFloat = (e.power == .small ? 54 : 78)
+        playerNode.size = CGSize(width: 46, height: visualH)
+        playerNode.position = CGPoint(x: (CGFloat(e.x) + CGFloat(RooftopPhysics.playerWidth) / 2) * tp,
+                                      y: CGFloat(e.y) * tp)
+        playerNode.xScale = e.facing < 0 ? -1 : 1
+        if e.invincibleRemaining > 0 {
+            playerNode.alpha = (Int(e.elapsed * 14) % 2 == 0) ? 0.35 : 0.9
+        } else {
+            playerNode.alpha = 1
+        }
+
+        // Enemies.
+        for (node, enemy) in zip(enemyNodes, e.enemies) {
+            node.isHidden = !enemy.alive || (!enemy.active && !preview)
+            node.position = CGPoint(x: (CGFloat(enemy.x) + CGFloat(enemy.w) / 2) * tp,
+                                    y: CGFloat(enemy.y) * tp)
+            if enemy.kind == .pigeon {
+                node.texture = RooftopArt.pigeonTexture(frame: Int(e.elapsed * 7) % 2)
+                node.xScale = enemy.dir >= 0 ? 1 : -1
+            } else {
+                node.texture = RooftopArt.droneTexture(frame: Int(e.elapsed * 10) % 2)
+            }
+        }
+
+        // Coins (spin by time, offset per coin).
+        for (index, node) in coinNodes.enumerated() {
+            node.isHidden = e.collectedCoins.contains(index)
+            node.texture = RooftopArt.coinTexture(frame: (Int(e.elapsed * 9) + index) % 3)
+        }
+
+        // Blocks follow the engine's tiles (crates spend,
+        // bricks break).
+        for (key, node) in blockNodes {
+            let parts = key.split(separator: ",")
+            let c = Int(parts[0])!, r = Int(parts[1])!
+            switch e.map.tile(c, r) {
+            case "?": node.texture = RooftopArt.crateTexture(power: false); node.isHidden = false
+            case "*": node.texture = RooftopArt.crateTexture(power: true); node.isHidden = false
+            case "B": node.texture = RooftopArt.brickTexture(); node.isHidden = false
+            case "u": node.texture = RooftopArt.usedTexture(); node.isHidden = false
+            default: node.isHidden = true
+            }
+        }
+
+        // Item + projectiles.
+        if let it = e.item {
+            itemNode.isHidden = false
+            itemNode.position = CGPoint(x: (CGFloat(it.x) + 0.4) * tp, y: (CGFloat(it.y) + 0.4) * tp)
+        } else {
+            itemNode.isHidden = true
+        }
+        for (index, node) in projectileNodes.enumerated() {
+            if index < e.projectiles.count {
+                let p = e.projectiles[index]
+                node.isHidden = false
+                node.position = CGPoint(x: (CGFloat(p.x) + 0.225) * tp, y: (CGFloat(p.y) + 0.225) * tp)
+            } else {
+                node.isHidden = true
+            }
+        }
+
+        // Camera: follow with a small lookahead, clamped to
+        // the stage; snap when asked (spawn / preview).
+        let levelW = CGFloat(e.map.width) * tp
+        let levelH = CGFloat(e.map.height) * tp
+        let playerCx = (CGFloat(e.x) + CGFloat(RooftopPhysics.playerWidth) / 2) * tp
+        let playerCy = (CGFloat(e.y) + 1.0) * tp
+        var targetX = playerCx + tp * 1.4
+        var targetY = playerCy + tp * 0.6
+        if levelW <= size.width {
+            targetX = levelW / 2
+        } else {
+            targetX = min(max(targetX, size.width / 2), levelW - size.width / 2)
+        }
+        if levelH <= size.height {
+            targetY = levelH / 2
+        } else {
+            targetY = min(max(targetY, size.height / 2 - tp * 0.4), levelH - size.height / 2 + tp * 0.4)
+        }
+        if snapCamera || !camSnapped {
+            camPos = CGPoint(x: targetX, y: targetY)
+            camSnapped = true
+        } else {
+            camPos.x += (targetX - camPos.x) * 0.35
+            camPos.y += (targetY - camPos.y) * 0.35
+        }
+        camNode.position = camPos
+        positionParallax()
     }
 }
 
@@ -798,15 +2163,18 @@ struct RooftopRunnerView: View {
     @State private var lastRunSetDailyBest = false
     @State private var attemptsUsedToday = 0
     @State private var personalBest = 0
-    @State private var engine: RooftopRunnerEngine? = nil
+    @State private var engine: RooftopPlatformerEngine? = nil
     @State private var canPlay = true
     @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
     /// Level banks (2026-12-04): the level the NEXT run will
     /// run, peeked from the per-account rotation (peeking never
     /// consumes; the draw happens when a run completes).
     @State private var dealtLevel: Int = 1
+    @State private var inputState = RooftopInputState()
+    @State private var liveScene: RooftopScene? = nil
+    @State private var previewScene: RooftopScene? = nil
 
-    private var course: RooftopCourse { RooftopCourseGenerator.course(level: dealtLevel) }
+    private var spec: RooftopLevelSpec { ArcadeLevels.rooftopLevel(dealtLevel) }
     private var running: Bool { engine != nil && !(engine?.finished ?? true) }
 
     /// The play status for the shown date (3 plays a day, hard
@@ -843,18 +2211,14 @@ struct RooftopRunnerView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            // Layer 1: the full-bleed skyline, in EVERY state —
-            // the live scene while a run is on, a still of
-            // today's course behind the briefing / results /
-            // lock. No box, no border, no side padding.
+            // Layer 1: the stage, in EVERY state — the live
+            // scene while a run is on, a posed still of the
+            // dealt level behind the briefing / results / lock.
             sceneLayer
 
             // Layer 2: the chrome column — the shared date
             // pager, the free-games countdown, and the state
-            // content, floating over the scene. Only its real
-            // controls are hit-testable, so during a run a tap
-            // anywhere else falls through to the scene and
-            // jumps (the pager keeps its own taps).
+            // content, floating over the scene.
             VStack(spacing: 12) {
                 DatePagerView(selectedDate: $selectedDate)
 
@@ -878,50 +2242,65 @@ struct RooftopRunnerView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+            // Layer 3: the touch controls while a run is on.
+            if let engine, !engine.finished {
+                RooftopControlsView(engine: engine, inputState: inputState)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { loadDay() }
+        .onAppear {
+            loadDay()
+            OrientationLock.request(.landscape)
+        }
         .onChange(of: selectedDate) { _, _ in loadDay() }
-        .onDisappear { engine?.stop() }
+        .onDisappear {
+            engine?.stop()
+            OrientationLock.request(.portrait)
+        }
     }
 
-    /// The scene layer: the live run canvas (observing the
-    /// engine, tap = jump) or the still backdrop of the dealt
-    /// level's course in the non-running states.
+    /// The scene layer: the live run's SpriteKit scene, or
+    /// the posed preview of the dealt level in the
+    /// non-running states.
     @ViewBuilder
     private var sceneLayer: some View {
-        if let engine, !engine.finished {
-            RooftopCanvasView(engine: engine)
-        } else {
-            RooftopBackdropView(course: course)
+        if let liveScene, running {
+            SpriteView(scene: liveScene)
+        } else if let previewScene {
+            SpriteView(scene: previewScene)
         }
     }
 
     private var briefingView: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             Spacer(minLength: 0)
             MicroLabel(text: "Rooftop Runner")
-            Text("One tap to jump, tap again mid-air to double jump. Leap the gaps, fly through the red dots (+25 each), and never land on the spikes. Every metre is a point — how far can you run this skyline?")
+            Text("Run the rooftops to the flagpole before the clock runs out. Hold JUMP for a higher leap, bonk supply crates from below, stomp pigeons and drones — and never trust a loose tile in Small state.")
                 .font(.subheadline)
-                .foregroundStyle(Color.white.opacity(0.75))
+                .foregroundStyle(Color.white.opacity(0.85))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 8)
+                .shadow(color: .black.opacity(0.6), radius: 3)
             if personalBest > 0 {
                 Text("Your best run: \(personalBest) pts")
                     .font(.headline)
                     .foregroundStyle(Color.white)
+                    .shadow(color: .black.opacity(0.6), radius: 3)
             }
-            Text("LEVEL \(dealtLevel) — a new course every run")
+            Text("LEVEL \(dealtLevel) — \(spec.theme.displayName) — a new stage every run")
                 .font(AppTheme.mono(11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.6))
+                .foregroundStyle(Color.white.opacity(0.75))
             Text(attemptsStatusText)
                 .font(AppTheme.mono(11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.6))
+                .foregroundStyle(Color.white.opacity(0.75))
                 .multilineTextAlignment(.center)
             VStack(alignment: .leading, spacing: 4) {
-                legendRow("Distance", "1 pt per metre")
-                legendRow("Red dot", "+\(RooftopScoring.coinPoints) pts")
-                legendRow("Win bar", "\(RooftopScoring.winThreshold) pts")
+                legendRow("Coin", "\(RooftopScoring.coinPoints) pts · 100 coins = 1 extra life")
+                legendRow("Stomp", "\(RooftopScoring.enemyPoints) pts")
+                legendRow("Loose tile", "breaks in Super state, \(RooftopScoring.brickPoints) pts")
+                legendRow("Flag bonus", "\(RooftopScoring.timeBonusPerSecond) pts per second left")
             }
             .padding(12)
             .dottedSurface(cornerRadius: 14)
@@ -951,9 +2330,10 @@ struct RooftopRunnerView: View {
 
     private func resultsView(run: RooftopRun) -> some View {
         let best = max(personalBest, run.score)
-        return VStack(spacing: 14) {
+        return VStack(spacing: 10) {
             Spacer(minLength: 0)
-            MicroLabel(text: run.endCause == "spike" ? "Run ended · Spikes" : "Run ended · Fell")
+            MicroLabel(text: run.goalReached ? "Stage clear · Flag reached"
+                        : (run.endCause == "time" ? "Run ended · Out of time" : "Run ended · Out of lives"))
             VStack(spacing: 6) {
                 Text("Score")
                     .font(AppTheme.mono(13, weight: .bold))
@@ -963,7 +2343,7 @@ struct RooftopRunnerView: View {
                     .font(.largeTitle.bold())
                     .foregroundStyle(Color.white)
             }
-            Text("Dots: \(run.dots) · Distance: \(Int(run.distanceMetres)) m")
+            Text("Coins: \(run.coins)" + (run.goalReached ? " · Flag reached" : " · No flag this time"))
                 .font(.headline)
                 .foregroundStyle(Color.white)
             Text("Best: \(best) pts" + (lastRun != nil && lastRunSetBest ? " — new personal best! 🎉" : ""))
@@ -1002,6 +2382,8 @@ struct RooftopRunnerView: View {
     private func loadDay() {
         engine?.stop()
         engine = nil
+        liveScene = nil
+        inputState.reset()
         lastRun = nil
         lastRunSetBest = false
         lastRunAttempt = nil
@@ -1011,7 +2393,20 @@ struct RooftopRunnerView: View {
             game: .rooftopRunner, date: selectedDate, hasRecord: recorded != nil)
         personalBest = RooftopRunnerProgress.personalBest()
         dealtLevel = ArcadeLevelStore.currentLevel(for: .rooftopRunner)
+        makePreviewScene()
         refreshAccess()
+    }
+
+    /// Poses the dealt level's stage behind the briefing /
+    /// results: a fresh engine that is never ticked, with the
+    /// runner standing at the spawn.
+    private func makePreviewScene() {
+        let map = RooftopLevels.map(level: dealtLevel)
+        let previewEngine = RooftopPlatformerEngine(map: map, timeLimit: spec.timeLimit)
+        let scene = RooftopScene(size: CGSize(width: 852, height: 393))
+        scene.configure(engine: previewEngine, inputState: inputState,
+                        level: dealtLevel, theme: spec.theme, preview: true)
+        previewScene = scene
     }
 
     private func startRun() {
@@ -1031,12 +2426,17 @@ struct RooftopRunnerView: View {
         }
         attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
             game: .rooftopRunner, date: selectedDate, hasRecord: recorded != nil)
-        let eng = RooftopRunnerEngine(course: course)
+        inputState.reset()
+        let eng = RooftopPlatformerEngine(map: RooftopLevels.map(level: dealtLevel),
+                                          timeLimit: spec.timeLimit)
         eng.onFinish = { run in
             finishRun(run, attempt: attempt)
         }
         engine = eng
-        eng.start()
+        let scene = RooftopScene(size: CGSize(width: 852, height: 393))
+        scene.configure(engine: eng, inputState: inputState,
+                        level: dealtLevel, theme: spec.theme, preview: false)
+        liveScene = scene
     }
 
     private func finishRun(_ run: RooftopRun, attempt: Int) {
@@ -1081,6 +2481,7 @@ struct RooftopRunnerView: View {
         // the same course always).
         ArcadeLevelStore.drawNext(for: .rooftopRunner)
         dealtLevel = ArcadeLevelStore.currentLevel(for: .rooftopRunner)
+        makePreviewScene()
         DailyStatusStore.refresh()
         refreshAccess()
     }
@@ -1100,7 +2501,7 @@ struct RooftopRunnerView: View {
         }
         GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
                            game: "Rooftop Runner",
-                           detail: "Run \(run.score) pts · \(run.dots) dots · \(Int(run.distanceMetres)) m",
+                           detail: "Run \(run.score) pts · \(run.coins) coins · \(run.goalReached ? "Flag reached" : "No flag")",
                            won: run.won)
     }
 
@@ -1110,84 +2511,15 @@ struct RooftopRunnerView: View {
     }
 }
 
-// MARK: - Live run scene (full-bleed)
-
-/// The live run scene. A separate view that OBSERVES the engine
-/// (@ObservedObject) so every physics tick re-renders the canvas —
-/// the Seven Skies flight-view lesson. The canvas is FULL-BLEED:
-/// it fills the tab's whole frame (the GeometryReader's size,
-/// which is also the tap layer's hit area — a tap anywhere in
-/// the game area jumps, tap mid-air = double jump), and it
-/// PAINTS on an oversized, offset canvas whose overflow covers
-/// the scaffold's inset zones above and below the frame (under
-/// the status bar, behind the bottom bar) wherever the tab
-/// container lets it show. All gameplay anchoring is computed
-/// in the tab frame's coordinates (see drawRooftopScene), so
-/// the picture is the same whether or not the overflow paints.
-struct RooftopCanvasView: View {
-    @ObservedObject var engine: RooftopRunnerEngine
-
-    var body: some View {
-        GeometryReader { geo in
-            let topOverflow = geo.frame(in: .global).minY
-            Canvas { context, size in
-                context.translateBy(x: 0, y: topOverflow)
-                drawRooftopScene(&context, canvasSize: size,
-                                 topOverflow: topOverflow,
-                                 visibleHeight: geo.size.height,
-                                 course: engine.course,
-                                 runnerX: engine.runnerX,
-                                 runnerY: engine.runnerY,
-                                 collected: engine.collectedCoins,
-                                 elapsed: engine.elapsed,
-                                 grounded: engine.grounded)
-            }
-            .frame(width: geo.size.width,
-                   height: geo.size.height + topOverflow + 220)
-            .offset(y: -topOverflow)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { engine.jump() }
-    }
-}
-
-/// The still skyline behind the briefing / results / lock
-/// states: today's course at the start line, the runner standing
-/// on the first roof — the same full-bleed painting as the live
-/// scene, with no gesture (the state's own buttons take the taps).
-struct RooftopBackdropView: View {
-    let course: RooftopCourse
-
-    var body: some View {
-        GeometryReader { geo in
-            let topOverflow = geo.frame(in: .global).minY
-            Canvas { context, size in
-                context.translateBy(x: 0, y: topOverflow)
-                drawRooftopScene(&context, canvasSize: size,
-                                 topOverflow: topOverflow,
-                                 visibleHeight: geo.size.height,
-                                 course: course,
-                                 runnerX: RooftopPhysics.startX,
-                                 runnerY: course.buildings.first?.roofY ?? 8.0,
-                                 collected: [],
-                                 elapsed: 0,
-                                 grounded: true)
-            }
-            .frame(width: geo.size.width,
-                   height: geo.size.height + topOverflow + 220)
-            .offset(y: -topOverflow)
-        }
-    }
-}
+// MARK: - HUD & touch controls
 
 /// The run-state chrome that must tick with the engine: the
-/// SCORE / DOTS / BEST chips under the pager, and the steer hint
-/// floating at the bottom of the scene. Observes the engine
-/// itself (the parent holds it unobserved in @State, so the
-/// chips would otherwise freeze on the first frame). Neither
-/// element takes a gesture — taps fall through to the scene.
+/// SCORE / COINS / TIME / LIVES / LEVEL / BEST chips under
+/// the pager. Observes the engine itself (the parent holds it
+/// unobserved in @State, so the chips would otherwise freeze
+/// on the first frame).
 struct RooftopHUDView: View {
-    @ObservedObject var engine: RooftopRunnerEngine
+    @ObservedObject var engine: RooftopPlatformerEngine
     let personalBest: Int
     /// The bank level being run (level banks, 2026-12-04),
     /// shown as a HUD chip like every other readout.
@@ -1197,15 +2529,14 @@ struct RooftopHUDView: View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 hudChip("SCORE \(engine.score)")
-                hudChip("DOTS \(engine.dots)")
+                hudChip("COINS \(engine.coins)")
+                hudChip("TIME \(engine.displaySecondsLeft)")
+                hudChip("LIVES \(engine.lives)")
                 hudChip("LEVEL \(level)")
                 Spacer()
                 hudChip("BEST \(max(personalBest, engine.score))")
             }
             Spacer(minLength: 0)
-            Text("Tap anywhere to jump — tap again mid-air to double jump")
-                .font(AppTheme.mono(11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.55))
         }
         .padding(.horizontal)
     }
@@ -1223,266 +2554,49 @@ struct RooftopHUDView: View {
     }
 }
 
-// MARK: - Scene drawing (Dot Matrix: true black, mono scene, one red)
+/// The touch controls (platformer rebuild): a left/right pad
+/// bottom-left, JUMP and SPRINT/FIRE bottom-right. Every
+/// button is a hold-button writing the shared input state —
+/// the same state the MFi controller poll writes — so both
+/// control routes drive one engine input.
+struct RooftopControlsView: View {
+    @ObservedObject var engine: RooftopPlatformerEngine
+    let inputState: RooftopInputState
 
-/// Paints the skyline. Coordinates: the caller has translated
-/// the context so that (0, 0) is the TAB FRAME's top-left and
-/// `visibleHeight` is the tab frame's height; the canvas itself
-/// may extend `topOverflow` above that origin and 220pt below
-/// the frame's bottom (the overflow zones the scaffold's chrome
-/// floats over). The rooftops anchor toward the BOTTOM of the
-/// visible frame — a mid-height roof (8 m) sits at 74% of the
-/// visible height, so the taller full-screen scene is mostly
-/// sky above the roofs, and the buildings run off the bottom
-/// of the canvas, through the overflow, exactly as they ran
-/// off the bottom of the old box — only the placement and the
-/// canvas size changed; the world-to-screen scale (16 pt/m),
-/// the camera and every drawn shape are the old scene's.
-private func drawRooftopScene(_ context: inout GraphicsContext,
-                              canvasSize: CGSize,
-                              topOverflow: CGFloat,
-                              visibleHeight: CGFloat,
-                              course: RooftopCourse,
-                              runnerX: Double, runnerY: Double,
-                              collected: Set<Int>,
-                              elapsed: Double, grounded: Bool) {
-    /// Pixels per metre in the scene.
-    let scale: CGFloat = 16
-
-    // True black ground, wall to wall across the whole canvas
-    // (in translated coordinates the canvas spans
-    // -topOverflow ..< canvasSize.height - topOverflow).
-    context.fill(Path(CGRect(x: 0, y: -topOverflow,
-                             width: canvasSize.width, height: canvasSize.height)),
-                 with: .color(AppTheme.background))
-
-    // Camera: the runner rides at 30% of the width; the
-    // vertical anchor puts a mid-height roof at 74% of the
-    // VISIBLE height, so higher roofs rise into the sky and
-    // the buildings fall away below the frame.
-    let cameraX = runnerX - Double(canvasSize.width * 0.30) / Double(scale)
-    let groundScreenY = visibleHeight * 0.74
-    let sceneBottom = visibleHeight + 220
-    func screenX(_ worldX: Double) -> CGFloat {
-        CGFloat(worldX - cameraX) * scale
-    }
-    func screenY(_ worldY: Double) -> CGFloat {
-        groundScreenY - CGFloat(worldY - 8.0) * scale
-    }
-
-    // Buildings: dark filled rects running off the bottom of
-    // the scene, a lighter roof edge line, deterministic lit
-    // windows, the kind's roof furniture, spikes as light
-    // triangles on the roof line.
-    for building in course.buildings {
-        let left = screenX(building.startX)
-        let right = screenX(building.endX)
-        guard right >= -20, left <= canvasSize.width + 20 else { continue }
-        let roof = screenY(building.roofY)
-        let rect = CGRect(x: left, y: roof, width: right - left,
-                          height: sceneBottom - roof)
-        context.fill(Path(rect), with: .color(Color(white: 0.09)))
-        var edge = Path()
-        edge.move(to: CGPoint(x: left, y: roof))
-        edge.addLine(to: CGPoint(x: right, y: roof))
-        context.stroke(edge, with: .color(.white.opacity(0.55)), lineWidth: 2)
-
-        drawRooftopWindows(&context, building: building, left: left, right: right, roof: roof)
-        drawRooftopFurniture(&context, building: building, left: left, right: right,
-                             roof: roof, scale: scale)
-
-        if let range = building.spikeRange {
-            let spikeLeft = screenX(range.lowerBound)
-            let spikeRight = screenX(range.upperBound)
-            let spikeTop = roof - CGFloat(RooftopPhysics.spikeHeight) * scale
-            let teeth = max(1, Int((spikeRight - spikeLeft) / 9))
-            for t in 0..<teeth {
-                let x0 = spikeLeft + (spikeRight - spikeLeft) * CGFloat(t) / CGFloat(teeth)
-                let x1 = spikeLeft + (spikeRight - spikeLeft) * CGFloat(t + 1) / CGFloat(teeth)
-                var tooth = Path()
-                tooth.move(to: CGPoint(x: x0, y: roof))
-                tooth.addLine(to: CGPoint(x: (x0 + x1) / 2, y: spikeTop))
-                tooth.addLine(to: CGPoint(x: x1, y: roof))
-                tooth.closeSubpath()
-                context.fill(tooth, with: .color(.white.opacity(0.85)))
+    var body: some View {
+        HStack(alignment: .bottom) {
+            HStack(spacing: 14) {
+                holdButton(label: "◀", size: 62) { inputState.touchLeft = $0 }
+                holdButton(label: "▶", size: 62) { inputState.touchRight = $0 }
+            }
+            Spacer()
+            HStack(spacing: 14) {
+                holdButton(label: engine.power == .bolt ? "FIRE" : "SPRINT", size: 62) {
+                    inputState.touchAction = $0
+                }
+                holdButton(label: "JUMP", size: 74, accent: true) { inputState.touchJump = $0 }
             }
         }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 14)
     }
 
-    // Stair treads: solid blocks from each tread's roof down
-    // to the transition's lower roof — a contiguous run of them
-    // reads as a staircase silhouette between the buildings.
-    for step in course.steps {
-        let left = screenX(step.startX)
-        let right = screenX(step.endX)
-        guard right >= -20, left <= canvasSize.width + 20 else { continue }
-        let top = screenY(step.roofY)
-        let bottom = screenY(step.baseY)
-        context.fill(Path(CGRect(x: left, y: top, width: right - left,
-                                 height: bottom - top)),
-                     with: .color(Color(white: 0.09)))
-        var edge = Path()
-        edge.move(to: CGPoint(x: left, y: top))
-        edge.addLine(to: CGPoint(x: right, y: top))
-        context.stroke(edge, with: .color(.white.opacity(0.55)), lineWidth: 2)
+    private func holdButton(label: String, size: CGFloat, accent: Bool = false,
+                            set: @escaping (Bool) -> Void) -> some View {
+        Text(label)
+            .font(AppTheme.mono(label.count > 2 ? 13 : 20, weight: .bold))
+            .foregroundStyle(accent ? Color.white : Color.white.opacity(0.9))
+            .frame(width: size, height: size)
+            .background((accent ? AppTheme.red.opacity(0.85) : Color.black.opacity(0.5)),
+                        in: Circle())
+            .overlay(
+                Circle().strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+            )
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in set(true) }
+                    .onEnded { _ in set(false) }
+            )
     }
-
-    // Coins: red dots; bonus coins dotted gold.
-    for coin in course.coins where !collected.contains(coin.index) {
-        let cx = screenX(coin.x)
-        guard cx >= -20, cx <= canvasSize.width + 20 else { continue }
-        let cy = screenY(coin.y)
-        let r: CGFloat = coin.isBonus ? 6 : 5
-        let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
-        if coin.isBonus {
-            context.stroke(Path(ellipseIn: rect),
-                           with: .color(Color(red: 0.98, green: 0.75, blue: 0.30)),
-                           style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [0.01, 4.5]))
-        } else {
-            context.fill(Path(ellipseIn: rect), with: .color(AppTheme.red))
-        }
-    }
-
-    drawRooftopRunnerFigure(&context, x: screenX(runnerX), feetY: screenY(runnerY),
-                            elapsed: elapsed, grounded: grounded)
-}
-
-/// Deterministic lit windows: a fixed hash of (building,
-/// column, row) — scenery only, never the course seed, so the
-/// seeded course stays bit-identical.
-private func drawRooftopWindows(_ context: inout GraphicsContext, building: RooftopBuilding,
-                                left: CGFloat, right: CGFloat, roof: CGFloat) {
-    let cols = max(1, Int((right - left) / 26))
-    for row in 0..<4 {
-        for col in 0..<cols {
-            var hash = UInt32(truncatingIfNeeded: building.index &* 7919 &+ row &* 131 &+ col &* 17 &+ 13)
-            hash = hash &* 1664525 &+ 1013904223
-            guard hash % 3 == 0 else { continue }
-            let wx = left + 8 + CGFloat(col) * 26
-            let wy = roof + 14 + CGFloat(row) * 30
-            let rect = CGRect(x: wx, y: wy, width: 9, height: 12)
-            context.fill(Path(rect), with: .color(Color(red: 0.98, green: 0.85, blue: 0.45).opacity(0.75)))
-        }
-    }
-}
-
-/// Roof furniture by building kind (variety upgrade,
-/// 2026-12-04): each non-plain kind draws its silhouette ON
-/// the roof — a water tower on legs, a thin antenna mast with
-/// crossbars, a low AC unit, a billboard on posts. Pure
-/// scenery: it is painted with the building, behind the
-/// runner's plane, and the physics never sees it (the kind
-/// carries no hitbox; spikes remain the only obstacle). The
-/// perch position is a deterministic hash of the building
-/// index — never the course seed — and a roof too narrow for
-/// its furniture simply draws without it (its kind is still
-/// the rolled one; the silhouette just doesn't fit).
-private func drawRooftopFurniture(_ context: inout GraphicsContext, building: RooftopBuilding,
-                                  left: CGFloat, right: CGFloat, roof: CGFloat, scale: CGFloat) {
-    var hash = UInt32(truncatingIfNeeded: building.index &* 7919 &+ 41)
-    hash = hash &* 1664525 &+ 1013904223
-    let frac: CGFloat = [0.35, 0.5, 0.65][Int(hash % 3)]
-    let cx = left + (right - left) * frac
-    let pale = Color.white.opacity(0.5)
-
-    switch building.kind {
-    case .plain:
-        break
-    case .waterTower:
-        guard building.width >= 6 else { return }
-        let tankW: CGFloat = 2.2 * scale
-        let tankH: CGFloat = 1.7 * scale
-        let legsH: CGFloat = 0.9 * scale
-        let tank = CGRect(x: cx - tankW / 2, y: roof - legsH - tankH,
-                          width: tankW, height: tankH)
-        context.fill(Path(roundedRect: tank, cornerRadius: 3), with: .color(Color(white: 0.16)))
-        context.stroke(Path(roundedRect: tank, cornerRadius: 3), with: .color(pale), lineWidth: 1.5)
-        var cone = Path()
-        cone.move(to: CGPoint(x: cx - tankW / 2 - 2, y: roof - legsH - tankH))
-        cone.addLine(to: CGPoint(x: cx, y: roof - legsH - tankH - 0.7 * scale))
-        cone.addLine(to: CGPoint(x: cx + tankW / 2 + 2, y: roof - legsH - tankH))
-        cone.closeSubpath()
-        context.fill(cone, with: .color(Color(white: 0.22)))
-        for dx in [-tankW / 2 + 3, tankW / 2 - 3] {
-            var leg = Path()
-            leg.move(to: CGPoint(x: cx + dx, y: roof - legsH))
-            leg.addLine(to: CGPoint(x: cx + dx, y: roof))
-            context.stroke(leg, with: .color(pale), lineWidth: 2.5)
-        }
-    case .antenna:
-        let mastTop = roof - 3.1 * scale
-        var mast = Path()
-        mast.move(to: CGPoint(x: cx, y: roof))
-        mast.addLine(to: CGPoint(x: cx, y: mastTop))
-        context.stroke(mast, with: .color(Color.white.opacity(0.6)), lineWidth: 2)
-        for (up, half) in [(0.8, 0.9), (1.6, 0.7), (2.4, 0.5)] as [(Double, Double)] {
-            var bar = Path()
-            bar.move(to: CGPoint(x: cx - CGFloat(half) * scale, y: roof - CGFloat(up) * scale))
-            bar.addLine(to: CGPoint(x: cx + CGFloat(half) * scale, y: roof - CGFloat(up) * scale))
-            context.stroke(bar, with: .color(Color.white.opacity(0.45)), lineWidth: 1.5)
-        }
-    case .acUnit:
-        guard building.width >= 5 else { return }
-        let boxW: CGFloat = 1.9 * scale
-        let boxH: CGFloat = 0.7 * scale
-        let box = CGRect(x: cx - boxW / 2, y: roof - boxH, width: boxW, height: boxH)
-        context.fill(Path(box), with: .color(Color(white: 0.16)))
-        context.stroke(Path(box), with: .color(pale), lineWidth: 1.5)
-        let fan = CGRect(x: cx - 0.2 * scale, y: roof - boxH + 0.15 * scale,
-                         width: 0.4 * scale, height: 0.4 * scale)
-        context.stroke(Path(ellipseIn: fan), with: .color(pale), lineWidth: 1.2)
-    case .billboard:
-        guard building.width >= 7 else { return }
-        let panelW = (right - left) * 0.56
-        let panelH: CGFloat = 1.7 * scale
-        let panelBottom = roof - 1.3 * scale
-        let panel = CGRect(x: cx - panelW / 2, y: panelBottom - panelH,
-                           width: panelW, height: panelH)
-        for px in [cx - panelW / 2 + 4, cx + panelW / 2 - 4] {
-            var post = Path()
-            post.move(to: CGPoint(x: px, y: roof))
-            post.addLine(to: CGPoint(x: px, y: panelBottom))
-            context.stroke(post, with: .color(pale), lineWidth: 2.5)
-        }
-        context.fill(Path(panel), with: .color(Color(white: 0.12)))
-        context.stroke(Path(panel), with: .color(Color.white.opacity(0.55)), lineWidth: 1.5)
-        for k in 0..<2 {
-            let ly = panel.minY + panelH * (0.32 + 0.3 * CGFloat(k))
-            var line = Path()
-            line.move(to: CGPoint(x: panel.minX + 8, y: ly))
-            line.addLine(to: CGPoint(x: panel.maxX - 8 - CGFloat(k) * panelW * 0.2, y: ly))
-            context.stroke(line, with: .color(Color.white.opacity(0.35)), lineWidth: 2)
-        }
-    }
-}
-
-/// The runner, drawn in code: a little character standing ON
-/// the roof line — red cap, white body, legs that swing with
-/// elapsed run time on the ground and tuck in the air.
-private func drawRooftopRunnerFigure(_ context: inout GraphicsContext, x: CGFloat, feetY: CGFloat,
-                                     elapsed: Double, grounded: Bool) {
-    let swing: CGFloat = grounded
-        ? CGFloat(sin(elapsed * 11)) * 6
-        : 3
-    let bodyTop = feetY - 30
-
-    // Legs (two lines from the hip, swinging opposite).
-    var legA = Path()
-    legA.move(to: CGPoint(x: x, y: feetY - 13))
-    legA.addLine(to: CGPoint(x: x + swing, y: feetY))
-    context.stroke(legA, with: .color(.white), lineWidth: 3.5)
-    var legB = Path()
-    legB.move(to: CGPoint(x: x, y: feetY - 13))
-    legB.addLine(to: CGPoint(x: x - swing, y: feetY))
-    context.stroke(legB, with: .color(.white.opacity(0.65)), lineWidth: 3.5)
-
-    // Body.
-    let body = CGRect(x: x - 5, y: bodyTop, width: 10, height: 18)
-    context.fill(Path(roundedRect: body, cornerRadius: 3), with: .color(.white))
-
-    // Head + the one red cap.
-    let head = CGRect(x: x - 5.5, y: bodyTop - 11, width: 11, height: 11)
-    context.fill(Path(ellipseIn: head), with: .color(.white))
-    let cap = CGRect(x: x - 6.5, y: bodyTop - 13, width: 15, height: 5)
-    context.fill(Path(roundedRect: cap, cornerRadius: 2.5), with: .color(AppTheme.red))
 }
