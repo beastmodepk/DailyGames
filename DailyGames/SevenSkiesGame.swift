@@ -255,7 +255,10 @@ struct SevenSkiesFlight: Codable, Equatable {
 
 /// Per-date Seven Skies recordings, keyed "sevenskies.<yyyy-MM-dd>"
 /// inside the per-account namespace (same pattern as the other
-/// games). Only the FIRST completed flight of a date is stored.
+/// games). The stored flight is the day's BEST recorded flight:
+/// up to 3 recorded flights a day (ArcadeAttemptStore), and a
+/// recorded flight replaces the stored one only when it scores
+/// higher (the user's order, 2026-12-04).
 enum SevenSkiesProgress {
     private static func key(date: Date) -> String {
         "acct.\(AuthManager.currentStorageKey).sevenskies.\(GameCalendar.key(for: date))"
@@ -270,19 +273,40 @@ enum SevenSkiesProgress {
 
     static func hasRecordedFlight(date: Date) -> Bool { load(date: date) != nil }
 
-    /// Stores the flight ONLY if none is recorded for the date.
-    /// Returns true when this flight became the recorded one.
-    @discardableResult
-    static func record(_ flight: SevenSkiesFlight, date: Date) -> Bool {
-        guard load(date: date) == nil else { return false }
+    /// A flight's score, recomputed from ITS OWN sky: its bank
+    /// level's schedule, or its date's schedule for pre-bank
+    /// recordings. The one scoring path for stored flights —
+    /// personalBest() and the daily-best comparison both use it.
+    static func score(of flight: SevenSkiesFlight, date: Date) -> Int {
+        let sched = flight.level.map { SevenSkiesGenerator.schedule(level: $0) }
+            ?? SevenSkiesGenerator.schedule(for: date)
+        return flight.total(schedule: sched)
+    }
+
+    private static func save(_ flight: SevenSkiesFlight, date: Date) {
         if let data = try? JSONEncoder().encode(flight) {
             UserDefaults.standard.set(data, forKey: key(date: date))
         }
-        return true
+    }
+
+    /// Offers a completed flight to the day's record. Claims
+    /// one of the day's 3 recorded slots (ArcadeAttemptStore);
+    /// the flight is stored when it is the day's first recorded
+    /// flight or it beats the stored best. Beyond the third
+    /// recorded flight the day is practice and nothing changes.
+    @discardableResult
+    static func record(_ flight: SevenSkiesFlight, date: Date) -> ArcadeRecordOutcome {
+        let existing = load(date: date)
+        guard let attempt = ArcadeAttemptStore.claimAttempt(
+            game: .sevenSkies, date: date, hasRecord: existing != nil)
+        else { return .practice }
+        let setBest = existing.map { score(of: flight, date: date) > score(of: $0, date: date) } ?? false
+        if existing == nil || setBest { save(flight, date: date) }
+        return .recorded(attempt: attempt, setDailyBest: setBest)
     }
 
     /// The personal best: the highest total among ALL recorded
-    /// (first-of-date) flights in this account's store, across
+    /// (best-of-date) flights in this account's store, across
     /// every date. Recomputed from the stored flights and their
     /// dates' deterministic schedules, so it can never drift
     /// from the recordings it summarises. The per-date keys end
@@ -302,9 +326,7 @@ enum SevenSkiesProgress {
                   let flight = load(date: date) else { continue }
             // A bank-era flight's total recomputes from its
             // LEVEL's sky; a pre-bank flight's from its date's.
-            let sched = flight.level.map { SevenSkiesGenerator.schedule(level: $0) }
-                ?? SevenSkiesGenerator.schedule(for: date)
-            best = max(best, flight.total(schedule: sched))
+            best = max(best, score(of: flight, date: date))
         }
         return best
     }
@@ -583,6 +605,14 @@ struct SevenSkiesView: View {
     @State private var lastFlight: SevenSkiesFlight? = nil
     @State private var lastFlightWasRecorded = false
     @State private var lastFlightSetBest = false
+    /// The 3-recorded-plays-a-day rule (2026-12-04): the slot
+    /// the last flight took (nil = it was practice), whether it
+    /// set a new daily best, and how many of the shown date's
+    /// slots are used — the briefing and results status lines
+    /// read from these.
+    @State private var lastFlightAttempt: Int? = nil
+    @State private var lastFlightSetDailyBest = false
+    @State private var attemptsUsedToday = 0
     @State private var personalBest = 0
     @State private var engine: SevenSkiesEngine? = nil
     @State private var canPlay = true
@@ -608,6 +638,17 @@ struct SevenSkiesView: View {
         return SevenSkiesGenerator.schedule(level: dealtLevel)
     }
     private var flying: Bool { engine != nil && !(engine?.finished ?? true) }
+
+    /// The recorded-play status for the shown date (3 recorded
+    /// plays a day, the day's best is the score — the user's
+    /// order, 2026-12-04): which recorded play comes next, or
+    /// that the day's slots are used and replays are practice.
+    private var attemptsStatusText: String {
+        if attemptsUsedToday >= ArcadeAttemptStore.maxRecordedPerDay {
+            return "ALL \(ArcadeAttemptStore.maxRecordedPerDay) RECORDED PLAYS USED — REPLAYS ARE PRACTICE"
+        }
+        return "PLAY \(attemptsUsedToday + 1) OF \(ArcadeAttemptStore.maxRecordedPerDay) COUNTS — BEST OF THE DAY IS YOUR SCORE"
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -720,6 +761,10 @@ struct SevenSkiesView: View {
             Text("LEVEL \(dealtLevel) — a new sky every flight")
                 .font(AppTheme.mono(11, weight: .bold))
                 .foregroundStyle(Color.white.opacity(0.6))
+            Text(attemptsStatusText)
+                .font(AppTheme.mono(11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.6))
+                .multilineTextAlignment(.center)
             tierLegend
             Button {
                 startFlight()
@@ -730,12 +775,6 @@ struct SevenSkiesView: View {
                     .padding(.vertical, 6)
             }
             .buttonStyle(RedButtonStyle())
-            if recorded != nil {
-                Text("You've already flown this date — replays are for fun and never change your recorded flight.")
-                    .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-            }
             Spacer(minLength: 0)
             steerHint
         }
@@ -812,6 +851,23 @@ struct SevenSkiesView: View {
             Text("Rare catches: \(rarePct)")
                 .font(.headline)
                 .foregroundStyle(Color.white)
+            if lastFlight != nil {
+                if let attempt = lastFlightAttempt {
+                    Text("PLAY \(attempt) OF \(ArcadeAttemptStore.maxRecordedPerDay) — RECORDED")
+                        .font(AppTheme.mono(12, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.75))
+                    if lastFlightSetDailyBest {
+                        Text("NEW DAILY BEST")
+                            .font(AppTheme.mono(12, weight: .bold))
+                            .foregroundStyle(AppTheme.red)
+                    }
+                } else {
+                    Text("Practice flight — today's recorded best stands.")
+                        .font(.caption)
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                }
+            }
             // The rare-catch meter (Dot Matrix scene upgrade):
             // 10 blocks, the caught share in the one red —
             // Account's meter language, on the end screen.
@@ -851,7 +907,11 @@ struct SevenSkiesView: View {
         engine = nil
         lastFlight = nil
         lastFlightSetBest = false
+        lastFlightAttempt = nil
+        lastFlightSetDailyBest = false
         recorded = SevenSkiesProgress.load(date: selectedDate)
+        attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+            game: .sevenSkies, date: selectedDate, hasRecord: recorded != nil)
         personalBest = SevenSkiesProgress.personalBest()
         dealtLevel = ArcadeLevelStore.currentLevel(for: .sevenSkies)
         refreshAccess()
@@ -878,19 +938,31 @@ struct SevenSkiesView: View {
         var flight = flightIn
         if flight.level == nil { flight.level = activeLevel }
         let previousBest = personalBest
-        let wasRecorded = SevenSkiesProgress.record(flight, date: selectedDate)
+        let outcome = SevenSkiesProgress.record(flight, date: selectedDate)
         lastFlightSetBest = false
-        if wasRecorded {
-            // A completed first flight is real play: it counts this
-            // game+date toward the shared 20 free games
-            // (idempotent per game+date).
+        lastFlightSetDailyBest = false
+        switch outcome {
+        case .recorded(let attempt, let setDailyBest):
+            lastFlightWasRecorded = true
+            lastFlightAttempt = attempt
+            lastFlightSetDailyBest = setDailyBest
+            // A recorded flight is real play: it counts this
+            // game+date toward the shared 20 free games — ONCE:
+            // recordPlayed is idempotent per game+date, so
+            // recorded flights 2 and 3 never recount.
             PremiumAccess.recordPlayed(game: .rareSeven, date: selectedDate)
-            recorded = flight
-            recordHistoryIfNeeded(flight)
+            recorded = SevenSkiesProgress.load(date: selectedDate)
+            // History carries ONE row per game per day, holding
+            // the day's best: written for the first recorded
+            // flight, rewritten whenever a recorded flight sets
+            // a new daily best (the flight passed IS that best).
+            if attempt == 1 || setDailyBest {
+                recordHistory(flight)
+            }
             // Personal best: refresh from the store (this flight
             // included); a new best earns its own history row.
             personalBest = SevenSkiesProgress.personalBest()
-            let total = flight.total(schedule: schedule)
+            let total = SevenSkiesProgress.score(of: flight, date: selectedDate)
             if total > previousBest {
                 lastFlightSetBest = true
                 GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
@@ -899,9 +971,13 @@ struct SevenSkiesView: View {
                                    won: true)
             }
             ReminderScheduler.cancelRemainingToday(for: .rareSeven)
+        case .practice:
+            lastFlightWasRecorded = false
+            lastFlightAttempt = nil
         }
         lastFlight = flight
-        lastFlightWasRecorded = wasRecorded
+        attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+            game: .sevenSkies, date: selectedDate, hasRecord: recorded != nil)
         // EVERY completed flight draws the next level from the
         // rotation — recorded or practice alike (the user's
         // order: a new one every time, not the same sky always).
@@ -911,17 +987,30 @@ struct SevenSkiesView: View {
         refreshAccess()
     }
 
-    private func recordHistoryIfNeeded(_ flight: SevenSkiesFlight) {
+    /// The day's history row: ONE entry per game per day,
+    /// carrying the day's best flight. Called for the first
+    /// recorded flight and again whenever a recorded flight
+    /// sets a new daily best — GameHistory.record replaces the
+    /// same (date, game) entry, so the row always shows the
+    /// best. The "sevenskies.recorded.<date>" flag is set on
+    /// the way through (the free-games migration reads those
+    /// flags as proof of play).
+    private func recordHistory(_ flight: SevenSkiesFlight) {
         let key = "acct.\(AuthManager.currentStorageKey).sevenskies.recorded.\(GameCalendar.key(for: selectedDate))"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        let total = flight.total(schedule: schedule)
-        let rares = flight.caughtIndices.filter { schedule[$0].tier >= 40 && schedule[$0].tier != 60 }.count
+        if !UserDefaults.standard.bool(forKey: key) {
+            UserDefaults.standard.set(true, forKey: key)
+        }
+        // Totals and rare counts recompute from the FLIGHT's
+        // own sky (its bank level's schedule, or its date's).
+        let sched = flight.level.map { SevenSkiesGenerator.schedule(level: $0) }
+            ?? SevenSkiesGenerator.schedule(for: selectedDate)
+        let total = flight.total(schedule: sched)
+        let rares = flight.caughtIndices.filter { sched[$0].tier >= 40 && sched[$0].tier != 60 }.count
         // The catchable-rare count varies by bank level now
         // (storms take a bigger share of the 7 specials as
         // levels rise), so the denominator is the schedule's
         // own count, not a fixed 5.
-        let raresAppeared = schedule.filter { $0.tier >= 40 && $0.tier != 60 }.count
+        let raresAppeared = sched.filter { $0.tier >= 40 && $0.tier != 60 }.count
         GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
                            game: "Seven Skies",
                            detail: "Flight \(total) pts · \(rares) of \(raresAppeared) rare skies",
