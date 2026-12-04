@@ -48,11 +48,13 @@ import SwiftUI
 // altitude is in its lane at that moment.
 //
 // SCORING & RECORDING: score = sum of caught tiers − 25 per
-// storm hit, floored at 0. The FIRST
-// completed flight of a date is the recorded one — it counts the
-// game+date once in the shared 20-free-games pool via
-// PremiumAccess, and replays never overwrite it. Past dates in
-// the pager window show the recorded flight.
+// storm hit, floored at 0. Up to 3 completed flights of a date
+// are recorded (the shared ArcadeAttemptStore rule, 2026-12-04)
+// and the day's BEST recorded flight is the stored one — the
+// game+date counts once in the shared 20-free-games pool via
+// PremiumAccess however many of the 3 slots are used, and
+// flights past the third are practice. Past dates in the pager
+// window show the recorded flight.
 //
 // PROGRESSION (2026-12-02): every 100 POINTS steps the plane
 // up a 6-stage ladder (SevenSkiesProgression) — the flight runs
