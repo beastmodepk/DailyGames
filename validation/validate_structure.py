@@ -1666,13 +1666,21 @@ check("Universes renames (display only): Daily Word / In Common in the tab title
       and 'id: "wordTrio", title: "Word Trio"' in daily_src
       and 'id: "groupFour", title: "Group Four"' in daily_src,
       "")
-check("Rooftop Runner: seeded course (LCG like Seven Skies, 40 buildings, safe start, gap/step invariants), double-jump physics, score = metres + 25/dot, recorded runs (3 a day, best counts — see the Arcade daily attempts check) via the shared pool, own progress store + stress bed",
+check("Rooftop Runner: seeded course (LCG like Seven Skies, 40 buildings, safe start, per-segment gap/rise invariants), generator v2 variety (building kinds as scenery, short/classic/long roof bands, STAIR runs of 2-3 contiguous treads with 0.4-0.8 m chained rises, the engine running on landable surfaces), double-jump physics, score = metres + 25/dot, recorded runs (3 a day, best counts — see the Arcade daily attempts check) via the shared pool, own progress store + stress bed",
       "enum RooftopCourseGenerator" in runner_src
       and "static let buildingCount = 40" in runner_src
       and "1664525" in runner_src
       and "static let jumpVelocity: Double = 11.0" in runner_src
       and "static let doubleJumpVelocity: Double = 10.0" in runner_src
       and "static func score(distanceMetres: Double, dots: Int) -> Int" in runner_src
+      and "enum RooftopBuildingKind" in runner_src
+      and "case waterTower" in runner_src and "case billboard" in runner_src
+      and "struct RooftopStep" in runner_src
+      and "static let maxStairRise: Double = 0.8" in runner_src
+      and "static let classicStairThreshold = 3" in runner_src
+      and "func surface(atX x: Double) -> RooftopSurface?" in runner_src
+      and "course.surface(atX: runnerX)" in runner_src
+      and "drawRooftopFurniture" in runner_src
       and "PremiumAccess.recordPlayed(game: .rooftopRunner, date: selectedDate)" in runner_src
       and "RooftopRunnerProgress" in runner_src
       and "hasRecordedRun" in runner_src
@@ -1726,13 +1734,16 @@ check("Arcade level banks: 15 ramped levels per game + per-account shuffled-bloc
       and "ArcadeLevelStore.drawNext(for: .sevenSkies)" in skies_src
       and "course(level:" in runner_src
       and "nextUp" in runner_src and "nextDown" in runner_src
+      and "stairThreshold" in arcade_src
       and "ArcadeLevelStore.drawNext(for: .rooftopRunner)" in runner_src
       and 'hudChip("LEVEL \\(level)")' in runner_src
       and "struct Config: Equatable" in tower_src
       and "ArcadeLevelStore.drawNext(for: .stackTower)" in tower_src
       and 'hudChip("LEVEL \\(activeLevel)")' in tower_src
       and "func testRotationDealsEveryLevelOncePerBlock" in arcade_tests_src
-      and "func testRooftopLevelCoursesSatisfyStrictInvariants" in arcade_tests_src,
+      and "func testRooftopLevelCoursesSatisfyStrictInvariants" in arcade_tests_src
+      and "func testRooftopBuildingKindsDeterministicAndVaried" in newtests_src
+      and "func testRooftopStairsChainBeyondTheSingleStepCap" in newtests_src,
       "")
 check("Arcade daily attempts (the user's order, 2026-12-04: 3 recorded plays a day per Arcade game, the day's high score counts): ONE shared rule — ArcadeAttemptStore + ArcadeRecordOutcome in ArcadeLevels.swift (maxRecordedPerDay = 3; a pre-store first-play recording counts as slot 1 via the hasRecord derivation); all three progress stores claim a slot through it and return the outcome, storing only a claiming play that beats the day's best; all three views surface PLAY n OF 3 on the start state and PLAY n OF 3 — RECORDED / NEW DAILY BEST on the end screen; the shared free-games pool still counts the game+date ONCE (PremiumAccess.recordPlayed is idempotent per game+date, so recorded plays 2 and 3 never recount — pinned by the existing PremiumAccess unit test and the free-games bed); unit tests pin the cap, the legacy derivation, best-of-3 for Rooftop + Stack Tower, and the rewritten Seven Skies recording-rule test pins slots + daily best + practice 4th for flights",
       "enum ArcadeAttemptStore" in arcade_src
