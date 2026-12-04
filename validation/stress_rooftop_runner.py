@@ -53,6 +53,17 @@ Per-seed assertions (each seed = one case):
       distance and dot count and the two must agree, plus direct
       formula spot-checks.
 
+LEVEL BANK (2026-12-04): the game now runs bank levels, not
+date courses. The bank section below mirrors ArcadeLevels: the
+parameterized core (seed + gap/step/spike ranges) agrees with
+the date generator at the classic settings; the 15 levels are
+deterministic, pairwise distinct, ramped inside the proven
+envelope, bot-crossable at every gap, and satisfy the
+placement invariants EXACTLY (the generator clamps the derived
+Double gap/step into range itself — see THE ULP CLAMP in the
+code); the dealing rotation deals every level exactly once
+per shuffled block of 15.
+
 Seeded RNG 20261204, fully reproducible. Exit code 0 only if
 every check passes. Part of the per-game stress-bed push rule:
 every game ships its own 5,000-case bed.
@@ -126,6 +137,169 @@ def generate(day_number):
 
         buildings.append((i, start_t / 10.0, width_t / 10.0,
                           roof_t / 10.0, spike_offset, spike_width))
+
+        coin_count = 3 + rand_below(3)
+        gap_start = prev_end_t / 10.0
+        gap_width = gap_t / 10.0
+        arc_base = max(prev_roof_t, roof_t) / 10.0
+        for k in range(coin_count):
+            frac = (k + 1) / (coin_count + 1)
+            coin_index = len(coins)
+            coins.append((coin_index,
+                          gap_start + frac * gap_width,
+                          arc_base + 1.2 + math.sin(math.pi * frac) * 1.6,
+                          coin_index % 6 == 5))
+
+        prev_end_t = start_t + width_t
+        prev_roof_t = roof_t
+
+    return buildings, coins
+
+
+# ----------------------------------------------------------------
+# Level bank (2026-12-04, the user's order: 15 levels saved up,
+# a NEW one dealt every play instead of the same course all
+# day). Mirrors DailyGames/ArcadeLevels.swift + the level path
+# of RooftopCourseGenerator: a level's course is the generator
+# core run on the level's fixed seed with its ramped ranges
+# (gap roll / roof-step half / spike threshold — never beyond
+# the date generator's proven envelope).
+#
+# THE ULP CLAMP: positions are generated in integer tenths, but
+# the app model derives a gap by SUBTRACTING Doubles
+# (next.startX - prev.endX), which can land an ulp outside the
+# generated range (CI, universes push: gaps of
+# 5.400000000000006 and 2.999999999999943 against the strict
+# [3.0, 5.4] unit-test invariant). The generator therefore
+# clamps INSIDE itself: after placing a building it recomputes
+# the derived gap and roof step from the model's own Doubles
+# and nudges startX / roofY by ulps until both hold EXACTLY.
+# This mirror does the same (math.nextafter == Swift's
+# nextUp/nextDown), and the level checks below assert the
+# invariants with NO tolerance.
+# ----------------------------------------------------------------
+
+import math
+
+
+def fnv1a(s):
+    h = 2166136261
+    for ch in s:
+        h ^= ord(ch)
+        h = (h * 16777619) & MASK
+    return h
+
+
+def mulberry32(seed):
+    state = seed & MASK
+
+    def nxt():
+        nonlocal state
+        state = (state + 0x6D2B79F5) & MASK
+        t = state
+        t = ((t ^ (t >> 15)) * (t | 1)) & MASK
+        t ^= (t + (((t ^ (t >> 7)) * (t | 61)) & MASK)) & MASK
+        return ((t ^ (t >> 14)) & MASK) / 4294967296.0
+
+    return nxt
+
+
+def seeded_shuffle(items, seed):
+    rand = mulberry32(seed)
+    arr = list(items)
+    for i in range(len(arr) - 1, 0, -1):
+        j = int(rand() * (i + 1))
+        arr[i], arr[j] = arr[j], arr[i]
+    return arr
+
+
+def check_dealing(fail, game_id, blocks=4):
+    """The rotation contract, per game: every cycle's order is a
+    permutation of 1..15 (no repeat inside a block), the same
+    cycle always deals the same order, and over whole blocks
+    every level is dealt exactly once per block."""
+    orders = []
+    for c in range(blocks):
+        order = seeded_shuffle(list(range(1, 16)),
+                               fnv1a(f"arcadelevels-{game_id}-cycle-{c}"))
+        if sorted(order) != list(range(1, 16)):
+            fail("dealing", f"{game_id} cycle {c}: not a permutation of 1..15")
+            return
+        orders.append(order)
+    again = seeded_shuffle(list(range(1, 16)),
+                           fnv1a(f"arcadelevels-{game_id}-cycle-0"))
+    if again != orders[0]:
+        fail("dealing", f"{game_id}: cycle-0 order is not deterministic")
+        return
+    tally = Counter(lv for order in orders for lv in order)
+    if any(tally[lv] != blocks for lv in range(1, 16)):
+        fail("dealing", f"{game_id}: uneven deal over {blocks} blocks")
+
+
+def rooftop_level_spec(level):
+    """ArcadeLevels.rooftopLevel: gap roll 13->25, step half
+    9->15, spike threshold 2->4 across the bank."""
+    return (13 + (level - 1) * 12 // 14,
+            9 + (level - 1) * 6 // 14,
+            2 + (level - 1) * 2 // 14)
+
+
+def generate_course(seed, gap_roll, step_half, spike_threshold):
+    """The parameterized generator core (the Swift
+    course(seed:gapRoll:stepHalf:spikeThreshold:)), INCLUDING
+    the derived-value ulp clamp. Returns (buildings, coins) in
+    the same tuple shapes as generate()."""
+    state = seed & MASK
+
+    def rand_below(n):
+        nonlocal state
+        state = (1664525 * state + 1013904223) & MASK
+        return state % n
+
+    buildings = [(0, 0.0, 18.0, 8.0, None, 0.0)]
+    coins = []
+    prev_end_t = 180
+    prev_roof_t = 80
+    prev_end_x = 18.0     # model Double: building 0's startX + width
+    prev_roof_y = 8.0     # model Double: building 0's roofY
+    max_gap = (30 + gap_roll - 1) / 10.0
+    max_step = step_half / 10.0
+
+    for i in range(1, BUILDING_COUNT):
+        gap_t = 30 + rand_below(gap_roll)
+        roof_t = min(140, max(40, prev_roof_t + rand_below(2 * step_half + 1) - step_half))
+        width_t = 90 + rand_below(71)
+        start_t = prev_end_t + gap_t
+
+        spike_offset = None
+        spike_width = 0.0
+        if rand_below(10) < spike_threshold:
+            spike_width_t = 9 + rand_below(7)
+            max_offset_t = width_t - spike_width_t - 50
+            spike_offset_t = 25 + rand_below(max_offset_t - 25 + 1)
+            spike_offset = spike_offset_t / 10.0
+            spike_width = spike_width_t / 10.0
+
+        start_x = start_t / 10.0
+        roof_y = roof_t / 10.0
+        # The clamp: the DERIVED gap / step (model Doubles) must
+        # hold exactly, so nudge by ulps until they do.
+        gap = start_x - prev_end_x
+        if gap < 3.0:
+            start_x = prev_end_x + 3.0
+            while start_x - prev_end_x < 3.0:
+                start_x = math.nextafter(start_x, math.inf)
+        elif gap > max_gap:
+            start_x = prev_end_x + max_gap
+            while start_x - prev_end_x > max_gap:
+                start_x = math.nextafter(start_x, -math.inf)
+        while abs(roof_y - prev_roof_y) > max_step:
+            roof_y = math.nextafter(roof_y, prev_roof_y)
+
+        buildings.append((i, start_x, width_t / 10.0, roof_y,
+                          spike_offset, spike_width))
+        prev_end_x = start_x + width_t / 10.0
+        prev_roof_y = roof_y
 
         coin_count = 3 + rand_below(3)
         gap_start = prev_end_t / 10.0
@@ -445,11 +619,88 @@ def main():
             sim_checks += 1
             counts["run sims"] += 1
 
+    # Level bank (2026-12-04): the parameterized core must agree
+    # with the date generator at the classic settings (to within
+    # the clamp's ulp), and the 15 bank levels must satisfy the
+    # placement invariants EXACTLY — no tolerance, the generator
+    # clamps the derived values itself — with the bot crossing
+    # every gap of every level.
+    for day in (20000, 20787, 21000):
+        classic, classic_coins = generate(day)
+        param, param_coins = generate_course(day, 25, 15, 4)
+        if classic_coins != param_coins or len(classic) != len(param):
+            fail("level core parity", f"day {day}: structure drift")
+            break
+        drift = max(max(abs(a[1] - b[1]), abs(a[3] - b[3]))
+                    for a, b in zip(classic, param))
+        if drift > 1e-9:
+            fail("level core parity", f"day {day}: position drift {drift}")
+            break
+    level_courses = []
+    prev_spec = (0, 0, 0)
+    for level in range(1, 16):
+        gap_roll, step_half, spike_thr = rooftop_level_spec(level)
+        if not (gap_roll <= 25 and step_half <= 15 and spike_thr <= 4):
+            fail("level envelope", f"level {level}: spec {(gap_roll, step_half, spike_thr)} "
+                                   "escapes the proven envelope")
+            break
+        if gap_roll < prev_spec[0] or step_half < prev_spec[1] or spike_thr < prev_spec[2]:
+            fail("level ramp", f"level {level}: spec fell")
+            break
+        prev_spec = (gap_roll, step_half, spike_thr)
+        seed = fnv1a(f"rooftop-level-{level}")
+        buildings, coins = generate_course(seed, gap_roll, step_half, spike_thr)
+        if (buildings, coins) != generate_course(seed, gap_roll, step_half, spike_thr):
+            fail("level determinism", f"level {level}")
+            break
+        max_gap = (30 + gap_roll - 1) / 10.0
+        ok = len(buildings) == BUILDING_COUNT and buildings[0][4] is None
+        for i in range(1, BUILDING_COUNT):
+            prev, b = buildings[i - 1], buildings[i]
+            gap = b[1] - (prev[1] + prev[2])
+            if not (3.0 <= gap <= max_gap):
+                fail("level gap exact", f"level {level} building {i}: {gap!r} "
+                                        f"not in [3.0, {max_gap}]")
+                ok = False
+                break
+            if abs(b[3] - prev[3]) > step_half / 10.0:
+                fail("level step exact", f"level {level} building {i}: "
+                                         f"{prev[3]!r} -> {b[3]!r}")
+                ok = False
+                break
+            if not (9.0 <= b[2] <= 16.0):
+                fail("level width", f"level {level} building {i}: {b[2]!r}")
+                ok = False
+                break
+            if b[4] is not None:
+                clear_left = (b[1] + b[4]) - b[1]
+                clear_right = (b[1] + b[2]) - (b[1] + b[4] + b[5])
+                if clear_left < 2.5 or clear_right < 2.5:
+                    fail("level spike clearance",
+                         f"level {level} building {i}: {clear_left!r} / {clear_right!r}")
+                    ok = False
+                    break
+        if not ok:
+            break
+        for i in range(BUILDING_COUNT - 1):
+            if not bot_crosses_gap(buildings[i], buildings[i + 1]):
+                fail("level jumpability", f"level {level}: gap {i} -> {i + 1}")
+                ok = False
+                break
+        if not ok:
+            break
+        level_courses.append(buildings)
+        counts["level bank"] += 1
+    if len({tuple(c) for c in level_courses}) != len(level_courses):
+        fail("level distinctness", "two bank levels generated the same course")
+    check_dealing(fail, "rooftopRunner")
+
     if failures:
         print(f"RESULT: FAIL — {len(failures)} failing check(s)")
         return 1
     print("Rooftop Runner stress bed:")
     print(f"  PASS  courses + determinism  {counts['courses']}")
+    print(f"  PASS  level bank  {counts['level bank']} levels, exact invariants + bot crossings, dealing rotation verified")
     print(f"  PASS  placement invariants  {counts['invariants']}")
     print(f"  PASS  jumpability (bot, every gap)  {counts['jumpability']} courses, {gap_checks} gaps")
     print(f"  PASS  run-scoring sims  {sim_checks}")
