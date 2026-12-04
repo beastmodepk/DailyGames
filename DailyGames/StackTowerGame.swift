@@ -29,6 +29,19 @@ import SwiftUI
 // personal best is the best RECORDED score, recomputed from the
 // per-date records in the per-account store. A run "wins" its
 // history row at 10+ floors (StackTowerProgress.wonBar).
+//
+// FULL SCREEN (2026-12-04, the user's order, same round as
+// Rooftop Runner): the playing scene used to sit in a 430pt
+// dotted box with dead screen around it. While playing, the
+// scene is now FULL-BLEED — it fills the whole screen area
+// edge to edge, the date pager / HUD / DROP button float over
+// it, and a tap anywhere on the scene drops the block. The
+// scene paints on an oversized, offset layer whose overflow
+// covers the scaffold's inset zones (under the status bar,
+// behind the bottom bar) while the tower anchors to the tab
+// frame's own coordinates, so the picture is identical whether
+// or not the overflow is clipped by the tab container. The
+// trim / perfect / miss logic is UNCHANGED.
 
 // MARK: - Pure logic
 
@@ -240,31 +253,48 @@ struct StackTowerView: View {
     @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
 
     var body: some View {
-        VStack(spacing: 12) {
-            DatePagerView(selectedDate: $selectedDate)
-
-            if canPlay && PremiumAccess.showCountdownWarning {
-                FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
+        ZStack(alignment: .top) {
+            // Layer 1: while playing, the full-bleed tower scene
+            // — edge to edge, no box, no border (see the header
+            // note). The ready / game-over states have no scene
+            // layer; the AppBackdrop behind the ZStack is theirs.
+            if canPlay && phase == .playing {
+                scene
             }
 
-            if !canPlay {
-                Spacer(minLength: 0)
-                ProLockView(gameTitle: "Stack Tower") {
-                    PremiumAccess.buyProTestPurchase()
-                    refreshAccess()
+            // Layer 2: the chrome column — the shared date
+            // pager, the free-games countdown, and the state
+            // content, floating over the scene. Only its real
+            // controls are hit-testable, so while playing a tap
+            // anywhere else falls through to the scene and
+            // drops the block (the pager keeps its own taps).
+            VStack(spacing: 12) {
+                DatePagerView(selectedDate: $selectedDate)
+
+                if canPlay && PremiumAccess.showCountdownWarning {
+                    FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
                 }
-                .padding(.horizontal)
-                Spacer(minLength: 0)
-            } else {
-                switch phase {
-                case .ready: readyView
-                case .playing: playingView
-                case .gameOver: gameOverView
+
+                if !canPlay {
+                    Spacer(minLength: 0)
+                    ProLockView(gameTitle: "Stack Tower") {
+                        PremiumAccess.buyProTestPurchase()
+                        refreshAccess()
+                    }
+                    .padding(.horizontal)
+                    Spacer(minLength: 0)
+                } else {
+                    switch phase {
+                    case .ready: readyView
+                    case .playing: playingChrome
+                    case .gameOver: gameOverView
+                    }
                 }
             }
+            .padding(.horizontal)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .padding(.horizontal)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { AppBackdrop() }
         .onAppear { loadDay() }
         .onChange(of: selectedDate) { _, _ in loadDay() }
@@ -307,7 +337,7 @@ struct StackTowerView: View {
     }
 
     /// A static dotted preview of a small tower on the ready
-    /// state — scenery only; the real scene is in playingView.
+    /// state — scenery only; the real scene is the `scene` layer.
     private var miniTowerPreview: some View {
         VStack(spacing: 3) {
             ForEach(0..<4, id: \.self) { i in
@@ -323,10 +353,13 @@ struct StackTowerView: View {
         .dottedSurface(cornerRadius: 14)
     }
 
-    private var playingView: some View {
+    /// The playing-state chrome, floating over the full-bleed
+    /// scene: the HUD under the pager, and the DROP button +
+    /// hint at the bottom of the screen.
+    private var playingChrome: some View {
         VStack(spacing: 12) {
             hud
-            scene
+            Spacer(minLength: 0)
             Button {
                 dropNow()
             } label: {
@@ -337,7 +370,7 @@ struct StackTowerView: View {
                     .padding(.vertical, 6)
             }
             .buttonStyle(RedButtonStyle())
-            Text("or tap the tower to drop")
+            Text("or tap anywhere to drop")
                 .font(AppTheme.mono(11))
                 .foregroundStyle(AppTheme.dimText)
         }
@@ -362,23 +395,33 @@ struct StackTowerView: View {
             .dottedSurface(cornerRadius: 999)
     }
 
-    /// The tower scene. TimelineView drives the slide in the
-    /// VIEW layer only — every frame it asks the pure logic
-    /// where the moving block is at this instant; the logic
-    /// type itself never sees a clock.
+    /// The tower scene, FULL-BLEED. TimelineView drives the
+    /// slide in the VIEW layer only — every frame it asks the
+    /// pure logic where the moving block is at this instant;
+    /// the logic type itself never sees a clock. The
+    /// GeometryReader's frame (the tab's whole frame) is the
+    /// tap layer's hit area — a tap anywhere drops the block —
+    /// while the painting layer inside is oversized and offset
+    /// so its overflow covers the scaffold's inset zones above
+    /// and below the frame (see the header note); the tower
+    /// anchors to the frame's own coordinates, so the picture
+    /// is identical whether or not the overflow paints.
     private var scene: some View {
-        TimelineView(.animation) { timeline in
-            GeometryReader { geo in
-                sceneContents(size: geo.size, now: timeline.date)
+        GeometryReader { geo in
+            let topOverflow = geo.frame(in: .global).minY
+            TimelineView(.animation) { timeline in
+                sceneContents(size: geo.size, topOverflow: topOverflow,
+                              now: timeline.date)
+                    .frame(width: geo.size.width,
+                           height: geo.size.height + topOverflow + 220)
+                    .offset(y: -topOverflow)
             }
         }
-        .frame(height: 430)
-        .dottedSurface(cornerRadius: 14)
         .contentShape(Rectangle())
         .onTapGesture { dropNow() }
     }
 
-    private func sceneContents(size: CGSize, now: Date) -> some View {
+    private func sceneContents(size: CGSize, topOverflow: CGFloat, now: Date) -> some View {
         // Normalized -> points: the base block (width 1.0) spans
         // 62% of the scene width, centred.
         let pointsPerUnit = size.width * 0.62
@@ -387,12 +430,27 @@ struct StackTowerView: View {
         let blockGap: CGFloat = 3
         // Only the top stretch of the tower is drawn — the most
         // recent blocks, with the moving block above the top one.
-        let visible = Array(logic.tower.suffix(11))
-        let baseY = size.height - 26          // bottom of the lowest drawn block
+        // The full-screen scene is much taller than the old box,
+        // so it shows as many blocks as fit between the HUD zone
+        // and the ground (never fewer than the old box's 11).
+        let visibleCount = min(logic.tower.count,
+                               max(11, Int((size.height - 320) / (blockHeight + blockGap))))
+        let visible = Array(logic.tower.suffix(visibleCount))
+        // The tower stands on the bottom of the TAB FRAME (in
+        // oversized-layer coordinates: the frame's top sits at
+        // topOverflow), its ground line clearing the floating
+        // DROP button + hint at the frame's bottom edge.
+        let baseY = topOverflow + size.height - 118   // bottom of the lowest drawn block
         let elapsed = now.timeIntervalSince(floorStartedAt)
         let movingPos = logic.movingPosition(atTime: elapsed)
         let flashing = now < perfectFlashUntil
         return ZStack(alignment: .topLeading) {
+            // The true-black ground, wall to wall across the
+            // whole (oversized) layer.
+            Rectangle()
+                .fill(AppTheme.background)
+                .frame(width: size.width,
+                       height: size.height + topOverflow + 220)
             // The moving block, sliding above the tower's top.
             let movingY = baseY - CGFloat(visible.count) * (blockHeight + blockGap) - 30
             RoundedRectangle(cornerRadius: 4)
