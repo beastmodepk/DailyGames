@@ -950,14 +950,21 @@ check("UNIFIED keyboard (user's order, 2026-12-03): ONE component at ONE size �
 # Onboarding (2026-12-02, built from the approved wireframe):
 # shown ONCE behind a persisted gate; upgraders (any account
 # namespace holding recorded played dates) get the flag set
-# silently and never see it. Four screens in order — welcome +
+# silently and never see it. TWO screens in order — welcome +
 # name, Sign in with Apple (the existing live flow; NO email
-# field anywhere — email login was removed from the design),
-# games picker, all set. The picker lists only the games that
-# exist on iOS, in the approved order (Odd One / Twin Two are
-# Muse-only prototypes), Word Trio pre-ticked, and its picks
-# write the same GameAccess settings the Profile toggles use.
+# field anywhere — email login was removed from the design).
+# The games picker that used to be screen 3 MOVED into Home
+# (2026-12-04, the user's order): Home's first-open SETUP
+# mode asks a new account to enable the games it wants —
+# groups built from the OptionalGame registry, never a
+# hardcoded list — and ALL SET writes the same GameAccess
+# settings the Profile toggles use. GameSetupGate derives
+# completion for existing players (stored enable flags or
+# recorded played dates) so upgraders only ever see the
+# doors.
 ob_src = content_src[content_src.index("// MARK: - Onboarding (shown once)"):]
+ob_flow_src = content_src[content_src.index("struct OnboardingView: View"):content_src.index("// MARK: - Universes")]
+home_src = content_src[content_src.index("struct HomeView: View"):content_src.index("struct WordGamesHubView: View")]
 app_src = open(os.path.join(ROOT, "DailyGames", "DailyGamesApp.swift")).read()
 auth_src = open(os.path.join(ROOT, "DailyGames", "AuthManager.swift")).read()
 check("Onboarding gate: persisted flag, silently set for upgraders with any recorded played dates, app root consults it",
@@ -966,10 +973,13 @@ check("Onboarding gate: persisted flag, silently set for upgraders with any reco
       and "static func shouldShow()" in ob_src and "markCompleted()" in ob_src
       and "OnboardingGate.shouldShow()" in app_src and "OnboardingView" in app_src,
       "")
-check("Onboarding screens: four screens in order (welcome+name, Apple sign-in, games picker, all set), progress dots, name asked on screen 1",
+check("Onboarding screens: TWO screens in order (welcome+name, Apple sign-in), progress dots, name asked on screen 1 — then the flow finishes straight into the app (NO games picker, NO all-set screen in the flow any more)",
       ob_src.index("Hey, welcome to Daily Games!") < ob_src.index("SignInWithAppleButton")
-      < ob_src.index("What games are you interested in?") < ob_src.index("You're all set")
-      and "ForEach(0..<4" in ob_src and "What is your name?" in ob_src,
+      and "ForEach(0..<2" in ob_flow_src and "What is your name?" in ob_flow_src
+      and "gamesScreen" not in ob_flow_src and "allSetScreen" not in ob_flow_src
+      and "finishFlow" not in ob_flow_src
+      and "What games are you interested in?" not in content_src
+      and "private func finish()" in ob_flow_src and "onFinish()" in ob_flow_src,
       "")
 check("Onboarding: NO email field (exactly one text field — the name field); Apple button runs the existing sign-in; both benefit bullets; skip path present",
       ob_src.count("TextField(") == 1 and 'TextField("Your name"' in ob_src
@@ -978,22 +988,33 @@ check("Onboarding: NO email field (exactly one text field — the name field); A
       and 'Button("Skip for now")' in ob_src
       and "Keep your history" in ob_src and "Share with other players" in ob_src,
       "")
-check("Onboarding reminders merge: NO standalone reminders toggle on screen 2; the picker copy carries the merge and Continue primes permission when a game is on",
+check("Reminders merge (Home setup): NO standalone reminders toggle anywhere in the flow; the setup-mode copy carries the merge and ALL SET primes permission when a game is on",
       "remindersOptIn" not in ob_src and '"Daily reminders"' not in ob_src
       and "Opt in to a nudge" not in ob_src
-      and "a game that's on also gets its daily reminders (9 AM · 1 PM · 7 PM)" in ob_src
-      and "ReminderScheduler.requestPermissionThenSync()" in ob_src,
+      and "A game that's on also gets its daily reminders (9 AM · 1 PM · 7 PM)" in home_src
+      and "ReminderScheduler.requestPermissionThenSync()" in home_src,
       "")
-ob_positions = [ob_src.index(f'title: "{t}"') for t in
-                ["Odd One", "Daily Word", "In Common", "Draft Five", "Rare Six", "Seven Skies", "Rooftop Runner", "Stack Tower"]]
-check("Onboarding picker (iOS): all EIGHT games grouped by universe (Universes, 2026-12-04; Twin Two parked/removed the same day) — WORD GAMES: Odd One at the TOP, then Daily Word (pre-ticked), In Common, Draft Five, Rare Six; ARCADE: Seven Skies, Rooftop Runner, Stack Tower; picks write the Profile enable settings, name saved on finish",
-      ob_positions == sorted(ob_positions)
-      and ".oddOne: false, .rooftopRunner: false" in ob_src
-      and 'emoji: "🕵️", title: "Odd One"' in ob_src
-      and 'title: "Twin Two"' not in ob_src
-      and "@State private var wordTrioPicked = true" in ob_src
-      and "GameAccess.setEnabled" in ob_src
-      and "auth.setDisplayName(name)" in ob_src and "func setDisplayName" in auth_src,
+check("Home first-open setup (2026-12-04 — replaces the onboarding picker): GameSetupGate's per-account flag, derived for upgraders from stored enable flags or the account's recorded played dates so they land on the doors; Home renders SETUP mode (mark, ENABLE THE GAMES YOU WANT TO PLAY, ALL SET) for a new account and the doors otherwise; name saved on the onboarding finish",
+      "enum GameSetupGate" in ob_src and "games.setupCompleted.v1" in ob_src
+      and "PremiumAccess.playedDateKeys()" in ob_src
+      and "GameSetupGate.shouldShowSetup()" in home_src
+      and "ENABLE THE GAMES YOU WANT TO PLAY" in home_src
+      and "PICK YOUR UNIVERSE" in home_src
+      and "GameSetupGate.markCompleted()" in home_src
+      and "auth.setDisplayName(name)" in ob_flow_src and "func setDisplayName" in auth_src,
+      "")
+check("Home setup groups: built from the OptionalGame REGISTRY (allCases filtered by universe + enable-surface visibility — never a hardcoded list that can drift); Daily Word locked-on, slotted at its canonical position; ALL SET writes the Profile enable settings through GameAccess",
+      "OptionalGame.allCases" in home_src
+      and "game.universe == .word" in home_src and "$0.universe == .arcade" in home_src
+      and "game.appearsOnEnableSurfaces" in home_src
+      and "case .dailyWord:" in home_src
+      and "GameAccess.setEnabled" in home_src
+      and 'summary: "Always playable — reminders included."' in home_src,
+      "")
+check("Enable registry (GameAccess): OptionalGame carries its universe + enable-surface visibility, so grouped lists partition the registry itself; the two tombstones (Odd One, Twin Two) are the ONLY cases hidden from enable surfaces",
+      "var universe: Universe" in access_src
+      and "var appearsOnEnableSurfaces: Bool" in access_src
+      and "case .oddOne, .twinTwo: return false" in access_src,
       "")
 
 odd_src = open(os.path.join(ROOT, "DailyGames", "OddOneGame.swift")).read()
@@ -1513,8 +1534,9 @@ check("Price: $3/year EVERYWHERE — no $3/month or $3/mo string anywhere in the
 # carry their numbers — Odd One 1, Twin Two 2, Word Trio 3, Group
 # Four 4, Draft Five 5, Rare Six 6, Seven Skies 7 — and every list
 # of games runs 1-7: the Account games list (OptionalGame case
-# order + Word Trio slotted at 3), the fan menu (navItems), the
-# onboarding picker (pinned above), and the widget status rows.
+# order + Word Trio slotted at 3), the fan menu (navItems),
+# Home's first-open setup groups (pinned above), and the
+# widget status rows.
 _nav = content_src[content_src.index("private var wordMenuItems"):content_src.index("private func optionalGame")]
 _nav_order = [_nav.index(f"items.append(.{t})") for t in
               ["oddOne", "wordTrio", "groupFour", "draftFive", "rareSix", "rareSeven", "rooftopRunner", "stackTower"]]
