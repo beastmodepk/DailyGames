@@ -42,6 +42,7 @@
 		D20000000000000000000012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000012 /* Assets.xcassets */; };
 		D40000000000000000000001 /* DailyGamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000001 /* DailyGamesTests.swift */; };
 		D40000000000000000000002 /* NewGamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002 /* NewGamesTests.swift */; };
+		D40000000000000000000003 /* ArcadeLevelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000003 /* ArcadeLevelsTests.swift */; };
 		E20000000000000000000001 /* DailyGamesWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = E10000000000000000000001 /* DailyGamesWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E20000000000000000000002 /* DailyGamesWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000011 /* DailyGamesWidget.swift */; };
 /* End PBXBuildFile section */
@@ -116,6 +117,7 @@
 		D10000000000000000000090 /* DailyGames.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DailyGames.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D30000000000000000000001 /* DailyGamesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyGamesTests.swift; sourceTree = "<group>"; };
 		D30000000000000000000002 /* NewGamesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewGamesTests.swift; sourceTree = "<group>"; };
+		D30000000000000000000003 /* ArcadeLevelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArcadeLevelsTests.swift; sourceTree = "<group>"; };
 		D30000000000000000000090 /* DailyGamesTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DailyGamesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E10000000000000000000001 /* DailyGamesWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DailyGamesWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E10000000000000000000011 /* DailyGamesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyGamesWidget.swift; sourceTree = "<group>"; };
@@ -205,6 +207,7 @@
 			children = (
 				D30000000000000000000001 /* DailyGamesTests.swift */,
 				D30000000000000000000002 /* NewGamesTests.swift */,
+				D30000000000000000000003 /* ArcadeLevelsTests.swift */,
 			);
 			path = DailyGamesTests;
 			sourceTree = "<group>";
@@ -399,6 +402,7 @@
 			files = (
 				D40000000000000000000001 /* DailyGamesTests.swift in Sources */,
 				D40000000000000000000002 /* NewGamesTests.swift in Sources */,
+				D40000000000000000000003 /* ArcadeLevelsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
