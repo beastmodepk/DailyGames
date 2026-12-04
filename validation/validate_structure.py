@@ -3,7 +3,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-pbx_path = os.path.join(ROOT, "SaySplit.xcodeproj/project.pbxproj")
+pbx_path = os.path.join(ROOT, "DailyGames.xcodeproj/project.pbxproj")
 pbx = open(pbx_path).read()
 results = []
 def check(name, ok, detail=""):
@@ -123,9 +123,9 @@ missing = []
 for rid, name, path, tree in refs:
     if tree.strip() == "BUILT_PRODUCTS_DIR":
         continue
-    # figure folder from group path: app files under SaySplit/, tests under SaySplitTests/
-    cands = [os.path.join(ROOT, "SaySplit", path), os.path.join(ROOT, "SaySplitTests", path),
-             os.path.join(ROOT, "WordGamesWidget", path)]
+    # figure folder from group path: app files under DailyGames/, tests under DailyGamesTests/
+    cands = [os.path.join(ROOT, "DailyGames", path), os.path.join(ROOT, "DailyGamesTests", path),
+             os.path.join(ROOT, "DailyGamesWidget", path)]
     if not any(os.path.exists(c) for c in cands):
         missing.append((name, path))
 check("pbxproj: every referenced file exists on disk", not missing, f"{len(refs)} file refs, missing={missing}")
@@ -154,7 +154,7 @@ for dirpath, dirs, files in os.walk(ROOT):
 check("swift files: brace/paren/bracket balance", not imb, str(imb))
 
 # 9. Info.plist parses and contains required usage descriptions
-with open(os.path.join(ROOT, "SaySplit/Info.plist"), "rb") as fh:
+with open(os.path.join(ROOT, "DailyGames/Info.plist"), "rb") as fh:
     info = plistlib.load(fh)
 check("Info.plist parses (plistlib)", True, f"{len(info)} keys")
 check("Info.plist: NSMicrophoneUsageDescription present", bool(info.get("NSMicrophoneUsageDescription")), "")
@@ -162,7 +162,7 @@ check("Info.plist: NSSpeechRecognitionUsageDescription present", bool(info.get("
 
 # 10. asset catalog JSON parses
 json_files = []
-for dirpath, dirs, files in os.walk(os.path.join(ROOT, "SaySplit/Assets.xcassets")):
+for dirpath, dirs, files in os.walk(os.path.join(ROOT, "DailyGames/Assets.xcassets")):
     for f in files:
         if f == "Contents.json":
             p = os.path.join(dirpath, f)
@@ -170,11 +170,11 @@ for dirpath, dirs, files in os.walk(os.path.join(ROOT, "SaySplit/Assets.xcassets
 check("asset catalog Contents.json files parse as JSON", True, f"{len(json_files)} files")
 
 # 11. scheme XML parses and its BlueprintIdentifiers exist in pbxproj
-scheme = open(os.path.join(ROOT, "SaySplit.xcodeproj/xcshareddata/xcschemes/SaySplit.xcscheme")).read()
+scheme = open(os.path.join(ROOT, "DailyGames.xcodeproj/xcshareddata/xcschemes/DailyGames.xcscheme")).read()
 ET.fromstring(scheme)
 blueprints = set(re.findall(r'BlueprintIdentifier = "([0-9A-F]{24})"', scheme))
 check("scheme XML parses; blueprint ids defined in pbxproj", blueprints <= set(defcount) and len(blueprints) == 3, f"blueprints={blueprints}")
-check("scheme has Testables for SaySplitTests", "SaySplitTests.xctest" in scheme and "<Testables>" in scheme, "")
+check("scheme has Testables for DailyGamesTests", "DailyGamesTests.xctest" in scheme and "<Testables>" in scheme, "")
 
 # 12. CI workflow sanity
 wf = open(os.path.join(ROOT, ".github/workflows/build.yml")).read()
@@ -187,8 +187,8 @@ check("CI workflows: Xcode 27.2 pinned + iOS 27 SDK proven (90725)",
       and "vtool -show-build" in open(os.path.join(ROOT, ".github/workflows/release.yml")).read(), "")
 
 # 13. build settings spot checks
-for token in ["IPHONEOS_DEPLOYMENT_TARGET = 17.0", "PRODUCT_BUNDLE_IDENTIFIER = com.parthey.saysplit;",
-              "INFOPLIST_FILE = SaySplit/Info.plist;", "GENERATE_INFOPLIST_FILE = NO;",
+for token in ["IPHONEOS_DEPLOYMENT_TARGET = 17.0", "PRODUCT_BUNDLE_IDENTIFIER = com.parthey.dailygames;",
+              "INFOPLIST_FILE = DailyGames/Info.plist;", "GENERATE_INFOPLIST_FILE = NO;",
               "TARGETED_DEVICE_FAMILY = 1;", "TEST_HOST"]:
     check(f"build setting present: {token.split('=')[0].strip()}", token in pbx, "")
 
@@ -205,7 +205,7 @@ def exact_tokens(path, start_marker, end_marker):
     lits = re.findall(r'"((?:[^"\\]|\\.)*)"', t[s:e])
     return "".join(lits).split(" "), lits
 
-dict_src = open(os.path.join(ROOT, "SaySplit/WordDictionary.swift")).read()
+dict_src = open(os.path.join(ROOT, "DailyGames/WordDictionary.swift")).read()
 rw = dict_src.index("static let rawWords")
 q1 = dict_src.index('"""', rw) + 3
 q2 = dict_src.index('"""', q1)
@@ -225,7 +225,7 @@ check("word dictionary: all 27 must-pass words present as whole tokens",
       all(w in dict_set for w in must_pass),
       f"missing={[w for w in must_pass if w not in dict_set]}")
 
-wg_text = open(os.path.join(ROOT, "SaySplit/WordGame.swift")).read()
+wg_text = open(os.path.join(ROOT, "DailyGames/WordGame.swift")).read()
 all_answers = set()
 banks_ok = True; bank_detail = []
 for raw, letn, exp in [("easyAnswersRaw", "easyAnswers", 300),
@@ -275,7 +275,7 @@ def parse_answer_bank(raw):
     return entries
 
 def load_game_banks(filename):
-    t = open(os.path.join(ROOT, "SaySplit", filename)).read()
+    t = open(os.path.join(ROOT, "DailyGames", filename)).read()
     return [(name, parse_answer_bank(raw)) for name, raw in
             re.findall(r'^\s+\("(.*?)", "(.*?)"\),$', t, re.M)]
 
@@ -333,15 +333,15 @@ check("new-game banks: cross-platform reference point (index 11 = Board games / 
 # "Seven Skies"; and the schedule fixtures embedded in the Swift
 # unit tests match THIS validator's own reference generator exactly
 # (the same fixtures pin the Muse TS generator — three-way parity).
-skies_path = os.path.join(ROOT, "SaySplit", "SevenSkiesGame.swift")
+skies_path = os.path.join(ROOT, "DailyGames", "SevenSkiesGame.swift")
 skies_src = open(skies_path).read() if os.path.exists(skies_path) else ""
 check("Seven Skies: game file present, Rare Seven game file removed",
-      bool(skies_src) and not os.path.exists(os.path.join(ROOT, "SaySplit", "RareSevenGame.swift")),
+      bool(skies_src) and not os.path.exists(os.path.join(ROOT, "DailyGames", "RareSevenGame.swift")),
       "")
 all_swift = ""
-for fn in os.listdir(os.path.join(ROOT, "SaySplit")):
+for fn in os.listdir(os.path.join(ROOT, "DailyGames")):
     if fn.endswith(".swift"):
-        all_swift += open(os.path.join(ROOT, "SaySplit", fn)).read()
+        all_swift += open(os.path.join(ROOT, "DailyGames", fn)).read()
 check("Seven Skies: no RareSevenData / RareSevenView / RareSevenProgress / rareAnswers / DEEP_CUTS references in app sources (Rare Seven fully removed)",
       "RareSevenData" not in all_swift and "DEEP_CUTS" not in all_swift
       and "RareSevenView" not in all_swift and "RareSevenProgress" not in all_swift
@@ -352,9 +352,9 @@ check("Seven Skies: seeded generator present (LCG 1664525/1013904223, special mu
       and "[40, 40, 60, 60, 85, 85, 100]" in skies_src
       and "flightDs = 600" in skies_src,
       "")
-content_src = open(os.path.join(ROOT, "SaySplit", "ContentView.swift")).read()
-access_src = open(os.path.join(ROOT, "SaySplit", "GameAccess.swift")).read()
-daily_src = open(os.path.join(ROOT, "SaySplit", "DailyStatus.swift")).read()
+content_src = open(os.path.join(ROOT, "DailyGames", "ContentView.swift")).read()
+access_src = open(os.path.join(ROOT, "DailyGames", "GameAccess.swift")).read()
+daily_src = open(os.path.join(ROOT, "DailyGames", "DailyStatus.swift")).read()
 check("Seven Skies: display name updated, internal id 'rareSeven' stable (tab, Profile, widget status)",
       'Label("Seven Skies", systemImage: "airplane")' in content_src
       and 'case .rareSeven: return "Seven Skies"' in access_src
@@ -391,7 +391,7 @@ def skies_generate(day_number):
     out.sort(key=lambda e: (e[0], 0 if e[3] == "S" else 1))
     return ",".join(f"{t}-{tier}-{lane}-{k}" for t, tier, lane, k in out)
 
-tests_src = open(os.path.join(ROOT, "SaySplitTests", "SaySplitTests.swift")).read()
+tests_src = open(os.path.join(ROOT, "DailyGamesTests", "DailyGamesTests.swift")).read()
 fixture_days = [20787, 20788, 20812]
 fixtures_ok = True
 for day in fixture_days:
@@ -516,26 +516,26 @@ check("Seven Skies: personal best from the recorded-flight store, shown on ready
 # the project and is embedded in the app; both sides carry the App
 # Group entitlement; the deep-link scheme is registered; the
 # widget's own files are on disk; the scheme builds the widget.
-pbx = open(os.path.join(ROOT, "SaySplit.xcodeproj", "project.pbxproj")).read()
-check("widget: WordGamesWidget app-extension target exists in the project",
-      "WordGamesWidget" in pbx and "com.apple.product-type.app-extension" in pbx
-      and "com.parthey.saysplit.widget" in pbx, "")
+pbx = open(os.path.join(ROOT, "DailyGames.xcodeproj", "project.pbxproj")).read()
+check("widget: DailyGamesWidget app-extension target exists in the project",
+      "DailyGamesWidget" in pbx and "com.apple.product-type.app-extension" in pbx
+      and "com.parthey.dailygames.widget" in pbx, "")
 check("widget: app target embeds the extension (Embed App Extensions phase + dependency)",
       "Embed App Extensions" in pbx and "dstSubfolderSpec = 13" in pbx
-      and "WordGamesWidget.appex in Embed App Extensions" in pbx, "")
-app_ent = open(os.path.join(ROOT, "SaySplit", "SaySplit.entitlements")).read()
-wgt_ent_path = os.path.join(ROOT, "WordGamesWidget", "WordGamesWidget.entitlements")
+      and "DailyGamesWidget.appex in Embed App Extensions" in pbx, "")
+app_ent = open(os.path.join(ROOT, "DailyGames", "DailyGames.entitlements")).read()
+wgt_ent_path = os.path.join(ROOT, "DailyGamesWidget", "DailyGamesWidget.entitlements")
 wgt_ent = open(wgt_ent_path).read() if os.path.exists(wgt_ent_path) else ""
-check("widget: App Group group.com.parthey.saysplit in BOTH app and widget entitlements",
-      "group.com.parthey.saysplit" in app_ent and "group.com.parthey.saysplit" in wgt_ent, "")
-info_plist = open(os.path.join(ROOT, "SaySplit", "Info.plist")).read()
-scheme_xml = open(os.path.join(ROOT, "SaySplit.xcodeproj", "xcshareddata",
-                                 "xcschemes", "SaySplit.xcscheme")).read()
+check("widget: App Group group.com.parthey.dailygames in BOTH app and widget entitlements",
+      "group.com.parthey.dailygames" in app_ent and "group.com.parthey.dailygames" in wgt_ent, "")
+info_plist = open(os.path.join(ROOT, "DailyGames", "Info.plist")).read()
+scheme_xml = open(os.path.join(ROOT, "DailyGames.xcodeproj", "xcshareddata",
+                                 "xcschemes", "DailyGames.xcscheme")).read()
 check("widget: wordgames URL scheme registered, widget files on disk, scheme builds the widget",
       "<string>wordgames</string>" in info_plist
-      and os.path.exists(os.path.join(ROOT, "WordGamesWidget", "WordGamesWidget.swift"))
-      and os.path.exists(os.path.join(ROOT, "WordGamesWidget", "Info.plist"))
-      and "WordGamesWidget.appex" in scheme_xml, "")
+      and os.path.exists(os.path.join(ROOT, "DailyGamesWidget", "DailyGamesWidget.swift"))
+      and os.path.exists(os.path.join(ROOT, "DailyGamesWidget", "Info.plist"))
+      and "DailyGamesWidget.appex" in scheme_xml, "")
 
 # 17. Pro content (Item C): the Word Trio Pro Hard bank, ported
 # verbatim from the Muse testbed (server/src/progames.ts), audited
@@ -543,8 +543,8 @@ check("widget: wordgames URL scheme registered, widget files on disk, scheme bui
 # audited here as the Pro set; since 2026-12-02 they are THE
 # standard Group Four set and are audited from ConnectionsGame.swift
 # (the same exact audits, on the daily set).
-pro_src = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
-conn_audit_src = open(os.path.join(ROOT, "SaySplit", "ConnectionsGame.swift")).read()
+pro_src = open(os.path.join(ROOT, "DailyGames", "ProGames.swift")).read()
+conn_audit_src = open(os.path.join(ROOT, "DailyGames", "ConnectionsGame.swift")).read()
 
 def swift_string_block(src, marker):
     s = src.index(marker)
@@ -626,8 +626,8 @@ check("Pro Hard selection parity: bank order anchors (JAZZY first, AVIAN last); 
       and ph_tokens[parity_idx] == "MAGNA",
       f"idx={parity_idx} word={ph_tokens[parity_idx] if len(ph_tokens) == 195 else None}")
 
-conn_src = open(os.path.join(ROOT, "SaySplit", "ConnectionsGame.swift")).read()
-wordle_src = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
+conn_src = open(os.path.join(ROOT, "DailyGames", "ConnectionsGame.swift")).read()
+wordle_src = open(os.path.join(ROOT, "DailyGames", "WordleView.swift")).read()
 check("Pro wiring: Word Trio Pro Hard keeps the in-context blocked view (perks card + blocked board, buyPro seam); Group Four's decoy set is the standard game — NO selector, NO blocked board, NO Pro gate on it",
       "ProPerksCard" in wordle_src and "blockedBoard" in wordle_src
       and "ProHardBank.dailyWord" in wordle_src
@@ -637,7 +637,7 @@ check("Pro wiring: Word Trio Pro Hard keeps the in-context blocked view (perks c
       and "proMode" not in conn_src and "modeToggle" not in conn_src
       and 'Text("Normal")' not in conn_src,
       "")
-pro_src_early = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
+pro_src_early = open(os.path.join(ROOT, "DailyGames", "ProGames.swift")).read()
 check("Group Four fold: the decoy tables live in ConnectionsPuzzles (raw + decoyRaw, exactly 2 decoys per puzzle), the Pro types are gone from ProGames.swift, progress uses the clean-break connections2 keys",
       "private static let raw: [String]" in conn_src
       and "private static let decoyRaw: [String]" in conn_src
@@ -645,7 +645,7 @@ check("Group Four fold: the decoy tables live in ConnectionsPuzzles (raw + decoy
       and "ProConnectionsPuzzles" not in pro_src_early and "ProConnectionsProgress" not in pro_src_early
       and "ProConnections" not in conn_src,
       "")
-pro_src = open(os.path.join(ROOT, "SaySplit", "ProGames.swift")).read()
+pro_src = open(os.path.join(ROOT, "DailyGames", "ProGames.swift")).read()
 check("Pro perks card: real perks listed verbatim (decoy advertising bullets REMOVED 2026-12-02 — copy only, variants stay playable) + upgrade pitch",
       all(s in pro_src for s in [
           "Unlimited play in all games after your 20 free games",
@@ -706,7 +706,7 @@ check("Rare Six bank order anchor: the original 14 keep their indices (index 11 
       len(r6_banks) == 66 and r6_banks[11][0] == "Name a colour someone might paint a bedroom wall"
       and r6_banks[0][0] == "Name a country where cars drive on the left-hand side of the road", "")
 
-r6_src = open(os.path.join(ROOT, "SaySplit", "RareSixGame.swift")).read()
+r6_src = open(os.path.join(ROOT, "DailyGames", "RareSixGame.swift")).read()
 check("Rare Six wiring: opt-in case (title, timed-game summary, OFF default), tab, deep link, widget status row, own progress keys, 6 prompts / 600 max",
       'case .rareSix: return "Rare Six"' in access_src
       and 'case .rareSix: return "6 prompts a day, 25 seconds each — rarer answers score more."' in access_src
@@ -756,8 +756,8 @@ def swift_block(src, start_marker):
             if e != -1]
     return src[i:min(ends) if ends else len(src)]
 
-df_src = open(os.path.join(ROOT, "SaySplit", "DraftFiveGame.swift")).read()
-kb_src = open(os.path.join(ROOT, "SaySplit", "AnswerGames.swift")).read()
+df_src = open(os.path.join(ROOT, "DailyGames", "DraftFiveGame.swift")).read()
+kb_src = open(os.path.join(ROOT, "DailyGames", "AnswerGames.swift")).read()
 check("Draft Five + Rare Six: NO system text field or focus machinery in either game view (custom keyboard only)",
       "TextField(" not in df_src and "@FocusState" not in df_src
       and "TextField(" not in r6_src and "@FocusState" not in r6_src,
@@ -783,7 +783,7 @@ check("Answer keyboard: shared AnswerKeyboardView + AnswerDisplayBar (Word Trio 
 # the AnswerKeyboardView adapter (own submit labels, SPACE
 # row on). No game may build its own rows, and no game may
 # size it: the metrics are constants of the component.
-wv_src = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
+wv_src = open(os.path.join(ROOT, "DailyGames", "WordleView.swift")).read()
 def swift_struct(src, marker):
     i = src.index(marker)
     ends = [e for e in (src.find(m, i + len(marker))
@@ -957,8 +957,8 @@ check("UNIFIED keyboard (user's order, 2026-12-03): ONE component at ONE size �
 # Muse-only prototypes), Word Trio pre-ticked, and its picks
 # write the same GameAccess settings the Profile toggles use.
 ob_src = content_src[content_src.index("// MARK: - Onboarding (shown once)"):]
-app_src = open(os.path.join(ROOT, "SaySplit", "SaySplitApp.swift")).read()
-auth_src = open(os.path.join(ROOT, "SaySplit", "AuthManager.swift")).read()
+app_src = open(os.path.join(ROOT, "DailyGames", "DailyGamesApp.swift")).read()
+auth_src = open(os.path.join(ROOT, "DailyGames", "AuthManager.swift")).read()
 check("Onboarding gate: persisted flag, silently set for upgraders with any recorded played dates, app root consults it",
       "onboarding.completed.v1" in ob_src
       and 'key.hasSuffix(".premium.playedDates")' in ob_src
@@ -995,21 +995,21 @@ check("Onboarding picker (iOS): all seven games in the approved order — Odd On
       and "auth.setDisplayName(name)" in ob_src and "func setDisplayName" in auth_src,
       "")
 
-odd_src = open(os.path.join(ROOT, "SaySplit", "OddOneGame.swift")).read()
-twin_src = open(os.path.join(ROOT, "SaySplit", "TwinTwoGame.swift")).read()
+odd_src = open(os.path.join(ROOT, "DailyGames", "OddOneGame.swift")).read()
+twin_src = open(os.path.join(ROOT, "DailyGames", "TwinTwoGame.swift")).read()
 
 # Free-games model (user's change, 2026-12-02): the cap is 20 free
 # GAMES counted per (game, date) — never days. These checks pin the
 # constant, the counting entry points in all five games, the
 # migration sources, and the user-facing copy; the synthetic-
 # history proof lives in validation/stress_free_games.py (--full)
-# and in SaySplitTests (migration + cap unit tests).
-wg_src = open(os.path.join(ROOT, "SaySplit", "WordGame.swift")).read()
-rs_src = open(os.path.join(ROOT, "SaySplit", "RareSixGame.swift")).read()
-acct_src = open(os.path.join(ROOT, "SaySplit", "AccountView.swift")).read()
+# and in DailyGamesTests (migration + cap unit tests).
+wg_src = open(os.path.join(ROOT, "DailyGames", "WordGame.swift")).read()
+rs_src = open(os.path.join(ROOT, "DailyGames", "RareSixGame.swift")).read()
+acct_src = open(os.path.join(ROOT, "DailyGames", "AccountView.swift")).read()
 all_src = "\n".join(
-    open(os.path.join(ROOT, "SaySplit", f)).read()
-    for f in sorted(os.listdir(os.path.join(ROOT, "SaySplit")))
+    open(os.path.join(ROOT, "DailyGames", f)).read()
+    for f in sorted(os.listdir(os.path.join(ROOT, "DailyGames")))
     if f.endswith(".swift"))
 check("Free games: cap constant is 20 GAMES and the day-based cap is gone",
       "static let freeGameLimit = 20" in wg_src
@@ -1063,10 +1063,10 @@ check("Free games: user-facing copy updated (Account note verbatim, lock screen,
 # are untouched. No Pro SALES copy mentions decoys; the in-game
 # Hard-mode description is gameplay text, not sales copy, and the
 # Pro Hard variants stay built and playable.
-plist_src = open(os.path.join(ROOT, "SaySplit", "Info.plist")).read()
-widget_plist_src = open(os.path.join(ROOT, "WordGamesWidget", "Info.plist")).read()
-widget_src = open(os.path.join(ROOT, "WordGamesWidget", "WordGamesWidget.swift")).read()
-reminders_src = open(os.path.join(ROOT, "SaySplit", "Reminders.swift")).read()
+plist_src = open(os.path.join(ROOT, "DailyGames", "Info.plist")).read()
+widget_plist_src = open(os.path.join(ROOT, "DailyGamesWidget", "Info.plist")).read()
+widget_src = open(os.path.join(ROOT, "DailyGamesWidget", "DailyGamesWidget.swift")).read()
+reminders_src = open(os.path.join(ROOT, "DailyGames", "Reminders.swift")).read()
 readme_src = open(os.path.join(ROOT, "README.md")).read()
 publishing_src = open(os.path.join(ROOT, "docs", "PUBLISHING.md")).read()
 check("Rename: display name 'Daily Games' in both plists, Account header/About/Pro card, widget strings, reminder title, README + PUBLISHING titles",
@@ -1199,7 +1199,7 @@ check("Menu: deep links / widget game ids resolve exactly as before (handleDeepL
 # country where cars drive o…"): the prompt label must render
 # WHOLE — full multi-line height pinned by fixedSize, and the
 # card holds layout priority over the flexible resolved list.
-rs_src_full = open(os.path.join(ROOT, "SaySplit", "RareSixGame.swift")).read()
+rs_src_full = open(os.path.join(ROOT, "DailyGames", "RareSixGame.swift")).read()
 rs_card_blk = swift_block(rs_src_full, "private func promptCard(idx: Int)")
 check("Rare Six: prompt renders whole (fixedSize full-height label, card layoutPriority over the resolved list; resolved rows wrap too)",
       rs_card_blk.count(".fixedSize(horizontal: false, vertical: true)") >= 1
@@ -1211,7 +1211,7 @@ check("Rare Six: prompt renders whole (fixedSize full-height label, card layoutP
 # in with Apple is the ONLY sign-in button — the Google/Email
 # stub buttons are removed (email login is out of the product;
 # Google stays out until genuinely configured).
-acct_src_full = open(os.path.join(ROOT, "SaySplit", "AccountView.swift")).read()
+acct_src_full = open(os.path.join(ROOT, "DailyGames", "AccountView.swift")).read()
 check("Account: Apple is the only sign-in button (no Google/Email stubs, no pending-provider alert machinery)",
       "SignInWithAppleButton" in acct_src_full
       and "Continue with Google" not in acct_src_full
@@ -1225,9 +1225,9 @@ check("Account: Apple is the only sign-in button (no Google/Email stubs, no pend
 # and ONE app-wide selectedDate — a single ContentView @State
 # bound into every game — sits at the top of every game screen
 # as the shared DatePagerView, first element, Word Trio layout.
-draft_src_full = open(os.path.join(ROOT, "SaySplit", "DraftFiveGame.swift")).read()
-skies_src_full = open(os.path.join(ROOT, "SaySplit", "SevenSkiesGame.swift")).read()
-wordle_src_full = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
+draft_src_full = open(os.path.join(ROOT, "DailyGames", "DraftFiveGame.swift")).read()
+skies_src_full = open(os.path.join(ROOT, "DailyGames", "SevenSkiesGame.swift")).read()
+wordle_src_full = open(os.path.join(ROOT, "DailyGames", "WordleView.swift")).read()
 check("Headings off: no game-title heading on any game screen (Group Four / Draft Five / Rare Six / Seven Skies title Texts gone)",
       'Text("Group Four")' not in conn_src
       and 'Text("Draft Five")' not in draft_src_full
@@ -1372,7 +1372,7 @@ check("Fresh start: build-keyed one-time reset wipes app domain + widget record,
 # sits below its pager (inside the centred game group), and no
 # other game has a level/mode selector, so Word Trio is the only
 # swap; this check pins the pager-first order in its body.
-wt_src = open(os.path.join(ROOT, "SaySplit", "WordleView.swift")).read()
+wt_src = open(os.path.join(ROOT, "DailyGames", "WordleView.swift")).read()
 wt_body = swift_block(wt_src, "var body: some View {")
 check("Word Trio: date pager ABOVE the Easy/Medium/Hard selector in the header",
       wt_body.index("DatePagerView(selectedDate: $selectedDate)")
@@ -1455,7 +1455,7 @@ check("Account page: History is a collapsible card too — closed by default, Sh
       and 'Button(historyExpanded ? "Hide" : "Show")' in acct_src
       and "if historyExpanded" in acct_src and "if gamesExpanded" in acct_src,
       "")
-_auth_src = open(os.path.join(ROOT, "SaySplit", "AuthManager.swift")).read()
+_auth_src = open(os.path.join(ROOT, "DailyGames", "AuthManager.swift")).read()
 check("Clear history: button inside the History card, exact confirmation copy, wired to the scoped clear (user's self-serve route, 2026-12-03)",
       'Text("Clear history")' in acct_src
       and acct_src.index('Text("Clear history")') > acct_src.index("private var historySection")
@@ -1471,7 +1471,7 @@ check("Clear history: the clear path empties exactly the active account's histor
       and 'key.hasPrefix(ns)' in _auth_src,
       "")
 check("Fresh start: THIS build carries a NEW one-time marker (20261203), distinct from the 20261202 build's, so the ordered clean slate fires exactly once on first launch",
-      'markerKey = "freshstart.reset.20261203.v1"' in open(os.path.join(ROOT, "SaySplit", "SaySplitApp.swift")).read(),
+      'markerKey = "freshstart.reset.20261203.v1"' in open(os.path.join(ROOT, "DailyGames", "DailyGamesApp.swift")).read(),
       "")
 check("Price: $3/year EVERYWHERE — no $3/month or $3/mo string anywhere in the app sources (Account, lock screens, Pro perks, comments included)",
       "$3/month" not in all_src and "$3/mo" not in all_src
@@ -1511,7 +1511,7 @@ check("Numeric order 1-7: OptionalGame cases declared 1,2,4,5,6,7 (Account list 
 # gradients anywhere). Behaviour pins above are untouched;
 # these checks pin the NEW surfaces so a future edit cannot
 # quietly glass them back.
-glass_src = open(os.path.join(ROOT, "SaySplit", "GlassStyle.swift")).read()
+glass_src = open(os.path.join(ROOT, "DailyGames", "GlassStyle.swift")).read()
 check("Dot Matrix theme: AppTheme tokens — true black #0B0B0B, the one red #E5322D, flat green #3E7C46 / amber #B98A2F / greys #262626+#333333, the dotted stroke; NO gradients or glass left in the theme",
       "enum AppTheme" in glass_src
       and "0.043, green: 0.043, blue: 0.043" in glass_src

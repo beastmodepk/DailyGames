@@ -3,7 +3,7 @@
 
 Simulated days over the Twin Two banks — the Rare Six bank set
 (66 prompts x 36 pre-scored answers), parsed directly from
-SaySplit/RareSixGame.swift. Each submitted answer attempt is ONE
+DailyGames/RareSixGame.swift. Each submitted answer attempt is ONE
 case; days run until 5,000 cases have been played. The game is
 implemented twice:
 
@@ -59,7 +59,7 @@ PROMPTS_PER_DAY_RARE_SIX = 6
 # ---------------------------------------------------------------- parsing
 
 def parse_banks():
-    src = open(os.path.join(ROOT, "SaySplit/RareSixGame.swift")).read()
+    src = open(os.path.join(ROOT, "DailyGames/RareSixGame.swift")).read()
     banks = []
     for m in re.finditer(r'^\s+\("(.*?)", "(.*?)"\),$', src, re.M):
         entries = []

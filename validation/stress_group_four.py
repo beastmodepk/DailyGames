@@ -2,7 +2,7 @@
 """Daily Games — Group Four stress test bed (5,000 cases).
 
 Simulated plays across THE Group Four puzzle set — since
-2026-12-02 the decoy set in SaySplit/ConnectionsGame.swift is
+2026-12-02 the decoy set in DailyGames/ConnectionsGame.swift is
 the daily set for everyone (the old standard set and the Pro
 gate are retired) — parsed directly from the Swift source.
 Each submitted 4-tile selection is ONE case; plays run until 5,000
@@ -51,7 +51,7 @@ CASES = 5000
 def parse_daily_puzzles():
     """The daily set: ConnectionsPuzzles' raw + decoyRaw tables in
     ConnectionsGame.swift (the folded decoy set)."""
-    src = open(os.path.join(ROOT, "SaySplit/ConnectionsGame.swift")).read()
+    src = open(os.path.join(ROOT, "DailyGames/ConnectionsGame.swift")).read()
     s = src.index("private static let raw: [String]")
     e = src.index("\n    ]", s)
     lines = re.findall(r'"((?:[^"\\]|\\.)*)"', src[s:e])

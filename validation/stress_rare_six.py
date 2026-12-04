@@ -3,7 +3,7 @@
 
 Simulated prompt plays over the Rare Six banks
 (66 prompts x 36 pre-scored answers), parsed directly from
-SaySplit/RareSixGame.swift. Each submitted answer attempt or
+DailyGames/RareSixGame.swift. Each submitted answer attempt or
 timer expiry is ONE case; days run until 5,000 cases have been
 played. The game is implemented twice:
 
@@ -62,7 +62,7 @@ SECONDS_PER_PROMPT = 25
 # ---------------------------------------------------------------- parsing
 
 def parse_banks():
-    src = open(os.path.join(ROOT, "SaySplit/RareSixGame.swift")).read()
+    src = open(os.path.join(ROOT, "DailyGames/RareSixGame.swift")).read()
     banks = []
     for m in re.finditer(r'^\s+\("(.*?)", "(.*?)"\),$', src, re.M):
         entries = []

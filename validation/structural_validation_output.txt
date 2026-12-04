@@ -1,24 +1,136 @@
 PASS  no conflict markers  []
-PASS  pbxproj: every object defined exactly once (duplicate-definition check)  66 definitions, 66 unique, dups={}
-PASS  pbxproj: no dangling references  66 distinct ids referenced, dangling=set()
-PASS  pbxproj: balanced braces  {=79 }=79
-PASS  pbxproj: balanced parens  (=35 )=35
-PASS  pbxproj: group listings hold references only  60 child entries
-PASS  pbxproj: every referenced file exists on disk  23 file refs, missing=[]
-PASS  swift file set in project == on disk  project=['AccountView.swift', 'AuthManager.swift', 'CommandParser.swift', 'ConnectionsGame.swift', 'ContentView.swift', 'CoreLogic.swift', 'ExpenseEntryViews.swift', 'GroupDetailView.swift', 'ImportExportViews.swift', 'Models.swift', 'PaymentsComingSoonView.swift', 'SaySplitApp.swift', 'SaySplitTests.swift', 'SpeechRecognizer.swift', 'SplitwiseCSV.swift', 'Store.swift', 'WordGame.swift', 'WordleView.swift'] disk=['AccountView.swift', 'AuthManager.swift', 'CommandParser.swift', 'ConnectionsGame.swift', 'ContentView.swift', 'CoreLogic.swift', 'ExpenseEntryViews.swift', 'GroupDetailView.swift', 'ImportExportViews.swift', 'Models.swift', 'PaymentsComingSoonView.swift', 'SaySplitApp.swift', 'SaySplitTests.swift', 'SpeechRecognizer.swift', 'SplitwiseCSV.swift', 'Store.swift', 'WordGame.swift', 'WordleView.swift']
+PASS  pbxproj: every object defined exactly once (duplicate-definition check)  107 definitions, 107 unique, dups={}
+PASS  pbxproj: no dangling references  107 distinct ids referenced, dangling=set()
+PASS  pbxproj: balanced braces  {=124 }=124
+PASS  pbxproj: balanced parens  (=49 )=49
+PASS  pbxproj: full grammar parse (OpenStep plist)  parses clean
+PASS  pbxproj: group listings hold references only  99 child entries
+PASS  pbxproj: every referenced file exists on disk  39 file refs, missing=[]
+PASS  swift file set in project == on disk  project=['AccountView.swift', 'AnswerGames.swift', 'AuthManager.swift', 'CommandParser.swift', 'ConnectionsGame.swift', 'ContentView.swift', 'CoreLogic.swift', 'DailyGamesApp.swift', 'DailyGamesTests.swift', 'DailyGamesWidget.swift', 'DailyStatus.swift', 'DraftFiveGame.swift', 'ExpenseEntryViews.swift', 'GameAccess.swift', 'GlassStyle.swift', 'GroupDetailView.swift', 'ImportExportViews.swift', 'Models.swift', 'OddOneGame.swift', 'PaymentsComingSoonView.swift', 'ProGames.swift', 'RareSixGame.swift', 'Reminders.swift', 'SevenSkiesGame.swift', 'SpeechRecognizer.swift', 'SplitwiseCSV.swift', 'Store.swift', 'TwinTwoGame.swift', 'WordDictionary.swift', 'WordGame.swift', 'WordleView.swift'] disk=['AccountView.swift', 'AnswerGames.swift', 'AuthManager.swift', 'CommandParser.swift', 'ConnectionsGame.swift', 'ContentView.swift', 'CoreLogic.swift', 'DailyGamesApp.swift', 'DailyGamesTests.swift', 'DailyGamesWidget.swift', 'DailyStatus.swift', 'DraftFiveGame.swift', 'ExpenseEntryViews.swift', 'GameAccess.swift', 'GlassStyle.swift', 'GroupDetailView.swift', 'ImportExportViews.swift', 'Models.swift', 'OddOneGame.swift', 'PaymentsComingSoonView.swift', 'ProGames.swift', 'RareSixGame.swift', 'Reminders.swift', 'SevenSkiesGame.swift', 'SpeechRecognizer.swift', 'SplitwiseCSV.swift', 'Store.swift', 'TwinTwoGame.swift', 'WordDictionary.swift', 'WordGame.swift', 'WordleView.swift']
 PASS  swift files: brace/paren/bracket balance  []
-PASS  Info.plist parses (plistlib)  16 keys
+PASS  Info.plist parses (plistlib)  18 keys
 PASS  Info.plist: NSMicrophoneUsageDescription present  
 PASS  Info.plist: NSSpeechRecognitionUsageDescription present  
 PASS  asset catalog Contents.json files parse as JSON  3 files
-PASS  scheme XML parses; blueprint ids defined in pbxproj  blueprints={'A20000000000000000000002', 'A20000000000000000000001'}
-PASS  scheme has Testables for SaySplitTests  
+PASS  scheme XML parses; blueprint ids defined in pbxproj  blueprints={'A20000000000000000000002', 'A20000000000000000000001', 'A20000000000000000000003'}
+PASS  scheme has Testables for DailyGamesTests  
 PASS  CI workflow: macos runner + xcodebuild + signing disabled  
+PASS  CI workflows: Xcode 27.2 pinned + iOS 27 SDK proven (90725)  
 PASS  build setting present: IPHONEOS_DEPLOYMENT_TARGET  
 PASS  build setting present: PRODUCT_BUNDLE_IDENTIFIER  
 PASS  build setting present: INFOPLIST_FILE  
 PASS  build setting present: GENERATE_INFOPLIST_FILE  
 PASS  build setting present: TARGETED_DEVICE_FAMILY  
 PASS  build setting present: TEST_HOST  
+PASS  word dictionary: stored as ONE multiline literal (no + chain — merges impossible)  
+PASS  word dictionary: exactly 21,664 unique tokens, all 5 letters  tokens=21664 unique=21664
+PASS  word dictionary: all 27 must-pass words present as whole tokens  missing=[]
+PASS  answer banks: exact token counts 300/300/200, all 5 letters, boundaries safe  easyAnswersRaw=300, mediumAnswersRaw=300, hardAnswersRaw=200
+PASS  answer banks: every answer is a dictionary token  missing=[]
+PASS  Draft Five banks: 14 categories x 42 answers (expanded, Item 8), tiers [10x8 25x8 40x8 60x7 85x6 100x5], most-obvious first (tiers non-decreasing)  counts=['42', '42', '42', '42', '42', '42', '42', '42', '42', '42', '42', '42', '42', '42']
+PASS  Draft Five banks: no duplicate canonical answers, no alias collisions (normalised)  
+PASS  new-game banks: cross-platform reference point (index 11 = Board games / Monopoly)  
+PASS  Seven Skies: game file present, Rare Seven game file removed  
+PASS  Seven Skies: no RareSevenData / RareSevenView / RareSevenProgress / rareAnswers / DEEP_CUTS references in app sources (Rare Seven fully removed)  
+PASS  Seven Skies: seeded generator present (LCG 1664525/1013904223, special multiset, 600 ds flight)  
+PASS  Seven Skies: display name updated, internal id 'rareSeven' stable (tab, Profile, widget status)  
+PASS  Seven Skies: Swift-test schedule fixtures match the reference generator (3 dates, three-way parity)  
+PASS  Seven Skies: flight view OBSERVES the engine (@ObservedObject) so ticks re-render the canvas  
+PASS  Seven Skies: drag gesture wired to the sky canvas (full-rect content shape, zero minimum distance)  
+PASS  Seven Skies: sky canvas fills the available height (no fixed 380pt frame)  
+PASS  Seven Skies FULL SCREEN: scaffold leaves the tab unpadded (insets handed to the view); flight view ignores safe area; no card clip/frame on the canvas  
+PASS  Seven Skies HUD: mono readouts (SCORE / STAGE left, TIME countdown + BEST right) are chips overlaid on the sky; pager hidden in flight (flight view has no DatePagerView)  
+PASS  Seven Skies: storm cells are HAZARDS — hit subtracts 25 floored at 0, never a catch, turbulence kept, menacing dark look, legacy-safe flight record  
+PASS  Seven Skies: Rare catches % excludes storm cells from numerator AND denominator  
+PASS  Seven Skies: the plane actually renders — drop shadow + deepened metal + full outline on the LARGER sprite (1.55x, red fin), drawn last in the flight canvas, rasterising pixel-count unit test for all stages  
+PASS  Seven Skies: drawn PlaneSprite (banking, ladder stages) + per-100-points SevenSkiesProgression drives the engine clock + stage-up flourish; schedule untouched  
+PASS  Seven Skies: personal best from the recorded-flight store, shown on ready/results + HUD, new-best history row  
+PASS  widget: DailyGamesWidget app-extension target exists in the project  
+PASS  widget: app target embeds the extension (Embed App Extensions phase + dependency)  
+PASS  widget: App Group group.com.parthey.dailygames in BOTH app and widget entitlements  
+PASS  widget: wordgames URL scheme registered, widget files on disk, scheme builds the widget  
+PASS  Group Four puzzles (the decoy set, now the daily set): 14 puzzles x 4 groups x 4 words, 16 unique words each  counts=['16', '16', '16', '16', '16', '16', '16', '16', '16', '16', '16', '16', '16', '16']
+PASS  Group Four decoys: exactly 2 per puzzle, each in the final group, home = final category, mimic present and not containing it  
+PASS  Pro Hard bank: exactly 195 unique 5-letter words, all dictionary tokens, subset of the standard Hard bank, dropped five absent  tokens=195 unique=195
+PASS  Pro Hard bank: every word has at least one one-letter twin in the dictionary  twinless=[]
+PASS  Pro Hard selection parity: bank order anchors (JAZZY first, AVIAN last); 2026-11-30 deals MAGNA  idx=124 word=MAGNA
+PASS  Pro wiring: Word Trio Pro Hard keeps the in-context blocked view (perks card + blocked board, buyPro seam); Group Four's decoy set is the standard game — NO selector, NO blocked board, NO Pro gate on it  
+PASS  Group Four fold: the decoy tables live in ConnectionsPuzzles (raw + decoyRaw, exactly 2 decoys per puzzle), the Pro types are gone from ProGames.swift, progress uses the clean-break connections2 keys  
+PASS  Pro perks card: real perks listed verbatim (decoy advertising bullets REMOVED 2026-12-02 — copy only, variants stay playable) + upgrade pitch  
+PASS  Rare Six banks: 66 prompts x 36 answers, exactly 6 per tier  counts=[36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36]
+PASS  Rare Six banks: no duplicate canonical answers, no alias collisions (normalised)  
+PASS  Rare Six banks: Swift == exported JSON, token for token (order, tiers, aliases)  
+PASS  Rare Six audited fixes: Cat @10 in fish-eaters, Eagle absent; Nachos @25 in corn foods, Arepas absent, Corn Flakes carries the Cornflakes alias  
+PASS  Rare Six bank order anchor: the original 14 keep their indices (index 11 = 'Name a colour someone might paint a bedroom wall') — the deal's parity fixtures are indexed against this order  
+PASS  Rare Six wiring: opt-in case (title, timed-game summary, OFF default), tab, deep link, widget status row, own progress keys, 6 prompts / 600 max  
+PASS  Rare Six deal (2026-12-03): seeded block deal — 11-day blocks, FNV-1a 'raresix-block-<b>' seeded shuffle of the whole bank, boundary repair against the previous block, daily indices dealt 6/day; NO sliding window remains; parity fixtures + rolling-window proof in the unit tests  
+PASS  Draft Five + Rare Six: NO system text field or focus machinery in either game view (custom keyboard only)  
+PASS  Answer keyboard: shared AnswerKeyboardView + AnswerDisplayBar (Word Trio key views, SPACE row, backspace, submit hook)  
+PASS  Shared keyboard: GameKeyboardView is the ONLY keyboard layout; Word Trio and both answer games render it; no bespoke per-game rows remain  
+PASS  Display bar: no caret, no system-field chrome — a readout strip: black fill in a solid white 0.75 outline (Dot Matrix), pinned as one unit with the keyboard in both games  
+PASS  Draft Five entry (Pass/Enter swap, user's order 2026-12-02): the ✓ SUBMIT button sits beside the display bar where Pass used to be, and the keyboard's wide bottom-left key reads Pass and carries the pass action; no Pass pill remains beside the bar  
+PASS  Draft Five layout: category card pinned ABOVE the board (never inside it), NO ScrollView anywhere in the play body — one fixed column  
+PASS  Draft Five board: persistent two-column board (You / The House), all 10 slots via DraftFiveEngine.slots, pass renders as Passed, no scrolling board  
+PASS  Stale warning: any entry-text change clears the refusal message in Draft Five AND Rare Six  
+PASS  Draft Five taken-check: screenshot scenario pinned by unit test (TEACHER accepted; Doctor/Scientist/alias-of-taken refused)  
+PASS  Draft Five House escalation (2026-12-03): House pick in round r scores 10 x r (10/20/30/40/50, max 150) — board, total, result, share and history all read the stored scaled points; pre-escalation saves re-scored on load; player scoring untouched; explainer line states it plainly  
+PASS  Date pager: full date wraps (lineLimit 2 + fixedSize + scale-down), never truncates to an ellipsis  
+PASS  Rare Six entry: display bar + custom keyboard with checkmark submit, pinned under the resolved list  
+PASS  Rare Six layout: prompt card ABOVE the resolved list, list capped to its content height (NOT greedy — the list gives way first), entry last with the unified keyboard  
+PASS  Rare Six: keyboard never clipped — the resolved list is sized from the measured stage + card with the entry minimum reserved, and the budget replica fits the full keyboard in the tallest states  
+PASS  UNIFIED keyboard (user's order, 2026-12-03): ONE component at ONE size — the grown 68pt letter rows are a CONSTANT of GameKeyboardView for Word Trio, Draft Five, Rare Six and Twin Two alike; no flexible/natural duality, no per-game sizing anywhere (the layout tests MEASURE 68pt in all four games)  
+PASS  Onboarding gate: persisted flag, silently set for upgraders with any recorded played dates, app root consults it  
+PASS  Onboarding screens: four screens in order (welcome+name, Apple sign-in, games picker, all set), progress dots, name asked on screen 1  
+PASS  Onboarding: NO email field (exactly one text field — the name field); Apple button runs the existing sign-in; both benefit bullets; skip path present  
+PASS  Onboarding reminders merge: NO standalone reminders toggle on screen 2; the picker copy carries the merge and Continue primes permission when a game is on  
+PASS  Onboarding picker (iOS): all seven games in the approved order — Odd One + Twin Two at the TOP, then Word Trio (pre-ticked), Group Four, Draft Five, Rare Six, Seven Skies; picks write the Profile enable settings, name saved on finish  
+PASS  Free games: cap constant is 20 GAMES and the day-based cap is gone  
+PASS  Free games: counter + countdown copy in games (Account counter format, 'N free games left' pill)  
+PASS  Free games: refusal keyed on the games count — canPlay(game:on:) consults the (game, date) pool, and every game threads its id through record + snapshot/canPlay  
+PASS  Free games: migration derives the pool from proven per-game records (recorded flags, Group Four progress dates, finished-game history) behind a one-time flag  
+PASS  Free games: user-facing copy updated (Account note verbatim, lock screen, blocked-Hard perks bullet)  
+PASS  Rename: display name 'Daily Games' in both plists, Account header/About/Pro card, widget strings, reminder title, README + PUBLISHING titles  
+PASS  Decoy copy: no Pro SALES copy mentions decoys — final Account note + Pro card subtext + lock screen verbatim  
+PASS  Pro meter: the free-games meter under the Account counter, driven by usedGames / freeGameLimit, no extra text (Dot Matrix 2026-12-03: a 20-block row — used red, left faint — REPLACING the 2026-12-02 slim bar)  
+PASS  Reminders merge: NO standalone reminders UI remains (no section, no toggle rows, no reminder bindings in AccountView)  
+PASS  Games list control: circle button per game (green + tick on, hollow off), bell indicator riding the same state, Word Trio locked on with its copy — inside the COLLAPSIBLE Games card (closed by default, Show/Hide), the old note line DELETED (confirmed Account layout, 2026-12-03)  
+PASS  Reminders merge: scheduling covers every game id, derived from enablement — the scheduler never consults the legacy ReminderSettings  
+PASS  Reminders merge: enabling a game primes permission (Profile toggle path), disabling re-syncs; finishing Draft Five / Rare Six / Seven Skies cancels today's remaining reminders  
+PASS  Menu: nav items are Word Trio + enabled games + Account LAST; TabView kept with its selection binding  
+PASS  Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scroll/wheel state, no fan geometry or fan views anywhere; the tab bar is hidden on every tab's root content (x6, the per-tab rule from the double-menu regression)  
+PASS  Menu bar: the closed bar is a layout participant under the TabView — current game LEFT + MENU pill RIGHT, NO next-game chip; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+42)  
+PASS  Menu bar: FLUSH at the screen's bottom — the bar reports its real global bottom edge to LayoutMetrics (reportMenuBar) and pads only by the safe-area bottom inside a black background that runs to the edge (no floating inset, no corner radius, no shadow)  
+PASS  Menu sheet: rows come from navItems (enabled games 1-7 + Account), each row icon + mono name ONLY; the current game is highlighted; a row tap writes selectedTab and closes; a scrim tap closes with no change; any selection change closes an open sheet  
+PASS  Menu: deep links / widget game ids resolve exactly as before (handleDeepLink intact)  
+PASS  Rare Six: prompt renders whole (fixedSize full-height label, card layoutPriority over the resolved list; resolved rows wrap too)  
+PASS  Account: Apple is the only sign-in button (no Google/Email stubs, no pending-provider alert machinery)  
+PASS  Headings off: no game-title heading on any game screen (Group Four / Draft Five / Rare Six / Seven Skies title Texts gone)  
+PASS  Shared date: exactly one @State selectedDate in ContentView, bound into all five games; no game keeps its own date state; every game screen opens with the shared pager  
+PASS  Seven Skies: exclusion bands project through bandY (top = safe + 58, bottom = inset + 10); end screen is Score / High score / Rare catches / Play Again only  
+PASS  Date headings aligned: every game root is full-height + TOP-anchored; Seven Skies' overlaid pager uses the scaffold's shared top gap  
+PASS  Date at the very top: one minimal shared top gap (ChromeInsets.topGap = 6) drives the scaffold inset for all four padded game tabs and Seven Skies' overlaid pager alike  
+PASS  Date at the very top (2026-12-03 fix): every tab ignores the safe area via the ONE gameTabChrome helper (container inset defeated — no double-count), and MEASUREMENT tests pin the pager's real frame in every game  
+PASS  Word Trio: layout derives from the available HEIGHT (boardLayout) in a bounded region — the unified keyboard is a fixed 218 (3 x 68 + 14), tiles take the rest; reserved status slot; no width-only flexible grid remains  
+PASS  Fresh start: build-keyed one-time reset wipes app domain + widget record, marker after the wipe, runs before the onboarding gate, unit test proves fire-once  
+PASS  Word Trio: date pager ABOVE the Easy/Medium/Hard selector in the header  
+PASS  Odd One puzzles: 14 authored puzzles x (4 group + 1 impostor), exactly one impostor each, connection + fake connection present  puzzles=14
+PASS  Odd One anchors: puzzle 0 = planets/Pluto, puzzle 11 = seasons/Monsoon (2026-11-30, dayNumber 20787 % 14), puzzle 13 = coastal states/Arizona  
+PASS  Odd One engine: rotation abs(dayNumber) % 14, FNV-1a + mulberry32 seeded shuffle over '<date>|oddOne', 100 points, select-then-confirm lock-in, reveal (connection + alibi) only after the pick, own progress + recorded keys  
+PASS  Twin Two engine: prompt = the day's FIRST dealt prompt of the Rare Six block deal (banks shared, not copied), max 200, Muse matcher with the three slot-preserving refusals verbatim (ambiguous / unknown / duplicate by canonical), own progress + recorded keys  
+PASS  Odd One + Twin Two wiring: opt-in cases (titles, summaries, OFF defaults), tabs + fan nav order (after Seven Skies, before Account), deep links, widget status rows  
+PASS  Account page: small centred 'Account' title only (navigation title, no headline section), Apple sign-in at top, NO guest paragraph, NO About section  
+PASS  Account page: History is a collapsible card too — closed by default, Show/Hide, same pattern as Games  
+PASS  Clear history: button inside the History card, exact confirmation copy, wired to the scoped clear (user's self-serve route, 2026-12-03)  
+PASS  Clear history: the clear path empties exactly the active account's history/progress stores — namespace sweep preserving games.enabled + Pro ownership, plus the history.<account> store; no other account touched  
+PASS  Fresh start: THIS build carries a NEW one-time marker (20261203), distinct from the 20261202 build's, so the ordered clean slate fires exactly once on first launch  
+PASS  Price: $3/year EVERYWHERE — no $3/month or $3/mo string anywhere in the app sources (Account, lock screens, Pro perks, comments included)  
+PASS  Numeric order 1-7: OptionalGame cases declared 1,2,4,5,6,7 (Account list iterates them, Word Trio slotted at 3 after Twin Two); fan navItems append 1-7 then Account; widget status rows built 1-7  
+PASS  Dot Matrix theme: AppTheme tokens — true black #0B0B0B, the one red #E5322D, flat green #3E7C46 / amber #B98A2F / greys #262626+#333333, the dotted stroke; NO gradients or glass left in the theme  
+PASS  Dot Matrix scheme: the app pins the dark colour scheme (ContentView + onboarding roots) — the approved design is a dark design  
+PASS  Dot Matrix pager: the date pager is a slim DOTTED PILL (dotted capsule surface, centred, red chevrons INSIDE it — no separate back circle exists anywhere in ContentView) — its measured top position is still proven by the layout tests  
+PASS  Dot Matrix surfaces: the flat red style carries every game's own primary actions (lock-ins, shares, purchases, take-off) — no .borderedProminent and NO gradient button/gradient tokens left in the app sources  
+PASS  Dot Matrix account: the free-games meter is a row of 20 blocks (used red, left faint) under the counter — the gradient progress bar is gone  
+PASS  Dot Matrix skies: Seven Skies flies a NIGHT sky — radial deep blue-black into the true black, dotted-outline clouds, the storm outlined in the one red; the pale daytime gradient is gone  
+PASS  Dot Matrix skies SCENE (upgrade, 2026-12-03): dotted starfield + horizon grid over the night sky, a dotted wake behind the plane, mono tier labels on the clouds, storms RINGED in red with the bolt, mono HUD readouts (TIME / SCORE / STAGE / BEST), the STAGE UP flourish in red mono, and the end screen's red block meter for rare catches — gameplay maths untouched (schedule/storm/stage pins above all still stand)  
 
-TOTAL: 22 checks, 22 passed, 0 failed
+TOTAL: 134 checks, 134 passed, 0 failed

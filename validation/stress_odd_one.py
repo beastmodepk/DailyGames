@@ -2,7 +2,7 @@
 """Word Games — Odd One stress test bed (5,000 cases).
 
 Simulated days over the Odd One puzzles (14 authored puzzles),
-parsed directly from SaySplit/OddOneGame.swift. Each pick attempt
+parsed directly from DailyGames/OddOneGame.swift. Each pick attempt
 is ONE case; days run until 5,000 cases have been played. The game
 is implemented twice:
 
@@ -49,7 +49,7 @@ POINTS = 100
 # ---------------------------------------------------------------- parsing
 
 def parse_puzzles():
-    src = open(os.path.join(ROOT, "SaySplit/OddOneGame.swift")).read()
+    src = open(os.path.join(ROOT, "DailyGames/OddOneGame.swift")).read()
     puzzles = []
     pattern = re.compile(
         r'OddOnePuzzle\(group: \[(.*?)\],\s*connection: "(.*?)",\s*'

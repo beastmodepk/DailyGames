@@ -2,7 +2,7 @@
 """Word Games — Draft Five stress test bed (5,000 cases).
 
 Simulated drafts over the expanded Draft Five banks (42 answers per
-category), parsed directly from SaySplit/DraftFiveGame.swift. Each
+category), parsed directly from DailyGames/DraftFiveGame.swift. Each
 submitted player action is ONE case; drafts run until 5,000 actions
 have been submitted. The draft engine is implemented twice:
 
@@ -55,7 +55,7 @@ PASS_MARKER = "Passed"
 # ---------------------------------------------------------------- parsing
 
 def parse_banks():
-    src = open(os.path.join(ROOT, "SaySplit/DraftFiveGame.swift")).read()
+    src = open(os.path.join(ROOT, "DailyGames/DraftFiveGame.swift")).read()
     banks = []
     for m in re.finditer(r'^\s+\("(.*?)", "(.*?)"\),$', src, re.M):
         entries = []

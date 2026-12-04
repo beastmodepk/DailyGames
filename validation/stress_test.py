@@ -4,10 +4,10 @@
 Runs 1,000 simulated game fills x 5 guesses = 5,000 guess checks against
 the app's OWN data and rules, parsed directly from the Swift sources:
 
-  * dictionary  <- SaySplit/WordDictionary.swift (the ONE multiline
+  * dictionary  <- DailyGames/WordDictionary.swift (the ONE multiline
                    literal, tokenised exactly as Swift's split does —
                    whole tokens, never substrings)
-  * answer banks <- SaySplit/WordGame.swift (string literals concatenated
+  * answer banks <- DailyGames/WordGame.swift (string literals concatenated
                    exactly as Swift's + does — NOTHING inserted between
                    literals — then split; this is the parse that catches
                    the Build 111 merge bug class: HEART+HEAST=HEARTHEAST)
@@ -69,7 +69,7 @@ INVALIDS = ["XXXXX", "ZZZZZ", "QQQQQ", "JJJJJ", "VVVVV", "XXXXQ", "ZZZZA"]
 
 def parse_dictionary():
     """Exact tokens of WordDictionary.rawWords (one multiline literal)."""
-    src = open(os.path.join(ROOT, "SaySplit/WordDictionary.swift")).read()
+    src = open(os.path.join(ROOT, "DailyGames/WordDictionary.swift")).read()
     rw = src.index("static let rawWords")
     q1 = src.index('"""', rw) + 3
     q2 = src.index('"""', q1)
@@ -86,7 +86,7 @@ def parse_banks():
     does (+ inserts NOTHING between them), then splitting with empties
     omitted — so a missing trailing space reproduces the merge bug here
     instead of hiding it."""
-    text = open(os.path.join(ROOT, "SaySplit/WordGame.swift")).read()
+    text = open(os.path.join(ROOT, "DailyGames/WordGame.swift")).read()
     banks = {}
     for raw, letn in [("easyAnswersRaw", "easyAnswers"),
                       ("mediumAnswersRaw", "mediumAnswers"),
@@ -99,7 +99,7 @@ def parse_banks():
 
 
 def parse_seed_offsets():
-    text = open(os.path.join(ROOT, "SaySplit/WordGame.swift")).read()
+    text = open(os.path.join(ROOT, "DailyGames/WordGame.swift")).read()
     found = dict(re.findall(r"case \.(easy|medium|hard): return (\d+)", text))
     return {k: int(v) for k, v in found.items()}
 
