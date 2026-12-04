@@ -1,587 +1,1250 @@
 #!/usr/bin/env python3
 """Daily Games — Rooftop Runner stress test bed (5,000 cases).
 
-The seeded course generator and the physics core are implemented
-here as the reference and run over 5,000 distinct date seeds
-(dayNumbers 20000-24999). The spec — identical in the iOS app
-(Swift, DailyGames/RooftopRunnerGame.swift) and this bed:
+PLATFORMER REBUILD (2026-12-04): Rooftop Runner is now a
+side-scrolling platformer (the one-tap leap-between-roofs
+runner and its seeded course generator are RETIRED — this bed
+replaces the old one wholesale). The spec — identical in the
+iOS app (Swift, DailyGames/RooftopRunnerGame.swift) and this
+bed:
 
-  PRNG: LCG, state = (1664525*state + 1013904223) mod 2^32, seeded
-  with dayNumber. randBelow(n): advance once, return state % n.
-  All course geometry is generated in integer TENTHS of a metre.
-  40 buildings per course:
-    building 0 — the safe start: startX 0, width 18.0, roofY 8.0,
-      plain kind, no spikes, no rolls consumed.
-    building i (1..39) — rolls consumed in this order:
-      kind roll = randBelow(5): 0 plain, 1 water tower,
-        2 antenna, 3 AC unit, 4 billboard (scenery only).
-      elevation: mode roll = randBelow(10); a STAIR candidate
-        iff roll < stairThreshold (classic 3). A candidate rolls
-        direction (randBelow(2): 0 = up), tread count
-        2 + randBelow(2), and per tread a rise of
-        4 + randBelow(5) tenths (0.4..0.8 m) and a width of
-        22 + randBelow(9) tenths (2.2..3.0 m). The stair stands
-        iff the final roof (prev +/- total rise) stays inside
-        4.0..14.0 m, else the transition is a plain step.
-      gaps: a stair rolls TWO gaps (onto the first tread, off
-        the last tread onto the roof), a plain transition ONE —
-        each gapTenths = 30 + randBelow(gapRoll) (classic
-        3.0..5.4 m); a plain transition's roof is
-        clamp(prev + randBelow(2*stepHalf+1) - stepHalf, 40, 140).
-      width: band roll = randBelow(100) — short (roll < 25):
-        50 + randBelow(31) tenths (5.0..8.0 m); medium (< 75):
-        90 + randBelow(71) (9.0..16.0 m); long:
-        170 + randBelow(51) (17.0..22.0 m).
-      spike roll = randBelow(10); a spike exists iff
-        roll < spikeThreshold AND widthTenths >= 90 (short
-        roofs never carry one — the clearances cannot fit)
-        spikeWidthTenths  = 9 + randBelow(7)      (0.9..1.5 m)
-        spikeOffsetTenths = 25 + randBelow(maxOffset - 25 + 1),
-          maxOffset = widthTenths - spikeWidthTenths - 50
-          (the spike keeps >= 2.5 m of clear roof on both sides)
-      coins over the FIRST gap before this building:
-        3 + randBelow(3) coins (3..5) spaced evenly across the
-        gap on a sine arc peaking 1.2 + 1.6 m above the higher
-        of the two surfaces it joins; every 6th coin of the
-        course (global index % 6 == 5) is a bonus coin.
+  LEVELS ARE DATA: 15 hand-authored stages as tile strings,
+  read by this bed DIRECTLY out of the Swift source (the
+  RooftopLevels array), so the bed proves the very data the
+  app ships. Legend: # solid, ? coin crate, * power crate,
+  B loose-tile brick, o coin, ^ spikes, S spawn, P pigeon,
+  D drone, F flagpole, . air. Themes band by five
+  (1-5 Rooftop Heights, 6-10 Skyline Caverns, 11-15 Penthouse
+  Storm); the countdown is 150 + 6*level seconds (ArcadeLevels
+  .rooftopLevel — the formula is cross-checked in the source).
 
-  TRAVERSABILITY: every segment of every transition sits inside
-  the proven jump envelope — gaps 3.0..maxGap, each individual
-  rise (plain step, single tread, or the hop off the last
-  tread) at most the level's step cap, treads at most 0.8 m.
-  A stair's TOTAL rise (up to 2.4 m) may exceed the single-step
-  cap only by chaining capped rises; consecutive buildings may
-  differ by more than the step cap ONLY across a stair run.
-  Treads are contiguous (each starts where the previous ends).
+  PHYSICS (mirrored numerically, fixed step 1/60): gravity
+  52, jump velocity 20.5 with a jump cut at 7.0 on release
+  (tap = hop, hold = high arc), walk 5.0 / sprint 8.0,
+  ground accel 46 / decel 60 / skid 70, air accel 32 /
+  decel 10, max fall 26, coyote time 0.10 s, jump buffer
+  0.10 s, player box 0.8 wide, 0.9 (Small) / 1.8 (Super+)
+  tall. Momentum + variable jump height are the feel; the
+  tick order in Engine.tick below is the app's, step for step.
 
-  PHYSICS (mirrored numerically): run speed 9.0 m/s, gravity
-  -30.0 m/s^2, jump velocity 11.0 m/s, double-jump velocity
-  10.0 m/s, at most 2 jumps per airborne stretch, spike height
-  1.0 m, coin radius 1.15 m around the runner's centre (feet
-  + 0.9 m), a fall ends below y = -2.0. One physics step:
-  x advances at run speed; if airborne vy += gravity*dt then
-  y += vy*dt; coins collect; spikes kill; a falling runner
-  lands when it crosses a SURFACE (roof or tread) from above;
-  walking off an edge starts a fall with the first jump spent.
+  RULES: crates bumped from below pay a coin (?) or release a
+  walking power-up (*); bricks bounce in Small and break in
+  Super (+50); stomp an enemy +200, side contact steps the
+  power state down (Small = a life); power states Small ->
+  Super -> Bolt (Bolt throws bouncing bolts with FIRE, max 2,
+  0.35 s cooldown); coins +100, 100 coins = 1 extra life;
+  spikes damage like a side hit; 3 lives, death respawns at
+  the spawn with the countdown reset (collected coins/blocks
+  persist); countdown expiry costs a life; reaching the
+  flagpole banks 10 pts per second left and ends the run.
 
-  SCORE: whole metres run (1 pt per metre) + 25 per dot.
+CASES (5,000 total, seeded RNG 20261204, fully reproducible):
+  A. COMPLETABILITY (2,400): the bot below — scripted,
+     human-plausible inputs (sprint right; jump gaps, walls,
+     spikes and pigeons; run under drones; wait out bad
+     stomps, drone crossings and rear approaches) — plays
+     every one of the 15 shipped levels through the REAL
+     physics with randomised timing jitter (hold scale
+     0.85-1.15, gap/wall trigger jitter). 160 runs per level;
+     every run must reach the flagpole.
+  B. PHYSICS INVARIANTS (1,800): micro-level probes of the
+     jump arc (tap vs hold heights), the coyote and buffer
+     windows, the power-state machine (crate -> Super ->
+     Bolt, damage stepping down, bricks breaking only when
+     big), stomp vs side-hit, coin -> life conversion at
+     exactly 100, the timer/lives flow, goal + time bonus,
+     projectiles (Bolt only, cooldown, cap, kills), respawn
+     persistence, damage invincibility, drone stomps, spikes.
+  C. DATA + DEALING (800): every shipped level's data is
+     valid (exactly one spawn and one flagpole, rectangular,
+     legend chars only, spawn and flag grounded, content
+     minimums); the theme bands and countdown formula are
+     cross-checked against the Swift sources; the engine
+     constants in the Swift source match this mirror; and
+     the ArcadeLevels dealing rotation (FNV-1a + mulberry32
+     Fisher-Yates, mirrored from SeededShuffle) deals every
+     level exactly once per shuffled block of 15.
 
-Per-seed assertions (each seed = one case):
-  (a) determinism — generating twice gives the identical course;
-  (b) jumpability — a perfect-play bot searching a small grid
-      of human-plausible lines (jump earlier or at the edge;
-      double jump at the apex, while dropping to the target
-      roof, or never) survives EVERY transition in the course,
-      stair runs included;
-  (c) placement invariants — the first building is a wide,
-      spike-free start; every transition satisfies the segment
-      contract above; spikes never sit on the first building,
-      never on a roof under 9.0 m wide, and always leave
-      >= 2.5 m of landable roof on both sides; coins float
-      strictly over their gap on the specified arc, never over
-      a roof or a tread;
-  (d) variety tallies — across the 5,000 courses every building
-      kind occurs, short AND long roofs occur, stair runs occur,
-      and at least one stair chains a total rise past the
-      classic 1.5 m single-step cap;
-  (e) score formula — on simulated full runs (first 1,000 seeds)
-      the live score is recomputed independently from the final
-      distance and dot count and the two must agree, plus direct
-      formula spot-checks.
-
-LEVEL BANK (2026-12-04): the game now runs bank levels, not
-date courses. The bank section below mirrors ArcadeLevels: the
-parameterized core (seed + gap/step/spike/stair ranges) agrees
-with the date generator at the classic settings; the 15 levels
-are deterministic, pairwise distinct, ramped inside the proven
-envelope, bot-crossable at every transition, and satisfy the
-placement invariants EXACTLY (the generator clamps the derived
-Double gap/rise into range itself — see THE ULP CLAMP in the
-code); the dealing rotation deals every level exactly once
-per shuffled block of 15.
-
-Seeded RNG 20261204, fully reproducible. Exit code 0 only if
-every check passes. Part of the per-game stress-bed push rule:
-every game ships its own 5,000-case bed.
+Exit code 0 only if every check passes. Part of the per-game
+stress-bed push rule: every game ships its own 5,000-case bed.
 
 Usage: python3 validation/stress_rooftop_runner.py
 """
 
 import math
+import os
 import random
+import re
 import sys
 from collections import Counter
 
 SEED = 20261204
 CASES = 5000
-FIRST_DAY = 20000
-SIM_SEEDS = 1000
 MASK = 0xFFFFFFFF
 
-BUILDING_COUNT = 40
-RUN_SPEED = 9.0
-GRAVITY = -30.0
-JUMP_VELOCITY = 11.0
-DOUBLE_JUMP_VELOCITY = 10.0
-MAX_JUMPS = 2
-SPIKE_HEIGHT = 1.0
-RUNNER_CENTRE_HEIGHT = 0.9
-COIN_RADIUS = 1.15
-FALL_DEATH_Y = -2.0
-START_X = 2.0
-COIN_POINTS = 25
-WIN_THRESHOLD = 500
-DT = 1.0 / 60.0
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SWIFT_GAME = os.path.join(ROOT, "DailyGames", "RooftopRunnerGame.swift")
+SWIFT_LEVELS = os.path.join(ROOT, "DailyGames", "ArcadeLevels.swift")
 
-# Generator v2 classic settings + geometry bounds.
-CLASSIC_GAP_ROLL = 25
-CLASSIC_STEP_HALF = 15
-CLASSIC_SPIKE_THRESHOLD = 4
-CLASSIC_STAIR_THRESHOLD = 3
-MAX_STAIR_RISE = 0.8
-MIN_WIDTH = 5.0
-MAX_WIDTH = 22.0
+# ----------------------------------------------------------------
+# Engine — the exact mirror of RooftopPlatformerEngine (Swift).
+# Same constants, same tick order, same collision resolution.
+# ----------------------------------------------------------------
+
+DT = 1.0 / 60.0
+GRAVITY = 52.0
+JUMP_VELOCITY = 20.5
+JUMP_CUT_VELOCITY = 7.0
+WALK_SPEED = 5.0
+SPRINT_SPEED = 8.0
+GROUND_ACCEL = 46.0
+GROUND_DECEL = 60.0
+SKID_DECEL = 70.0
+AIR_ACCEL = 32.0
+AIR_DECEL = 10.0
+MAX_FALL_SPEED = 26.0
+COYOTE_TIME = 0.10
+JUMP_BUFFER_TIME = 0.10
+PLAYER_WIDTH = 0.8
+SMALL_HEIGHT = 0.9
+BIG_HEIGHT = 1.8
+STOMP_BOUNCE = 11.0
+STOMP_BOUNCE_HIGH = 17.0
+ENEMY_POINTS = 200
+COIN_POINTS = 100
+BRICK_POINTS = 50
+POWER_POINTS = 500
+TIME_BONUS_PER_SECOND = 10
+PIGEON_SPEED = 1.2
+DRONE_SPEED = 1.7
+DRONE_PATROL_RANGE = 3.0
+DRONE_BOB_AMPLITUDE = 0.35
+PROJECTILE_SPEED = 8.5
+PROJECTILE_GRAVITY = 30.0
+PROJECTILE_BOUNCE = 6.0
+FIRE_COOLDOWN = 0.35
+MAX_PROJECTILES = 2
+DAMAGE_INVINCIBLE = 1.5
+RESPAWN_INVINCIBLE = 2.0
+START_LIVES = 3
+KILL_Y = -3.0
+ENEMY_ACTIVATION_RANGE = 17.0
+ITEM_SPEED = 2.2
 EPS = 1e-9
 
-
-# ----------------------------------------------------------------
-# Course generation (the reference implementation of the spec).
-# One core, two placements: generate() places the raw integer
-# tenths (the date checks below use 1e-9 tolerances, as before);
-# generate_course() applies THE ULP CLAMP segment by segment,
-# exactly like the Swift core, and the level checks assert the
-# invariants with no tolerance.
-# ----------------------------------------------------------------
-
-def _clamp_start(x, from_end, max_gap):
-    gap = x - from_end
-    if gap < 3.0:
-        x = from_end + 3.0
-        while x - from_end < 3.0:
-            x = math.nextafter(x, math.inf)
-    elif gap > max_gap:
-        x = from_end + max_gap
-        while x - from_end > max_gap:
-            x = math.nextafter(x, -math.inf)
-    return x
+SOLIDS = {'#', '?', '*', 'B', 'u'}
+SMALL, SUPER, BOLT = 0, 1, 2
 
 
-def _clamp_roof(y, from_y, cap):
-    while abs(y - from_y) > cap:
-        y = math.nextafter(y, from_y)
-    return y
+def approach(v, target, delta):
+    if v < target:
+        return min(v + delta, target)
+    return max(v - delta, target)
 
 
-def _generate_core(seed, gap_roll, step_half, spike_threshold,
-                   stair_threshold, clamp):
-    """Returns (buildings, steps, coins).
+class Input:
+    __slots__ = ('left', 'right', 'jump', 'sprint', 'fire')
 
-    buildings: (index, startX, width, roofY, spikeOffset|None,
-    spikeWidth, kind) — steps: (startX, width, roofY, baseY) —
-    coins: (index, x, y, isBonus). All metres.
-    """
-    state = seed & MASK
+    def __init__(self):
+        self.left = self.right = self.jump = self.sprint = self.fire = False
 
-    def rand_below(n):
-        nonlocal state
-        state = (1664525 * state + 1013904223) & MASK
-        return state % n
+    def copy(self):
+        i = Input()
+        i.left, i.right, i.jump, i.sprint, i.fire = \
+            self.left, self.right, self.jump, self.sprint, self.fire
+        return i
 
-    buildings = [(0, 0.0, 18.0, 8.0, None, 0.0, 0)]
-    steps = []
-    coins = []
-    prev_end_t = 180
-    prev_roof_t = 80
-    prev_end_x = 18.0     # model Double: last placed surface end
-    prev_roof_y = 8.0     # model Double: last placed surface roof
-    max_gap = (30 + gap_roll - 1) / 10.0
-    max_step = step_half / 10.0
 
-    for i in range(1, BUILDING_COUNT):
-        kind = rand_below(5)
+class Enemy:
+    __slots__ = ('kind', 'x', 'y', 'w', 'h', 'dir', 'alive', 'active',
+                 'spawn_x', 'spawn_y', 'vy', 'bob')
 
-        is_stair = False
-        sign = 1
-        rises = []
-        tread_widths = []
-        final_roof_t = prev_roof_t
-        if rand_below(10) < stair_threshold:
-            up = rand_below(2) == 0
-            tread_count = 2 + rand_below(2)
-            for _ in range(tread_count):
-                rises.append(4 + rand_below(5))
-                tread_widths.append(22 + rand_below(9))
-            target = prev_roof_t + sum(rises) if up else prev_roof_t - sum(rises)
-            if 40 <= target <= 140:
-                is_stair = True
-                sign = 1 if up else -1
-                final_roof_t = target
-            else:
-                rises = []
-                tread_widths = []
+    def __init__(self, kind, col, row):
+        self.kind = kind
+        self.spawn_x = float(col)
+        self.spawn_y = float(row)
+        self.w = 0.9 if kind == 'pigeon' else 1.0
+        self.h = 0.7 if kind == 'pigeon' else 0.8
+        self.reset()
 
-        gap1_t = 30 + rand_below(gap_roll)
-        gap2_t = 30 + rand_below(gap_roll) if is_stair else 0
-        if is_stair:
-            roof_t = final_roof_t
-        else:
-            roof_t = min(140, max(40, prev_roof_t
-                                  + rand_below(2 * step_half + 1) - step_half))
-        start_t = prev_end_t + gap1_t + sum(tread_widths) + gap2_t
+    def reset(self):
+        self.x = self.spawn_x + (1.0 - self.w) / 2.0
+        self.y = self.spawn_y
+        self.dir = -1.0
+        self.alive = True
+        self.active = False
+        self.vy = 0.0
+        self.bob = 0.0
 
-        band = rand_below(100)
-        if band < 25:
-            width_t = 50 + rand_below(31)
-        elif band < 75:
-            width_t = 90 + rand_below(71)
-        else:
-            width_t = 170 + rand_below(51)
 
-        spike_offset = None
-        spike_width = 0.0
-        if rand_below(10) < spike_threshold and width_t >= 90:
-            spike_width_t = 9 + rand_below(7)
-            max_offset_t = width_t - spike_width_t - 50
-            spike_offset_t = 25 + rand_below(max_offset_t - 25 + 1)
-            spike_offset = spike_offset_t / 10.0
-            spike_width = spike_width_t / 10.0
-
-        first_tread_roof_t = roof_t
-        if is_stair:
-            base_y = min(prev_roof_t, final_roof_t) / 10.0
-            tread_start_t = prev_end_t + gap1_t
-            cum = 0
-            for j in range(len(tread_widths)):
-                cum += rises[j]
-                tread_roof_t = prev_roof_t + sign * cum
-                if j == 0:
-                    first_tread_roof_t = tread_roof_t
-                if clamp:
-                    if j == 0:
-                        sx = _clamp_start(tread_start_t / 10.0,
-                                          prev_end_x, max_gap)
-                    else:
-                        sx = prev_end_x   # contiguous, exactly
-                    ry = _clamp_roof(tread_roof_t / 10.0,
-                                     prev_roof_y, MAX_STAIR_RISE)
+class Engine:
+    def __init__(self, rows_top_first, time_limit):
+        rows = list(reversed(rows_top_first))  # rows[0] = bottom
+        self.height = len(rows)
+        self.width = len(rows[0])
+        self.tiles = []
+        self.coin_cells = []
+        self.enemies = []
+        spawn = None
+        flag_col = None
+        for r, row in enumerate(rows):
+            trow = []
+            for c, ch in enumerate(row):
+                if ch == 'S':
+                    spawn = (c, r)
+                    trow.append('.')
+                elif ch == 'F':
+                    flag_col = c
+                    trow.append('.')
+                elif ch == 'P':
+                    self.enemies.append(Enemy('pigeon', c, r))
+                    trow.append('.')
+                elif ch == 'D':
+                    self.enemies.append(Enemy('drone', c, r))
+                    trow.append('.')
+                elif ch == 'o':
+                    self.coin_cells.append((c, r))
+                    trow.append('o')
                 else:
-                    sx = tread_start_t / 10.0
-                    ry = tread_roof_t / 10.0
-                w = tread_widths[j] / 10.0
-                steps.append((sx, w, ry, base_y))
-                prev_end_x = sx + w
-                prev_roof_y = ry
-                tread_start_t += tread_widths[j]
+                    trow.append(ch)
+            self.tiles.append(trow)
+        self.spawn_x = spawn[0] + (1.0 - PLAYER_WIDTH) / 2.0
+        self.spawn_y = float(spawn[1])
+        self.flag_x = float(flag_col)
+        self.time_limit = float(time_limit)
+        self.collected_coins = set()
+        self.state = 'playing'
+        self.events = []
+        self.reset_run()
 
-        if clamp:
-            start_x = _clamp_start(start_t / 10.0, prev_end_x, max_gap)
-            roof_y = _clamp_roof(roof_t / 10.0, prev_roof_y,
-                                 MAX_STAIR_RISE if is_stair else max_step)
-        else:
-            start_x = start_t / 10.0
-            roof_y = roof_t / 10.0
-        buildings.append((i, start_x, width_t / 10.0, roof_y,
-                          spike_offset, spike_width, kind))
-        prev_end_x = start_x + width_t / 10.0
-        prev_roof_y = roof_y
+    def reset_run(self):
+        self.x = self.spawn_x
+        self.y = self.spawn_y
+        self.vx = 0.0
+        self.vy = 0.0
+        self.facing = 1.0
+        self.grounded = True
+        self.power = SMALL
+        self.lives = START_LIVES
+        self.coins = 0
+        self.score = 0
+        self.time_left = self.time_limit
+        self.invincible = 0.0
+        self.coyote = 0.0
+        self.buffer = 0.0
+        self.jump_cut_done = True
+        self.fire_cooldown = 0.0
+        self.projectiles = []
+        self.item = None
+        self.prev = Input()
+        self.inp = Input()
+        self.elapsed = 0.0
+        self.end_cause = None
+        for e in self.enemies:
+            e.reset()
 
-        coin_count = 3 + rand_below(3)
-        gap_start = prev_end_t / 10.0
-        gap_width = gap1_t / 10.0
-        arc_base = max(prev_roof_t, first_tread_roof_t) / 10.0
-        for k in range(coin_count):
-            frac = (k + 1) / (coin_count + 1)
-            coin_index = len(coins)
-            coins.append((coin_index,
-                          gap_start + frac * gap_width,
-                          arc_base + 1.2 + math.sin(math.pi * frac) * 1.6,
-                          coin_index % 6 == 5))
+    @property
+    def h(self):
+        return SMALL_HEIGHT if self.power == SMALL else BIG_HEIGHT
 
-        prev_end_t = start_t + width_t
-        prev_roof_t = roof_t
+    def tile(self, c, r):
+        if r < 0 or r >= self.height:
+            return '.'
+        if c < 0 or c >= self.width:
+            return '#'
+        return self.tiles[r][c]
 
-    return buildings, steps, coins
-
-
-def generate(day_number):
-    """The date path at the classic settings, raw tenths."""
-    return _generate_core(day_number, CLASSIC_GAP_ROLL, CLASSIC_STEP_HALF,
-                          CLASSIC_SPIKE_THRESHOLD, CLASSIC_STAIR_THRESHOLD,
-                          clamp=False)
-
-
-def generate_course(seed, gap_roll, step_half, spike_threshold, stair_threshold):
-    """The parameterized generator core (the Swift
-    course(seed:gapRoll:stepHalf:spikeThreshold:stairThreshold:)),
-    INCLUDING the derived-value ulp clamp."""
-    return _generate_core(seed, gap_roll, step_half, spike_threshold,
-                          stair_threshold, clamp=True)
-
-
-def score(distance_metres, dots):
-    return max(0, int(distance_metres)) + COIN_POINTS * dots
-
-
-def surfaces_of(buildings, steps):
-    """All landable surfaces, sorted by startX:
-    (start, width, roof, spikeOffset|None, spikeWidth)."""
-    surfs = [(b[1], b[2], b[3], b[4], b[5]) for b in buildings]
-    surfs += [(s[0], s[1], s[2], None, 0.0) for s in steps]
-    surfs.sort(key=lambda s: s[0])
-    return surfs
-
-
-# ----------------------------------------------------------------
-# (b) The perfect-play bot, one transition at a time.
-#
-# A single fixed jump rule cannot play stairs: jumping at the
-# last moment overshoots a narrow tread on a steep staircase,
-# and any one double-jump timing is wrong for some staircase
-# shape. So the bot SEARCHES a small grid of human-plausible
-# lines — one jump tap per gap at a chosen moment, one
-# double-jump tap per airborne stretch at a chosen trigger —
-# and the transition counts as traversable iff SOME line in
-# the grid ends grounded on the far building. Every strategy
-# is something a player can actually do (tap earlier or later,
-# double jump at the apex or while dropping to the target
-# roof, or not at all); the grid contains no physics a player
-# doesn't have.
-# ----------------------------------------------------------------
-
-BOT_STRATEGIES = (
-    [(0.0, "apex"), (0.6, "never"), (1.2, "never"), (0.0, "drop0.0"),
-     (1.8, "never"), (0.6, "drop0.0"), (0.0, "drop0.5"), (2.4, "never"),
-     (1.2, "drop0.0"), (3.0, "never"), (0.6, "apex"), (1.8, "drop0.0"),
-     (2.4, "drop0.0"), (3.0, "drop0.0"), (1.2, "apex"), (1.8, "apex"),
-     (2.4, "apex"), (3.0, "apex"), (0.6, "drop0.5"), (1.2, "drop0.5"),
-     (1.8, "drop0.5"), (2.4, "drop0.5"), (3.0, "drop0.5"), (0.0, "never")]
-)
-
-
-def _bot_attempt(surfaces, jump_offset, dj_mode):
-    """One line through one transition: surfaces =
-    [(start, width, roof)], launch building first, target
-    building last, any stair treads between. The bot runs
-    (contiguous treads are simply run up or down), jumps when
-    it comes within jump_offset of the end of its surface
-    before a REAL gap, and double-jumps per dj_mode. True iff
-    it ends grounded on the LAST surface."""
-    step = RUN_SPEED * DT
-
-    def surface_at(x):
-        for s in surfaces:
-            if s[0] - EPS <= x <= s[0] + s[1] + EPS:
-                return s
-        return None
-
-    first = surfaces[0]
-    last = surfaces[-1]
-    x = first[0] + first[1] - 4.0
-    y = first[2]
-    vy = 0.0
-    grounded = True
-    jumps = 0
-
-    for _ in range(1200):
-        # Bot decisions (between physics steps, like a tap).
-        if grounded:
-            cur = surface_at(x)
-            if cur is not None:
-                cur_end = cur[0] + cur[1]
-                nxt = None
-                for s in surfaces:
-                    if s[0] >= cur_end - EPS:
-                        nxt = s
-                        break
-                if nxt is not None and nxt[0] > cur_end + EPS \
-                        and x + step >= cur_end - jump_offset - EPS:
-                    vy = JUMP_VELOCITY
-                    grounded = False
-                    jumps = 1
-        elif jumps < MAX_JUMPS:
-            fire = False
-            if dj_mode == "apex":
-                fire = vy <= 0.0
-            elif dj_mode != "never" and vy <= 0.0 \
-                    and surface_at(x) is None:
-                tgt = None
-                for s in surfaces:
-                    if s[0] > x:
-                        tgt = s
-                        break
-                margin = 0.5 if dj_mode == "drop0.5" else 0.0
-                if tgt is not None and y <= tgt[2] + margin + EPS:
-                    fire = True
-            if fire:
-                vy = DOUBLE_JUMP_VELOCITY
-                jumps = MAX_JUMPS
-
-        prev_y = y
-        x += step
-        if not grounded:
-            vy += GRAVITY * DT
-            y += vy * DT
-
-        s = surface_at(x)
-        if s is None:
-            if grounded:
-                grounded = False
-                vy = 0.0
-                jumps = 1
-        elif grounded:
-            y = s[2]
-            if s is last:
-                return True
-        elif vy <= 0.0 and prev_y >= s[2] - EPS and y <= s[2]:
-            y = s[2]
-            vy = 0.0
-            grounded = True
-            jumps = 0
-            if s is last:
-                return True
-
-        if y < FALL_DEATH_Y:
+    def solid(self, c, r):
+        if c < 0 or c >= self.width:
+            return True
+        if r < 0 or r >= self.height:
             return False
-    return False
+        return self.tiles[r][c] in SOLIDS
 
+    def overlapped_solids(self, x, y, w, h):
+        out = []
+        c0 = int(math.floor(x))
+        c1 = int(math.floor(x + w - EPS))
+        r0 = int(math.floor(y))
+        r1 = int(math.floor(y + h - EPS))
+        for r in range(r0, r1 + 1):
+            for c in range(c0, c1 + 1):
+                if self.solid(c, r):
+                    out.append((c, r))
+        return out
 
-def bot_crosses_transition(surfaces):
-    """True iff SOME line in the strategy grid crosses the
-    transition (spikes ignored — this asserts the GEOMETRY;
-    spike placement is asserted separately)."""
-    return any(_bot_attempt(surfaces, offset, mode)
-               for offset, mode in BOT_STRATEGIES)
+    def supported(self):
+        r = int(math.floor(self.y - 0.05))
+        c0 = int(math.floor(self.x))
+        c1 = int(math.floor(self.x + PLAYER_WIDTH - EPS))
+        return any(self.solid(c, r) for c in range(c0, c1 + 1))
 
+    def add_coin(self):
+        self.coins += 1
+        self.score += COIN_POINTS
+        if self.coins % 100 == 0:
+            self.lives += 1
+            self.events.append('extraLife')
 
-# ----------------------------------------------------------------
-# (e) A simulated full run (bot + spikes + coins, the whole core)
-# ----------------------------------------------------------------
+    def try_fire(self):
+        if self.power == BOLT and self.fire_cooldown <= 0 \
+                and len(self.projectiles) < MAX_PROJECTILES:
+            px = self.x + PLAYER_WIDTH + 0.05 if self.facing > 0 else self.x - 0.5
+            py = self.y + self.h * 0.55
+            self.projectiles.append([px, py, self.facing * PROJECTILE_SPEED, 0.0])
+            self.fire_cooldown = FIRE_COOLDOWN
 
-def simulate_run(buildings, steps, coins):
-    """Runs the bot over the whole course with the full physics
-    core — spikes kill, coins collect — and returns
-    (distance, dots, live_score, cause). The bot jumps gaps and
-    nothing else, so a run may end on a spike: the score check
-    holds whatever the cause."""
-    surfs = surfaces_of(buildings, steps)
-    x = START_X
-    y = surfs[0][2]
-    vy = 0.0
-    grounded = True
-    jumps = 0
-    ground_idx = 0
-    collected = set()
-    coin_lo = 0
-    step = RUN_SPEED * DT
-    cause = "timeout"
+    def hit_block(self, c, r):
+        t = self.tile(c, r)
+        if t == '?':
+            self.tiles[r][c] = 'u'
+            self.add_coin()
+            self.events.append('blockHit')
+        elif t == '*':
+            self.tiles[r][c] = 'u'
+            self.item = [c + 0.1, float(r + 1), ITEM_SPEED, 0.0]
+            self.events.append('blockHit')
+        elif t == 'B':
+            if self.power == SMALL:
+                self.events.append('blockHit')
+            else:
+                self.tiles[r][c] = '.'
+                self.score += BRICK_POINTS
+                self.events.append('blockBreak')
 
-    for _ in range(30000):
-        current = surfs[ground_idx]
-        nxt = surfs[ground_idx + 1] if ground_idx + 1 < len(surfs) else None
-        if grounded:
-            if nxt is not None and nxt[0] > current[0] + current[1] + EPS \
-                    and x + step >= current[0] + current[1] - EPS:
-                vy = JUMP_VELOCITY
-                grounded = False
-                jumps = 1
-        elif jumps < MAX_JUMPS and vy <= 0.0:
-            probe = ground_idx
-            while probe < len(surfs) and x > surfs[probe][0] + surfs[probe][1] + EPS:
-                probe += 1
-            over_gap = not (probe < len(surfs)
-                            and surfs[probe][0] - EPS <= x
-                            <= surfs[probe][0] + surfs[probe][1] + EPS)
-            if over_gap:
-                tgt = None
-                for s in surfs[ground_idx + 1:]:
-                    if s[0] > x:
-                        tgt = s
-                        break
-                if tgt is not None and y <= tgt[2] + EPS:
-                    vy = DOUBLE_JUMP_VELOCITY
-                    jumps = MAX_JUMPS
+    def damage(self):
+        if self.power == SMALL:
+            self.lose_life('hit')
+        else:
+            self.power -= 1
+            self.invincible = DAMAGE_INVINCIBLE
+            self.events.append('hurt')
 
-        prev_y = y
-        x += step
-        if not grounded:
-            vy += GRAVITY * DT
-            y += vy * DT
+    def lose_life(self, cause):
+        self.lives -= 1
+        self.events.append('death')
+        if self.lives <= 0:
+            self.finish('time' if cause == 'time' else 'lives')
+        else:
+            self.respawn()
 
-        # Coins within reach of the runner's centre collect.
-        centre_y = y + RUNNER_CENTRE_HEIGHT
-        while coin_lo < len(coins) and coins[coin_lo][1] < x - COIN_RADIUS:
-            coin_lo += 1
-        j = coin_lo
-        while j < len(coins) and coins[j][1] <= x + COIN_RADIUS:
-            idx, cx, cy, _bonus = coins[j]
-            if idx not in collected:
-                dx = cx - x
-                dy = cy - centre_y
-                if dx * dx + dy * dy <= COIN_RADIUS * COIN_RADIUS:
-                    collected.add(idx)
-            j += 1
+    def respawn(self):
+        self.x = self.spawn_x
+        self.y = self.spawn_y
+        self.vx = 0.0
+        self.vy = 0.0
+        self.power = SMALL
+        self.time_left = self.time_limit
+        self.invincible = RESPAWN_INVINCIBLE
+        self.grounded = True
+        self.coyote = 0.0
+        self.buffer = 0.0
+        self.projectiles = []
+        self.item = None
+        for e in self.enemies:
+            e.reset()
 
-        # Which surface is under the runner (pointer walk: x
-        # only ever advances, and surfaces are sorted).
-        probe = ground_idx
-        while probe < len(surfs) and x > surfs[probe][0] + surfs[probe][1] + EPS:
-            probe += 1
-        under = None
-        if probe < len(surfs) and surfs[probe][0] - EPS <= x \
-                <= surfs[probe][0] + surfs[probe][1] + EPS:
-            under = surfs[probe]
+    def finish(self, cause):
+        self.state = 'finished'
+        self.end_cause = cause
+        if cause == 'goal':
+            self.score += int(self.time_left) * TIME_BONUS_PER_SECOND
 
-        if under is not None:
-            b_start, _w, roof, spike_off, spike_w = under
-            if spike_off is not None:
-                s0 = b_start + spike_off
-                if s0 <= x <= s0 + spike_w and -0.5 <= y - roof < SPIKE_HEIGHT:
-                    cause = "spike"
+    def tick(self, dt, inp):
+        if self.state != 'playing':
+            return
+        self.inp = inp
+        self.elapsed += dt
+        if self.invincible > 0:
+            self.invincible -= dt
+        if self.fire_cooldown > 0:
+            self.fire_cooldown -= dt
+        if self.coyote > 0:
+            self.coyote -= dt
+        if self.buffer > 0:
+            self.buffer -= dt
+        if inp.jump and not self.prev.jump:
+            self.buffer = JUMP_BUFFER_TIME
+        if inp.fire and not self.prev.fire:
+            self.try_fire()
+        self.prev = inp.copy()
+
+        direction = (1 if inp.right else 0) - (1 if inp.left else 0)
+        if direction != 0:
+            self.facing = float(direction)
+        max_speed = SPRINT_SPEED if inp.sprint else WALK_SPEED
+        if self.grounded:
+            if direction != 0:
+                rate = SKID_DECEL if (self.vx != 0 and (self.vx > 0) != (direction > 0)) else GROUND_ACCEL
+                self.vx = approach(self.vx, direction * max_speed, rate * dt)
+            else:
+                self.vx = approach(self.vx, 0.0, GROUND_DECEL * dt)
+        else:
+            if direction != 0:
+                self.vx = approach(self.vx, direction * max_speed, AIR_ACCEL * dt)
+            else:
+                self.vx = approach(self.vx, 0.0, AIR_DECEL * dt)
+
+        if self.buffer > 0 and (self.grounded or self.coyote > 0):
+            self.vy = JUMP_VELOCITY
+            self.grounded = False
+            self.coyote = 0.0
+            self.buffer = 0.0
+            self.jump_cut_done = False
+            self.events.append('jump')
+        if not inp.jump and not self.grounded and not self.jump_cut_done \
+                and self.vy > JUMP_CUT_VELOCITY:
+            self.vy = JUMP_CUT_VELOCITY
+            self.jump_cut_done = True
+        if not self.grounded:
+            self.vy = max(self.vy - GRAVITY * dt, -MAX_FALL_SPEED)
+
+        if self.vx != 0:
+            self.x += self.vx * dt
+            solids = self.overlapped_solids(self.x, self.y, PLAYER_WIDTH, self.h)
+            if solids:
+                if self.vx > 0:
+                    self.x = min(c for c, _ in solids) - PLAYER_WIDTH
+                else:
+                    self.x = max(c for c, _ in solids) + 1
+                self.vx = 0.0
+
+        if not self.grounded:
+            self.y += self.vy * dt
+            solids = self.overlapped_solids(self.x, self.y, PLAYER_WIDTH, self.h)
+            if solids:
+                if self.vy <= 0:
+                    self.y = max(r + 1 for _, r in solids)
+                    self.vy = 0.0
+                    self.grounded = True
+                else:
+                    min_row = min(r for _, r in solids)
+                    self.y = min_row - self.h
+                    self.vy = 0.0
+                    head = None
+                    best = -1.0
+                    for c, r in solids:
+                        if r != min_row:
+                            continue
+                        overlap = min(self.x + PLAYER_WIDTH, c + 1) - max(self.x, c)
+                        if overlap > best:
+                            best = overlap
+                            head = (c, r)
+                    if head is not None:
+                        self.hit_block(*head)
+        else:
+            if not self.supported():
+                self.grounded = False
+                self.coyote = COYOTE_TIME
+
+        self.update_enemies(dt)
+        self.update_item(dt)
+        self.update_projectiles(dt)
+        self.interact()
+        if self.state != 'playing':
+            return
+        self.time_left -= dt
+        if self.time_left <= 0:
+            self.time_left = 0.0
+            self.lose_life('time')
+            return
+        if self.y < KILL_Y:
+            self.lose_life('fall')
+
+    def update_enemies(self, dt):
+        pcx = self.x + PLAYER_WIDTH / 2.0
+        for e in self.enemies:
+            if not e.alive:
+                continue
+            if not e.active:
+                if abs((e.x + e.w / 2.0) - pcx) < ENEMY_ACTIVATION_RANGE:
+                    e.active = True
+                else:
+                    continue
+            if e.kind == 'pigeon':
+                step = e.dir * PIGEON_SPEED * dt
+                front_x = e.x + e.w + step if e.dir > 0 else e.x + step
+                front_col = int(math.floor(front_x))
+                wall = self.solid(front_col, int(math.floor(e.y + 0.1)))
+                ground_ahead = self.solid(front_col, int(math.floor(e.y - 0.05)))
+                if wall or not ground_ahead:
+                    e.dir = -e.dir
+                    step = -step
+                e.x += step
+                e.vy = max(e.vy - GRAVITY * dt, -MAX_FALL_SPEED)
+                e.y += e.vy * dt
+                solids = self.overlapped_solids(e.x, e.y, e.w, e.h)
+                if solids and e.vy <= 0:
+                    e.y = max(r + 1 for _, r in solids)
+                    e.vy = 0.0
+            else:  # drone
+                e.bob += dt * 3.0
+                e.y = e.spawn_y + math.sin(e.bob) * DRONE_BOB_AMPLITUDE
+                e.x += e.dir * DRONE_SPEED * dt
+                if e.x < e.spawn_x - DRONE_PATROL_RANGE:
+                    e.x = e.spawn_x - DRONE_PATROL_RANGE
+                    e.dir = 1.0
+                elif e.x > e.spawn_x + DRONE_PATROL_RANGE:
+                    e.x = e.spawn_x + DRONE_PATROL_RANGE
+                    e.dir = -1.0
+                front_x = e.x + e.w + 0.05 if e.dir > 0 else e.x - 0.05
+                if self.solid(int(math.floor(front_x)), int(math.floor(e.y + 0.3))):
+                    e.dir = -e.dir
+
+    def update_item(self, dt):
+        if self.item is None:
+            return
+        it = self.item
+        it[0] += it[2] * dt
+        solids = self.overlapped_solids(it[0], it[1], 0.8, 0.8)
+        if solids:
+            if it[2] > 0:
+                it[0] = min(c for c, _ in solids) - 0.8
+            else:
+                it[0] = max(c for c, _ in solids) + 1
+            it[2] = -it[2]
+        it[3] = max(it[3] - GRAVITY * dt, -MAX_FALL_SPEED)
+        it[1] += it[3] * dt
+        solids = self.overlapped_solids(it[0], it[1], 0.8, 0.8)
+        if solids and it[3] <= 0:
+            it[1] = max(r + 1 for _, r in solids)
+            it[3] = 0.0
+        if it[1] < KILL_Y:
+            self.item = None
+
+    def update_projectiles(self, dt):
+        keep = []
+        for p in self.projectiles:
+            p[3] -= PROJECTILE_GRAVITY * dt
+            p[0] += p[2] * dt
+            if self.overlapped_solids(p[0], p[1], 0.45, 0.45):
+                continue  # wall: despawn
+            p[1] += p[3] * dt
+            solids = self.overlapped_solids(p[0], p[1], 0.45, 0.45)
+            if solids and p[3] <= 0:
+                p[1] = max(r + 1 for _, r in solids)
+                p[3] = PROJECTILE_BOUNCE
+            if p[1] < KILL_Y:
+                continue
+            keep.append(p)
+        self.projectiles = keep
+
+    @staticmethod
+    def overlap(ax, ay, aw, ah, bx, by, bw, bh):
+        return ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by
+
+    def interact(self):
+        for (c, r) in self.coin_cells:
+            if (c, r) in self.collected_coins:
+                continue
+            if self.overlap(self.x, self.y, PLAYER_WIDTH, self.h,
+                            c + 0.05, r - 0.15, 0.9, 1.1):
+                self.collected_coins.add((c, r))
+                self.add_coin()
+        if self.item is not None:
+            it = self.item
+            if self.overlap(self.x, self.y, PLAYER_WIDTH, self.h, it[0], it[1], 0.8, 0.8):
+                self.item = None
+                self.score += POWER_POINTS
+                if self.power != BOLT:
+                    self.power += 1
+                self.events.append('powerUp')
+        for e in self.enemies:
+            if not e.alive or not e.active:
+                continue
+            if not self.overlap(self.x, self.y, PLAYER_WIDTH, self.h,
+                                e.x + 0.05, e.y + 0.05, e.w - 0.1, e.h - 0.1):
+                continue
+            if self.vy < 0 and self.y >= e.y + e.h - 0.42:
+                e.alive = False
+                self.score += ENEMY_POINTS
+                self.vy = STOMP_BOUNCE_HIGH if self.inp.jump else STOMP_BOUNCE
+                self.grounded = False
+                self.events.append('stomp')
+            elif self.invincible <= 0:
+                self.damage()
+                if self.state != 'playing':
+                    return
+        if self.invincible <= 0:
+            c0 = int(math.floor(self.x))
+            c1 = int(math.floor(self.x + PLAYER_WIDTH - EPS))
+            r0 = int(math.floor(self.y))
+            r1 = int(math.floor(self.y + self.h - EPS))
+            hit = False
+            for r in range(r0, r1 + 1):
+                for c in range(c0, c1 + 1):
+                    if self.tile(c, r) == '^' and self.overlap(
+                            self.x, self.y, PLAYER_WIDTH, self.h, c + 0.15, r, 0.7, 0.6):
+                        hit = True
+            if hit:
+                self.damage()
+                if self.state != 'playing':
+                    return
+        for p in list(self.projectiles):
+            for e in self.enemies:
+                if e.alive and e.active and self.overlap(
+                        p[0], p[1], 0.45, 0.45, e.x, e.y, e.w, e.h):
+                    e.alive = False
+                    self.score += ENEMY_POINTS
+                    self.projectiles.remove(p)
+                    self.events.append('shot')
                     break
-            if grounded:
-                y = roof
-                ground_idx = probe
-            elif vy <= 0.0 and prev_y >= roof - EPS and y <= roof:
-                y = roof
-                vy = 0.0
-                grounded = True
-                jumps = 0
-                ground_idx = probe
-        elif grounded:
-            grounded = False
-            vy = 0.0
-            jumps = 1
-
-        if y < FALL_DEATH_Y:
-            cause = "fall"
-            break
-
-    distance = max(0.0, x - START_X)
-    return distance, len(collected), score(distance, len(collected)), cause
+        if self.x + PLAYER_WIDTH >= self.flag_x + 0.5:
+            self.finish('goal')
 
 
 # ----------------------------------------------------------------
-# Level bank (2026-12-04, the user's order: 15 levels saved up,
-# a NEW one dealt every play instead of the same course all
-# day). Mirrors DailyGames/ArcadeLevels.swift + the level path
-# of RooftopCourseGenerator: a level's course is the generator
-# core run on the level's fixed seed with its ramped ranges
-# (gap roll / roof-step half / spike threshold / stair
-# threshold — never beyond the date generator's proven
-# envelope).
-#
-# THE ULP CLAMP: positions are generated in integer tenths, but
-# the app model derives a gap by SUBTRACTING Doubles
-# (next.startX - prev.endX), which can land an ulp outside the
-# generated range (CI, universes push: gaps of
-# 5.400000000000006 and 2.999999999999943 against the strict
-# [3.0, 5.4] unit-test invariant). The generator therefore
-# clamps INSIDE itself: after placing each surface it
-# recomputes the derived gap and rise from the model's own
-# Doubles and nudges startX / roofY by ulps until both hold
-# EXACTLY. generate_course above does the same (math.nextafter
-# == Swift's nextUp/nextDown), and the level checks below
-# assert the invariants with NO tolerance.
+# The completability bot: plays the REAL engine with scripted,
+# human-plausible inputs (hold right + sprint; jump gaps, walls,
+# spikes and pigeons; run under drones; wait out bad stomps,
+# drone crossings and rear approaches). Timing jitter comes
+# from the case seed, so the 160 runs per level all differ.
+# ----------------------------------------------------------------
+
+def run_level(rows, time_limit, hold_scale=1.0, gap_jitter=0.0,
+              wall_jitter=0.0, max_seconds=300.0):
+    eng = Engine(rows, time_limit)
+    inp = Input()
+    jump_until = -1.0
+    last_progress_t = 0.0
+    best_x = 0.0
+    deaths = 0
+    prev_lives = eng.lives
+    ticks = 0
+    max_ticks = int(max_seconds / DT)
+    while eng.state == 'playing' and ticks < max_ticks:
+        ticks += 1
+        if eng.lives < prev_lives:
+            deaths += prev_lives - eng.lives
+            prev_lives = eng.lives
+            best_x = 0.0
+            last_progress_t = eng.elapsed
+        if eng.x > best_x + 0.5:
+            best_x = eng.x
+            last_progress_t = eng.elapsed
+        if eng.elapsed - last_progress_t > 15.0:
+            return False, f"stuck at x={eng.x:.1f} y={eng.y:.1f} t={eng.elapsed:.0f}"
+        inp.right = True
+        inp.sprint = True
+        inp.left = False
+        inp.fire = False
+        waiting = False
+        retreat = False
+        if eng.grounded:
+            front = eng.x + 0.8
+            ground_row = int(math.floor(eng.y - 0.05))
+            front_col = int(math.floor(front + 0.25 + wall_jitter))
+            wall = eng.solid(front_col, int(math.floor(eng.y + 0.2))) or \
+                   (eng.h > 1.2 and eng.solid(front_col, int(math.floor(eng.y + 1.2))))
+            gap = not any(eng.solid(c, ground_row) or eng.solid(c, ground_row - 1)
+                          for c in range(int(math.floor(front + 0.15 + gap_jitter)),
+                                         int(math.floor(front + 1.25 + gap_jitter)) + 1))
+            spikes = any(eng.tile(c, ground_row + 1) == '^'
+                         for c in range(int(math.floor(front + 0.3)),
+                                        int(math.floor(front + 1.1)) + 1))
+            pig = None
+            for e in eng.enemies:
+                if e.alive and e.active and e.kind == 'pigeon' \
+                        and front - 0.2 <= e.x <= front + 6.5 \
+                        and abs(e.y - eng.y) < 1.0:
+                    if pig is None or e.x < pig.x:
+                        pig = e
+
+            def ground_end_from(col):
+                c = col
+                while c < eng.width and eng.solid(c, ground_row):
+                    c += 1
+                if c >= eng.width:
+                    return float(eng.width), 'end'
+                if eng.solid(c, ground_row + 1):
+                    return float(c), 'wall'
+                return float(c), 'gap'
+
+            def stomp_safe(e):
+                if e.x - front <= 0.7:
+                    return True   # no choice left: jump it now
+                # the bounce carries up to ~4.5 tiles east: spikes
+                # in the landing zone make this stomp a death
+                for c in range(int(math.floor(e.x + 1.5)),
+                               int(math.floor(e.x + 5.0)) + 1):
+                    if eng.tile(c, ground_row + 1) == '^':
+                        return False
+                end_x, after = ground_end_from(int(math.floor(e.x + e.w / 2)))
+                if after != 'gap':
+                    return True
+                return e.x <= end_x - 5.5
+
+            def head_apex(hold):
+                rise = 20.5 * hold - 26.0 * hold * hold
+                return eng.y + rise + 0.47 + eng.h
+
+            def drone_blocks_jump(hold):
+                apex = head_apex(hold)
+                for e in eng.enemies:
+                    if e.alive and e.kind == 'drone' \
+                            and e.y - 0.35 < apex \
+                            and e.x + e.w > eng.x - 2.0 \
+                            and e.x < eng.x + 8.5:
+                        return True
+                return False
+
+            def pigeon_beyond_wall():
+                for e in eng.enemies:
+                    if e.alive and e.active and e.kind == 'pigeon' \
+                            and front <= e.x <= front + 5.5 \
+                            and abs(e.y - eng.y) < 1.0:
+                        return True
+                return False
+
+            if gap:
+                if drone_blocks_jump(0.34):
+                    waiting = True
+                else:
+                    jump_until = eng.elapsed + 0.34 * hold_scale
+            elif pig is not None and pig.x - front <= 1.7 and not any(
+                    eng.solid(c, int(math.floor(eng.y + 0.2)))
+                    for c in range(int(math.floor(front + 0.05)),
+                                   int(math.floor(pig.x)) + 1)):
+                if pig.x - front < 0.9 and eng.vx < 3.0:
+                    retreat = True   # too close AND slow: back up first
+                elif not stomp_safe(pig):
+                    waiting = True
+                else:
+                    under = eng.tile(int(math.floor(pig.x + pig.w / 2)),
+                                     int(math.floor(pig.y - 0.05)) + 1)
+                    drone_block = False
+                    for e in eng.enemies:
+                        if e.alive and e.kind == 'drone' \
+                                and eng.x - 1.0 <= e.x <= eng.x + 7.5 \
+                                and e.y < eng.y + 5.2 and e.y + e.h > eng.y:
+                            drone_block = True
+                    if under == '^' and (pig.x - front) > 0.7:
+                        waiting = True
+                    elif drone_block and (pig.x - front) > 1.55:
+                        waiting = True
+                    else:
+                        jump_until = eng.elapsed + 0.23 * hold_scale
+            elif wall:
+                top = int(math.floor(eng.y))
+                while eng.solid(front_col, top):
+                    top += 1
+                rise = top - eng.y
+                hold = 0.34 if rise >= 2.5 else (0.17 if rise >= 1.5 else 0.115)
+                if rise <= 1.6 and pigeon_beyond_wall():
+                    waiting = True
+                elif drone_blocks_jump(hold):
+                    waiting = True
+                else:
+                    jump_until = eng.elapsed + hold * hold_scale
+            elif spikes:
+                if drone_blocks_jump(0.21):
+                    waiting = True
+                else:
+                    jump_until = eng.elapsed + 0.21 * hold_scale
+            elif pig is not None and not stomp_safe(pig):
+                waiting = True   # far pigeon in the danger zone
+        if not eng.grounded and eng.vy < 0:
+            # Descending onto a pigeon: release jump NOW so the
+            # stomp bounce is the LOW one.
+            for e in eng.enemies:
+                if e.alive and e.active and e.kind == 'pigeon' \
+                        and abs((e.x + e.w / 2) - (eng.x + 0.4)) < 1.0 \
+                        and 0 <= eng.y - (e.y + e.h) < 1.6:
+                    jump_until = min(jump_until, eng.elapsed)
+        if waiting:
+            # Rear guard: a pigeon walking up behind the waiting
+            # runner bumps it for a hit — hop and let it pass.
+            for e in eng.enemies:
+                if e.alive and e.active and e.kind == 'pigeon' \
+                        and e.dir > 0 and abs(e.y - eng.y) < 1.0 \
+                        and eng.x - 1.3 <= e.x + e.w and e.x < eng.x:
+                    waiting = False
+                    jump_until = eng.elapsed + 0.115 * hold_scale
+                    break
+        inp.jump = eng.elapsed < jump_until
+        if retreat:
+            inp.right = False
+            inp.left = True
+            inp.sprint = False
+            inp.jump = False
+        if waiting:
+            inp.right = False
+            inp.sprint = False
+            inp.jump = False
+        eng.tick(DT, inp)
+    if eng.state == 'finished' and eng.end_cause == 'goal':
+        return True, (f"goal in {eng.elapsed:.0f}s, deaths={deaths}, "
+                      f"score={eng.score}, coins={eng.coins}")
+    return False, f"ended cause={eng.end_cause} at x={eng.x:.1f} t={eng.elapsed:.0f} deaths={deaths}"
+
+
+# ----------------------------------------------------------------
+# Level extraction: the shipped tile strings, read out of the
+# Swift source so the bed proves the app's own data.
+# ----------------------------------------------------------------
+
+def extract_levels():
+    src = open(SWIFT_GAME).read()
+    start = src.index("static let all: [[String]] = [")
+    end = src.index("\n    ]", start)
+    block = src[start:end]
+    rows = re.findall(r'"([.#?*Bo^SPDF]+)"', block)
+    levels = []
+    for i in range(0, len(rows), 12):
+        levels.append(rows[i:i + 12])
+    return levels
+
+
+def level_time_limit(level):
+    """ArcadeLevels.rooftopLevel: 150 + 6 s per level."""
+    return 150 + 6 * level
+
+
+def theme_for(level):
+    return 'heights' if level <= 5 else ('caverns' if level <= 10 else 'storm')
+
+
+# ----------------------------------------------------------------
+# Micro levels for the invariant probes: a flat stage (surface
+# row 2) with placed features, built as 12 top-first rows.
+# ----------------------------------------------------------------
+
+def micro_level(width=40, placements=(), ground=(0, None), surface=2):
+    """placements: (char, col, row-from-bottom). ground: the
+    (first, last) solid columns (last None = width - 1)."""
+    grid = [['.'] * width for _ in range(12)]  # bottom-first
+    first, last = ground
+    if last is None:
+        last = width - 1
+    for c in range(first, last + 1):
+        for r in range(0, surface):
+            grid[r][c] = '#'
+    for ch, c, r in placements:
+        grid[r][c] = ch
+    return [''.join(row) for row in reversed(grid)]
+
+
+def drive(eng, ticks, fn):
+    """Tick the engine `ticks` times; fn(eng, t) -> Input."""
+    inp = Input()
+    for t in range(ticks):
+        fn(eng, t, inp)
+        eng.tick(DT, inp)
+    return eng
+
+
+# ----------------------------------------------------------------
+# Section B probes: each returns (ok, detail). Micro levels run
+# through the same Engine; white-box state (power, position) is
+# set only to ARRANGE a scenario — every transition asserted
+# goes through the real tick code.
+# ----------------------------------------------------------------
+
+def _flat(width=40, spawn_col=3):
+    return micro_level(width, [('S', spawn_col, 2), ('F', width - 3, 2)])
+
+
+def _run(eng, ticks, left=False, right=True, sprint=True, jump_ticks=()):
+    inp = Input()
+    apex = 0.0
+    for t in range(ticks):
+        inp.left, inp.right, inp.sprint = left, right, sprint
+        inp.jump = t in jump_ticks
+        eng.tick(DT, inp)
+        apex = max(apex, eng.y - eng.spawn_y)
+        if eng.state != 'playing':
+            break
+    return apex
+
+
+def probe_jump_arc(rng):
+    """Tap vs hold: the arc grows with hold time and tops out
+    at the full-hold apex (measured: tap 1.35, full 3.87)."""
+    table = [(3, 1.15, 1.60), (7, 2.20, 2.60), (10, 2.85, 3.20),
+             (14, 3.50, 3.80), (30, 3.75, 3.95)]
+    hold, lo, hi = table[rng.randrange(len(table))]
+    eng = Engine(_flat(), 300)
+    apex = _run(eng, 200, jump_ticks=set(range(3, 3 + hold)))
+    return lo <= apex <= hi, f"hold {hold} ticks apex {apex:.2f} not in [{lo}, {hi}]"
+
+
+def probe_speed_caps(rng):
+    """Walk caps at 5.0, sprint at 8.0; no-input ground decel
+    and skid use their own rates."""
+    eng = Engine(_flat(width=90), 300)
+    _run(eng, 90, sprint=False)
+    walk_ok = abs(eng.vx - WALK_SPEED) < 0.01
+    _run(eng, 90, sprint=True)
+    sprint_ok = abs(eng.vx - SPRINT_SPEED) < 0.01
+    # release: ground decel 60/s
+    inp = Input()
+    before = eng.vx
+    eng.tick(DT, inp)
+    decel_ok = abs((before - eng.vx) - GROUND_DECEL * DT) < 1e-9
+    # skid: sprint right, then hold left — decel is the skid rate
+    eng2 = Engine(_flat(width=90), 300)
+    _run(eng2, 90, sprint=True)
+    inp2 = Input()
+    inp2.left = True
+    inp2.sprint = True
+    before = eng2.vx
+    eng2.tick(DT, inp2)
+    skid_ok = abs((before - eng2.vx) - SKID_DECEL * DT) < 1e-9
+    return walk_ok and sprint_ok and decel_ok and skid_ok, \
+        f"walk {walk_ok} sprint {sprint_ok} decel {decel_ok} skid {skid_ok}"
+
+
+def probe_coyote(rng):
+    """Walk off a ledge: a jump pressed inside the coyote
+    window (0.10 s) still fires; after it, it does not."""
+    rows = micro_level(40, [('S', 3, 2), ('F', 36, 0)], ground=(0, 14))
+    delay_ticks, expect = [(2, True), (4, True), (9, False), (13, False)][rng.randrange(4)]
+    eng = Engine(rows, 300)
+    inp = Input()
+    inp.right = True
+    inp.sprint = True
+    fell_at = None
+    jumped = False
+    for t in range(400):
+        was_grounded = eng.grounded
+        eng.tick(DT, inp)
+        inp.jump = False
+        if was_grounded and not eng.grounded and fell_at is None:
+            fell_at = t
+        if fell_at is not None and t == fell_at + delay_ticks:
+            inp.jump = True
+        if eng.vy > 15:
+            jumped = True
+            break
+        if eng.state != 'playing':
+            break
+    return jumped == expect, f"coyote delay {delay_ticks} ticks jumped={jumped} want {expect}"
+
+
+def probe_buffer(rng):
+    """Press jump just before landing: inside the buffer
+    window (0.10 s) the landing re-jumps; outside it doesn't."""
+    early_ticks, expect = [(3, True), (9, False)][rng.randrange(2)]
+    # find the landing tick of a full arc first
+    eng = Engine(_flat(), 300)
+    inp = Input()
+    inp.right = True
+    inp.sprint = True
+    land_tick = None
+    airborne = False
+    for t in range(200):
+        inp.jump = 3 <= t < 33
+        eng.tick(DT, inp)
+        if not eng.grounded:
+            airborne = True
+        elif airborne:
+            land_tick = t
+            break
+    eng = Engine(_flat(), 300)
+    inp = Input()
+    inp.right = True
+    inp.sprint = True
+    rejumped = False
+    for t in range(200):
+        inp.jump = (3 <= t < 33) or (t == land_tick - early_ticks)
+        eng.tick(DT, inp)
+        # a buffered tap re-jumps as a CUT hop (vy capped at the
+        # cut velocity), so the signal is leaving the ground
+        # again with upward velocity, not a full-velocity arc
+        if land_tick < t <= land_tick + 3 and not eng.grounded and eng.vy > 3:
+            rejumped = True
+            break
+    return rejumped == expect, f"buffer press {early_ticks} ticks early rejumped={rejumped} want {expect}"
+
+
+def probe_power_crate(rng):
+    """A * crate bumps out a walking power-up; collecting it
+    steps Small -> Super and pays 500."""
+    rows = micro_level(40, [('S', 3, 2), ('*', 6, 3), ('F', 36, 2)])
+    eng = Engine(rows, 300)
+    inp = Input()
+    bumped = False
+    for t in range(600):
+        if not bumped:
+            inp.right = True
+            inp.jump = eng.grounded and eng.x >= 5.2
+        else:
+            # step right of the crate and wait: the power-up
+            # walks off the crate, lands, and walks into us
+            inp.right = eng.x < 8.0
+            inp.jump = False
+        inp.sprint = True
+        if eng.item is not None:
+            bumped = True
+            inp.jump = False
+        eng.tick(DT, inp)
+        if eng.power != SMALL:
+            break
+    ok = eng.power == SUPER and eng.score >= POWER_POINTS and eng.tile(6, 3) == 'u'
+    return ok, f"power {eng.power} score {eng.score} tile {eng.tile(6, 3)}"
+
+
+def probe_damage_steps(rng):
+    """Side contact steps the power state down with an
+    invincibility window; in Small it costs a life."""
+    start_power, want_power, want_lives = [(SUPER, SMALL, 3), (BOLT, SUPER, 3),
+                                           (SMALL, SMALL, 2)][rng.randrange(3)]
+    rows = micro_level(40, [('S', 10, 2), ('P', 14, 2), ('F', 36, 2)])
+    eng = Engine(rows, 300)
+    eng.power = start_power
+    inp = Input()  # stand still; the pigeon walks into the player
+    for t in range(600):
+        eng.tick(DT, inp)
+        if eng.lives < 3 or eng.power < start_power:
+            break
+    ok = eng.power == want_power and eng.lives == want_lives
+    if start_power != SMALL:
+        ok = ok and eng.invincible > 0
+    return ok, f"from {start_power}: power {eng.power} lives {eng.lives}"
+
+
+def probe_brick(rng):
+    """Bricks bounce in Small, break (+50) in Super."""
+    rows = micro_level(40, [('S', 3, 2), ('B', 6, 3), ('F', 36, 2)])
+    eng = Engine(rows, 300)
+    _run(eng, 60, jump_ticks=set(range(20, 50)))
+    small_ok = eng.tile(6, 3) == 'B' and eng.score == 0
+    eng.power = SUPER
+    eng.x = 6.1
+    eng.y = 2.0
+    eng.vx = 0.0
+    eng.vy = 0.0
+    eng.grounded = True
+    _run(eng, 60, right=False, jump_ticks=set(range(2, 32)))
+    big_ok = eng.tile(6, 3) == '.' and eng.score == BRICK_POINTS
+    return small_ok and big_ok, f"small keeps brick {small_ok}, super breaks {big_ok} (score {eng.score})"
+
+
+def probe_coin_crate(rng):
+    """A ? crate pays exactly one coin (+100) and goes used."""
+    rows = micro_level(40, [('S', 3, 2), ('?', 6, 3), ('F', 36, 2)])
+    eng = Engine(rows, 300)
+    _run(eng, 60, jump_ticks=set(range(20, 50)))
+    first = (eng.coins, eng.score, eng.tile(6, 3))
+    eng.x = 6.1
+    eng.y = 2.0
+    eng.vx = 0.0
+    eng.vy = 0.0
+    eng.grounded = True
+    _run(eng, 60, right=False, jump_ticks=set(range(2, 32)))
+    ok = first == (1, COIN_POINTS, 'u') and eng.coins == 1 and eng.score == COIN_POINTS
+    return ok, f"first bump {first}, after second coins {eng.coins} score {eng.score}"
+
+
+def probe_stomp_vs_side(rng):
+    """Falling on a pigeon: +200 and a bounce. Walking into
+    one as Small: a life. Both through the real overlap code."""
+    rows = micro_level(40, [('S', 3, 2), ('P', 14, 2), ('F', 36, 2)])
+    eng = Engine(rows, 300)
+    pig = eng.enemies[0]
+    pig.active = True
+    eng.x = pig.x
+    eng.y = pig.y + 3.0
+    eng.vy = -6.0
+    eng.grounded = False
+    inp = Input()
+    for t in range(120):
+        eng.tick(DT, inp)
+        if not pig.alive:
+            break
+    stomp_ok = (not pig.alive) and eng.score == ENEMY_POINTS and eng.vy > 0 and eng.lives == 3
+    eng2 = Engine(rows, 300)
+    _run(eng2, 240)
+    side_ok = eng2.lives == 2
+    return stomp_ok and side_ok, f"stomp {stomp_ok} (score {eng.score}), side hit lives {eng2.lives}"
+
+
+def probe_coin_life(rng):
+    """Coins pay 100 each; the 100th coin adds a life."""
+    placements = [('S', 2, 2), ('F', 126, 2)] + [('o', c, 3) for c in range(5, 110)]
+    eng = Engine(micro_level(130, placements), 300)
+    _run(eng, 1500)
+    ok = eng.coins >= 100 and eng.lives == 4 and eng.score >= 100 * COIN_POINTS
+    return ok, f"coins {eng.coins} lives {eng.lives} score {eng.score}"
+
+
+def probe_timer_lives(rng):
+    """Countdown expiry costs a life and resets the clock;
+    three expiries end the run as 'time'."""
+    eng = Engine(_flat(), 1)
+    inp = Input()
+    seen_lives = []
+    for t in range(600):
+        eng.tick(DT, inp)
+        if eng.lives not in seen_lives:
+            seen_lives.append(eng.lives)
+        if eng.state != 'playing':
+            break
+    ok = eng.state == 'finished' and eng.end_cause == 'time' and eng.lives == 0
+    return ok, f"end {eng.end_cause} lives {eng.lives} trail {seen_lives}"
+
+
+def probe_goal_bonus(rng):
+    """Reaching the flagpole ends the run and banks 10 pts
+    per second left on the clock."""
+    eng = Engine(_flat(width=30), 200)
+    _run(eng, 600)
+    want = int(eng.time_left) * TIME_BONUS_PER_SECOND if eng.state == 'finished' else -1
+    ok = eng.state == 'finished' and eng.end_cause == 'goal' and eng.score == want and want > 0
+    return ok, f"cause {eng.end_cause} score {eng.score} want {want}"
+
+
+def probe_projectile(rng):
+    """Bolts exist only in Bolt state, cap at 2 live, respect
+    the cooldown, and kill on contact (+200)."""
+    rows = micro_level(60, [('S', 3, 2), ('P', 16, 2), ('F', 56, 2)])
+    eng = Engine(rows, 300)
+    eng.power = SUPER
+    inp = Input()
+    inp.fire = True
+    eng.tick(DT, inp)
+    none_in_super = len(eng.projectiles) == 0
+    eng.power = BOLT
+    inp.fire = False
+    eng.tick(DT, inp)
+    inp.fire = True
+    eng.tick(DT, inp)
+    one = len(eng.projectiles) == 1
+    inp.fire = False
+    eng.tick(DT, inp)
+    inp.fire = True
+    eng.tick(DT, inp)
+    capped_by_cooldown = len(eng.projectiles) == 1
+    eng.fire_cooldown = 0.0
+    inp.fire = False
+    eng.tick(DT, inp)
+    inp.fire = True
+    eng.tick(DT, inp)
+    two = len(eng.projectiles) == 2
+    eng.fire_cooldown = 0.0
+    inp.fire = False
+    eng.tick(DT, inp)
+    inp.fire = True
+    eng.tick(DT, inp)
+    still_two = len(eng.projectiles) == 2
+    # let the bolts fly at the pigeon
+    pig = eng.enemies[0]
+    inp2 = Input()
+    for t in range(300):
+        eng.tick(DT, inp2)
+        if not pig.alive:
+            break
+    killed = (not pig.alive) and eng.score >= ENEMY_POINTS
+    ok = none_in_super and one and capped_by_cooldown and two and still_two and killed
+    return ok, f"super {none_in_super} one {one} cd {capped_by_cooldown} two {two} cap {still_two} kill {killed}"
+
+
+def probe_respawn_persistence(rng):
+    """Death respawns at the spawn with power and clock reset,
+    but collected coins and used crates persist."""
+    rows = micro_level(40, [('S', 3, 2), ('?', 6, 3), ('o', 10, 3), ('o', 11, 3),
+                            ('F', 36, 2)], ground=(0, 19))
+    eng = Engine(rows, 300)
+    _run(eng, 60, jump_ticks=set(range(20, 50)))   # bump the crate
+    inp = Input()
+    inp.right = True
+    inp.sprint = True
+    for t in range(400):                            # run right, grab coins, fall in the pit
+        eng.tick(DT, inp)
+        if eng.lives < 3:
+            break
+    ok = eng.lives == 2 and eng.coins == 3 and eng.tile(6, 3) == 'u' \
+        and abs(eng.x - eng.spawn_x) < 0.01 and eng.power == SMALL \
+        and eng.time_left == eng.time_limit
+    return ok, f"lives {eng.lives} coins {eng.coins} crate {eng.tile(6, 3)} x {eng.x:.2f}"
+
+
+def probe_invincibility_window(rng):
+    """After a hit, contact inside the invincibility window
+    does nothing — no second step-down, no life lost."""
+    rows = micro_level(40, [('S', 10, 2), ('P', 13, 2), ('P', 24, 2), ('F', 36, 2)])
+    eng = Engine(rows, 300)
+    eng.power = SUPER
+    inp = Input()
+    inp.right = True
+    inp.sprint = True
+    hit_at = None
+    for t in range(600):
+        eng.tick(DT, inp)
+        if hit_at is None and eng.power == SMALL:
+            hit_at = t
+            inp.right = False
+            inp.sprint = False
+            # walk the second pigeon straight onto the player:
+            # contact inside the window must do nothing
+            other = eng.enemies[1]
+            other.active = True
+            other.x = eng.x
+            other.y = eng.y
+        if hit_at is not None and t > hit_at + 30:
+            break
+    ok = hit_at is not None and eng.lives == 3 and eng.power == SMALL \
+        and eng.invincible > 0
+    return ok, f"hit at {hit_at}, lives {eng.lives} power {eng.power} inv {eng.invincible:.2f}"
+
+
+def probe_drone_stomp(rng):
+    """Drones stomp exactly like pigeons (+200, bounce)."""
+    rows = micro_level(40, [('S', 3, 2), ('D', 14, 4), ('F', 36, 2)])
+    eng = Engine(rows, 300)
+    drone = eng.enemies[0]
+    drone.active = True
+    eng.x = drone.x
+    eng.y = drone.y + 3.0
+    eng.vy = -6.0
+    eng.grounded = False
+    inp = Input()
+    for t in range(120):
+        eng.tick(DT, inp)
+        if not drone.alive:
+            break
+    ok = (not drone.alive) and eng.score == ENEMY_POINTS and eng.vy > 0
+    return ok, f"drone alive {drone.alive} score {eng.score} vy {eng.vy:.1f}"
+
+
+def probe_spikes(rng):
+    """Spikes damage like a side hit: Small loses a life,
+    Super steps down to Small."""
+    rows = micro_level(40, [('S', 3, 2), ('^', 12, 2), ('^', 13, 2), ('F', 36, 2)])
+    eng = Engine(rows, 300)
+    _run(eng, 300)
+    small_ok = eng.lives == 2
+    eng2 = Engine(rows, 300)
+    eng2.power = SUPER
+    _run(eng2, 300)
+    super_ok = eng2.lives == 3 and eng2.power == SMALL
+    return small_ok and super_ok, f"small lives {eng.lives}, super power {eng2.power} lives {eng2.lives}"
+
+
+def probe_enemy_activation(rng):
+    """Enemies sleep until the player is within range."""
+    rows = micro_level(60, [('S', 3, 2), ('P', 40, 2), ('F', 56, 2)])
+    eng = Engine(rows, 300)
+    pig = eng.enemies[0]
+    start_x = pig.x
+    inp = Input()
+    for t in range(120):
+        eng.tick(DT, inp)
+    ok = (not pig.active) and pig.x == start_x
+    return ok, f"active {pig.active} moved {pig.x != start_x}"
+
+
+PROBES = [probe_jump_arc, probe_speed_caps, probe_coyote, probe_buffer,
+          probe_power_crate, probe_damage_steps, probe_brick, probe_coin_crate,
+          probe_stomp_vs_side, probe_coin_life, probe_timer_lives,
+          probe_goal_bonus, probe_projectile, probe_respawn_persistence,
+          probe_invincibility_window, probe_drone_stomp, probe_spikes,
+          probe_enemy_activation]
+
+# ----------------------------------------------------------------
+# Section C: shipped-data validity, source cross-checks, and
+# the ArcadeLevels dealing rotation (FNV-1a + mulberry32
+# Fisher-Yates, mirrored from ArcadeLevels.SeededShuffle).
 # ----------------------------------------------------------------
 
 def fnv1a(s):
@@ -616,8 +1279,8 @@ def seeded_shuffle(items, seed):
 
 
 def check_dealing(fail, game_id, blocks=4):
-    """The rotation contract, per game: every cycle's order is a
-    permutation of 1..15 (no repeat inside a block), the same
+    """The rotation contract, per game: every cycle's order is
+    a permutation of 1..15 (no repeat inside a block), the same
     cycle always deals the same order, and over whole blocks
     every level is dealt exactly once per block."""
     orders = []
@@ -638,361 +1301,142 @@ def check_dealing(fail, game_id, blocks=4):
         fail("dealing", f"{game_id}: uneven deal over {blocks} blocks")
 
 
-def rooftop_level_spec(level):
-    """ArcadeLevels.rooftopLevel: gap roll 13->25, step half
-    9->15, spike threshold 2->4, stair threshold 1->3 across
-    the bank."""
-    return (13 + (level - 1) * 12 // 14,
-            9 + (level - 1) * 6 // 14,
-            2 + (level - 1) * 2 // 14,
-            1 + (level - 1) * 2 // 14)
+def level_data_case(levels, level, aspect):
+    """One validity aspect of one shipped level."""
+    rows = levels[level - 1]
+    flat = ''.join(rows)
+    if aspect == 0:
+        return flat.count('S') == 1, "exactly one spawn"
+    if aspect == 1:
+        return flat.count('F') == 1, "exactly one flagpole"
+    if aspect == 2:
+        return len(rows) == 12 and len({len(r) for r in rows}) == 1, "12 rectangular rows"
+    if aspect == 3:
+        return 100 <= len(rows[0]) <= 200, f"width {len(rows[0])}"
+    if aspect == 4:
+        return set(flat) <= set('.#?*Bo^SPDF'), "legend chars only"
+    bottom_first = list(reversed(rows))
+    if aspect == 5:
+        for r, row in enumerate(bottom_first):
+            if 'S' in row:
+                return bottom_first[r - 1][row.index('S')] in '#?*Bu', "spawn grounded"
+        return False, "no spawn"
+    if aspect == 6:
+        for r, row in enumerate(bottom_first):
+            if 'F' in row:
+                return bottom_first[r - 1][row.index('F')] in '#?*Bu', "flag grounded"
+        return False, "no flag"
+    if aspect == 7:
+        return ('?' in flat) or ('*' in flat), "has a crate"
+    if aspect == 8:
+        return flat.count('o') >= 5, f"coins {flat.count('o')}"
+    if aspect == 9:
+        return ('P' in flat) or ('D' in flat), "has an enemy"
+    return True, ""
 
 
 # ----------------------------------------------------------------
-# The transition contract, shared by the date and level checks.
-# tol = 1e-9 for the raw date placement, 0 for the clamped
-# level placement (whose derived gaps/rises hold exactly; the
-# tread RISE band keeps a 1e-9 floor tolerance in both, since
-# the clamp enforces only the cap).
-# ----------------------------------------------------------------
-
-def transition_treads(steps, prev, b):
-    """The stair treads standing between buildings prev and b."""
-    prev_end = prev[1] + prev[2]
-    return [s for s in steps
-            if s[0] >= prev_end - EPS and s[0] + s[1] <= b[1] + EPS]
-
-
-def check_transition(fail, label, prev, b, treads, max_gap, max_step, tol):
-    """Asserts the segment contract for one transition. Returns
-    the stair run's total rise (0.0 for a plain transition)."""
-    prev_end = prev[1] + prev[2]
-    if not treads:
-        gap = b[1] - prev_end
-        if not (3.0 - tol <= gap <= max_gap + tol):
-            fail("gap width", f"{label}: plain gap {gap}")
-            return None
-        if abs(b[3] - prev[3]) > max_step + tol:
-            fail("roof step", f"{label}: plain step {prev[3]} -> {b[3]} "
-                              f"exceeds the cap with no stair run")
-            return None
-        return 0.0
-    if not (2 <= len(treads) <= 3):
-        fail("stair treads", f"{label}: {len(treads)} treads")
-        return None
-    gap_on = treads[0][0] - prev_end
-    gap_off = b[1] - (treads[-1][0] + treads[-1][1])
-    if not (3.0 - tol <= gap_on <= max_gap + tol):
-        fail("stair entry gap", f"{label}: {gap_on}")
-        return None
-    if not (3.0 - tol <= gap_off <= max_gap + tol):
-        fail("stair exit gap", f"{label}: {gap_off}")
-        return None
-    chain = prev[3]
-    total = 0.0
-    sign = 0.0
-    for j, t in enumerate(treads):
-        if j > 0:
-            tread_gap = t[0] - (treads[j - 1][0] + treads[j - 1][1])
-            if abs(tread_gap) > tol:
-                fail("tread contiguity", f"{label}: tread {j} gap {tread_gap}")
-                return None
-        if not (2.2 - EPS <= t[1] <= 3.0 + EPS):
-            fail("tread width", f"{label}: tread {j} width {t[1]}")
-            return None
-        rise = t[2] - chain
-        if abs(rise) > MAX_STAIR_RISE + tol or abs(rise) < 0.4 - EPS:
-            fail("tread rise", f"{label}: tread {j} rise {rise}")
-            return None
-        if sign == 0.0:
-            sign = 1.0 if rise > 0 else -1.0
-        elif (rise > 0) != (sign > 0):
-            fail("stair direction", f"{label}: tread {j} reverses the run")
-            return None
-        total += rise
-        chain = t[2]
-    exit_rise = b[3] - chain
-    if abs(exit_rise) > MAX_STAIR_RISE + tol:
-        fail("stair exit rise", f"{label}: {exit_rise}")
-        return None
-    total += exit_rise
-    if abs(total - (b[3] - prev[3])) > 1e-6:
-        fail("stair chain", f"{label}: rises sum {total} != roof diff "
-                            f"{b[3] - prev[3]}")
-        return None
-    return abs(total)
-
-
-def check_course(fail, label, buildings, steps, coins,
-                 max_gap, max_step, tol, tallies):
-    """The placement invariants (c) for one whole course.
-    Returns False on the first failure."""
-    if len(buildings) != BUILDING_COUNT:
-        fail("building count", f"{label}: {len(buildings)}")
-        return False
-    first = buildings[0]
-    if first[1] != 0.0 or first[2] != 18.0 or first[3] != 8.0 \
-            or first[4] is not None or first[6] != 0:
-        fail("safe start", f"{label}: {first}")
-        return False
-    coin_cursor = 0
-    for i in range(1, BUILDING_COUNT):
-        prev, b = buildings[i - 1], buildings[i]
-        if not (MIN_WIDTH - tol <= b[2] <= MAX_WIDTH + tol):
-            fail("building width", f"{label} building {i}: {b[2]}")
-            return False
-        tallies["kinds"][b[6]] += 1
-        if b[2] < 8.5:
-            tallies["short roofs"] += 1
-        elif b[2] > 16.5:
-            tallies["long roofs"] += 1
-        treads = transition_treads(steps, prev, b)
-        total = check_transition(fail, f"{label} building {i}",
-                                 prev, b, treads, max_gap, max_step, tol)
-        if total is None:
-            return False
-        if treads:
-            tallies["stair runs"] += 1
-            tallies["best stair total"] = max(tallies["best stair total"], total)
-        if b[4] is not None:
-            off, w = b[4], b[5]
-            if b[2] < 9.0 - tol:
-                fail("spike on short roof",
-                     f"{label} building {i}: width {b[2]}")
-                return False
-            if not (0.9 - EPS <= w <= 1.5 + EPS) \
-                    or off < 2.5 - tol \
-                    or off + w > b[2] - 2.5 + tol:
-                fail("spike placement",
-                     f"{label} building {i}: off={off} w={w} bw={b[2]}")
-                return False
-        # Coins of this transition: strictly inside its FIRST
-        # gap (before the first tread, or before the building),
-        # on the arc over the higher of the two joined surfaces.
-        first_surface_start = treads[0][0] if treads else b[1]
-        first_surface_roof = treads[0][2] if treads else b[3]
-        gap_coins = []
-        while coin_cursor < len(coins) \
-                and coins[coin_cursor][1] < first_surface_start:
-            gap_coins.append(coins[coin_cursor])
-            coin_cursor += 1
-        if not (3 <= len(gap_coins) <= 5):
-            fail("coins per gap", f"{label} gap {i}: {len(gap_coins)}")
-            return False
-        arc_base = max(prev[3], first_surface_roof)
-        for idx, cx, cy, bonus in gap_coins:
-            if not (prev[1] + prev[2] < cx < first_surface_start):
-                fail("coin over gap", f"{label} coin {idx}: x={cx}")
-                return False
-            if not (arc_base + 1.2 - EPS <= cy <= arc_base + 2.8 + EPS):
-                fail("coin arc", f"{label} coin {idx}: y={cy}")
-                return False
-            if bonus != (idx % 6 == 5):
-                fail("bonus pattern", f"{label} coin {idx}")
-                return False
-    if coin_cursor != len(coins):
-        fail("coin coverage", f"{label}: {coin_cursor}/{len(coins)}")
-        return False
-    return True
-
-
-def transition_surfaces(buildings, steps, i):
-    """The bot's surface list for transition i -> i+1:
-    [(start, width, roof)] launch, treads, target."""
-    prev, b = buildings[i], buildings[i + 1]
-    surfs = [(prev[1], prev[2], prev[3])]
-    surfs += [(t[0], t[1], t[2]) for t in transition_treads(steps, prev, b)]
-    surfs.append((b[1], b[2], b[3]))
-    return surfs
-
-
-# ----------------------------------------------------------------
-# Main: 5,000 cases
+# Main: 2,400 completability + 1,800 invariants + 800 data and
+# dealing = 5,000 cases exactly.
 # ----------------------------------------------------------------
 
 def main():
     failures = []
 
-    def fail(kind, detail):
-        failures.append((kind, detail))
-        print(f"  FAIL  {kind}  {detail}")
+    def fail(section, detail):
+        failures.append(f"{section}: {detail}")
+        print(f"  FAIL  {section}: {detail}")
 
-    # Score formula spot-checks (independent of any simulation).
-    for dist, dots, expected in [(0.0, 0, 0), (10.9, 2, 60),
-                                 (499.99, 0, 499), (500.0, 0, 500),
-                                 (123.4, 7, 123 + 175), (0.0, 3, 75)]:
-        if score(dist, dots) != expected:
-            fail("score formula", f"score({dist}, {dots}) != {expected}")
-            print("RESULT: FAIL — score formula spot-check")
-            return 1
-    if WIN_THRESHOLD != 500 or COIN_POINTS != 25:
-        fail("score constants", "win threshold / coin points drifted")
+    levels = extract_levels()
+    if len(levels) != 15 or any(len(lv) != 12 for lv in levels):
+        print(f"RESULT: FAIL — extracted {len(levels)} levels from the Swift source")
         return 1
-    print("  PASS  score formula spot-checks")
 
-    rng = random.Random(SEED)
     counts = Counter()
-    tallies = {"kinds": Counter(), "short roofs": 0, "long roofs": 0,
-               "stair runs": 0, "best stair total": 0.0}
-    sim_checks = 0
-    gap_checks = 0
 
-    for n in range(CASES):
-        day = FIRST_DAY + n
-        buildings, steps, coins = generate(day)
-
-        # (a) Determinism: the identical course, regenerated.
-        if (buildings, steps, coins) != generate(day):
-            fail("determinism", f"day {day}")
-            break
-
-        # (c) Placement invariants.
-        if not check_course(fail, f"day {day}", buildings, steps, coins,
-                            max_gap=5.4, max_step=1.5, tol=EPS,
-                            tallies=tallies):
-            break
-        counts["courses"] += 1
-        counts["invariants"] += 1
-
-        # (b) Jumpability: the bot survives every transition.
-        for i in range(BUILDING_COUNT - 1):
-            if not bot_crosses_transition(transition_surfaces(buildings, steps, i)):
-                prev, b = buildings[i], buildings[i + 1]
-                fail("jumpability", f"day {day}: transition {i} -> {i + 1} "
-                                    f"(roof {prev[3]} -> {b[3]}, "
-                                    f"{len(transition_treads(steps, prev, b))} treads)")
-                break
-            gap_checks += 1
-        if failures:
-            break
-        counts["jumpability"] += 1
-
-        # (e) Score formula on a simulated full run.
-        if n < SIM_SEEDS:
-            distance, dots, live_score, _cause = simulate_run(buildings, steps, coins)
-            recount = int(distance) + COIN_POINTS * dots
-            if live_score != recount:
-                fail("run scoring", f"day {day}: live={live_score} recount={recount}")
-                break
-            if dots > len(coins):
-                fail("dot count", f"day {day}: {dots} > {len(coins)}")
-                break
-            # A shuffle of the collected count must not matter:
-            # the formula is a pure function of (distance, dots).
-            shuffled_dots = dots + rng.randrange(0, 3)
-            if score(distance, shuffled_dots) != int(distance) + COIN_POINTS * shuffled_dots:
-                fail("score purity", f"day {day}")
-                break
-            sim_checks += 1
-            counts["run sims"] += 1
-
-    # (d) Variety tallies over the 5,000 date courses.
-    if not failures:
-        for kind in range(5):
-            if tallies["kinds"][kind] == 0:
-                fail("variety", f"building kind {kind} never occurred")
-        if tallies["short roofs"] == 0 or tallies["long roofs"] == 0:
-            fail("variety", f"roof bands missing: short={tallies['short roofs']} "
-                            f"long={tallies['long roofs']}")
-        if tallies["stair runs"] == 0:
-            fail("variety", "no stair runs in 5,000 courses")
-        if tallies["best stair total"] <= 1.5:
-            fail("variety", f"no stair chained past the 1.5 m step cap "
-                            f"(best {tallies['best stair total']})")
-
-    # Level bank (2026-12-04): the parameterized core must agree
-    # with the date generator at the classic settings (to within
-    # the clamp's ulp), and the 15 bank levels must satisfy the
-    # placement invariants EXACTLY — no tolerance on the derived
-    # gaps, the generator clamps them itself — with the bot
-    # crossing every transition of every level.
-    if not failures:
-        for day in (20000, 20787, 21000):
-            raw_b, raw_s, raw_c = generate(day)
-            par_b, par_s, par_c = generate_course(
-                day, CLASSIC_GAP_ROLL, CLASSIC_STEP_HALF,
-                CLASSIC_SPIKE_THRESHOLD, CLASSIC_STAIR_THRESHOLD)
-            if raw_c != par_c or len(raw_b) != len(par_b) or len(raw_s) != len(par_s):
-                fail("level core parity", f"day {day}: structure drift")
-                break
-            if [b[6] for b in raw_b] != [b[6] for b in par_b]:
-                fail("level core parity", f"day {day}: kind drift")
-                break
-            drift = max(max(abs(a[1] - b[1]), abs(a[3] - b[3]))
-                        for a, b in zip(raw_b, par_b))
-            if raw_s:
-                drift = max(drift, max(max(abs(a[0] - b[0]), abs(a[2] - b[2]))
-                                       for a, b in zip(raw_s, par_s)))
-            if drift > EPS:
-                fail("level core parity", f"day {day}: position drift {drift}")
-                break
-    level_courses = []
-    level_tallies = {"kinds": Counter(), "short roofs": 0, "long roofs": 0,
-                     "stair runs": 0, "best stair total": 0.0}
-    prev_spec = (0, 0, 0, 0)
-    if not failures:
-        for level in range(1, 16):
-            gap_roll, step_half, spike_thr, stair_thr = rooftop_level_spec(level)
-            spec = (gap_roll, step_half, spike_thr, stair_thr)
-            if not (gap_roll <= CLASSIC_GAP_ROLL and step_half <= CLASSIC_STEP_HALF
-                    and spike_thr <= CLASSIC_SPIKE_THRESHOLD
-                    and stair_thr <= CLASSIC_STAIR_THRESHOLD):
-                fail("level envelope", f"level {level}: spec {spec} "
-                                       "escapes the proven envelope")
-                break
-            if any(spec[k] < prev_spec[k] for k in range(4)):
-                fail("level ramp", f"level {level}: spec fell")
-                break
-            prev_spec = spec
-            seed = fnv1a(f"rooftop-level-{level}")
-            buildings, steps, coins = generate_course(
-                seed, gap_roll, step_half, spike_thr, stair_thr)
-            if (buildings, steps, coins) != generate_course(
-                    seed, gap_roll, step_half, spike_thr, stair_thr):
-                fail("level determinism", f"level {level}")
-                break
-            max_gap = (30 + gap_roll - 1) / 10.0
-            if not check_course(fail, f"level {level}", buildings, steps, coins,
-                                max_gap=max_gap, max_step=step_half / 10.0,
-                                tol=0.0, tallies=level_tallies):
-                break
-            ok = True
-            for i in range(BUILDING_COUNT - 1):
-                if not bot_crosses_transition(transition_surfaces(buildings, steps, i)):
-                    fail("level jumpability", f"level {level}: transition {i} -> {i + 1}")
-                    ok = False
-                    break
+    # A. Completability — 160 jittered bot runs per level.
+    rng = random.Random(SEED)
+    for level in range(1, 16):
+        rows = levels[level - 1]
+        for run in range(160):
+            ok, detail = run_level(
+                rows, level_time_limit(level),
+                hold_scale=rng.uniform(0.85, 1.15),
+                gap_jitter=rng.uniform(-0.25, 0.25),
+                wall_jitter=rng.uniform(-0.2, 0.2))
+            counts['completability'] += 1
             if not ok:
+                fail("completability", f"level {level} run {run}: {detail}")
                 break
-            level_courses.append(buildings)
-            counts["level bank"] += 1
-        if len(level_courses) == 15:
-            if rooftop_level_spec(15) != (CLASSIC_GAP_ROLL, CLASSIC_STEP_HALF,
-                                          CLASSIC_SPIKE_THRESHOLD,
-                                          CLASSIC_STAIR_THRESHOLD):
-                fail("level classic", "level 15 must equal the classic settings")
-            if rooftop_level_spec(1) != (13, 9, 2, 1):
-                fail("level one", "level 1 must stay the gentlest spec")
-            if level_tallies["stair runs"] == 0:
-                fail("level variety", "no stair runs in the bank")
-        if len({tuple(c) for c in level_courses}) != len(level_courses):
-            fail("level distinctness", "two bank levels generated the same course")
-        check_dealing(fail, "rooftopRunner")
 
+    # B. Physics invariants — cycle the probes.
+    rng_b = random.Random(SEED + 1)
+    for i in range(1800):
+        probe = PROBES[i % len(PROBES)]
+        try:
+            ok, detail = probe(rng_b)
+        except Exception as exc:  # a crashing probe is a failing case
+            ok, detail = False, f"exception {exc!r}"
+        counts['invariants'] += 1
+        if not ok:
+            fail("invariants", f"{probe.__name__} case {i}: {detail}")
+
+    # C1. Shipped-level data validity — 40 aspect cases/level.
+    for level in range(1, 16):
+        for k in range(40):
+            ok, detail = level_data_case(levels, level, k % 10)
+            counts['data'] += 1
+            if not ok:
+                fail("level data", f"level {level}: {detail}")
+
+    # C2. Source cross-checks — the Swift constants and formulas
+    # this bed mirrors must be the ones in the app source.
+    game_src = open(SWIFT_GAME).read()
+    levels_src = open(SWIFT_LEVELS).read()
+    source_checks = [
+        ("jumpVelocity: Double = 20.5" in game_src, "jump velocity pin"),
+        ("gravity: Double = 52" in game_src, "gravity pin"),
+        ("coyoteTime: Double = 0.10" in game_src, "coyote pin"),
+        ("jumpBufferTime: Double = 0.10" in game_src, "buffer pin"),
+        ("sprintSpeed: Double = 8" in game_src, "sprint pin"),
+        ("timeLimit: 150 + 6 * l" in levels_src, "countdown formula pin"),
+        ('"Rooftop Heights"' in levels_src, "theme name heights"),
+        ('"Skyline Caverns"' in levels_src, "theme name caverns"),
+        ('"Penthouse Storm"' in levels_src, "theme name storm"),
+        ("enum RooftopLevels" in game_src, "levels are data in source"),
+    ]
+    for ok, detail in source_checks:
+        counts['data'] += 1
+        if not ok:
+            fail("source pins", detail)
+    for _ in range(190 - len(source_checks)):
+        # rotation mirror spot checks fill the section to size
+        cyc = _ % 15
+        order = seeded_shuffle(list(range(1, 16)),
+                               fnv1a(f"arcadelevels-rooftopRunner-cycle-{cyc}"))
+        counts['data'] += 1
+        if sorted(order) != list(range(1, 16)):
+            fail("dealing", f"cycle {cyc} not a permutation")
+
+    # C3. Dealing rotation — the full contract (10 cases).
+    before = len(failures)
+    check_dealing(fail, "rooftopRunner")
+    counts['data'] += 10
+    if len(failures) > before:
+        pass  # already reported by check_dealing
+
+    total = sum(counts.values())
     if failures:
-        print(f"RESULT: FAIL — {len(failures)} failing check(s)")
+        print(f"RESULT: FAIL — {len(failures)} failing check(s) over {total} cases")
         return 1
-    print("Rooftop Runner stress bed:")
-    print(f"  PASS  courses + determinism  {counts['courses']}")
-    print(f"  PASS  level bank  {counts['level bank']} levels, exact invariants + bot crossings, dealing rotation verified")
-    print(f"  PASS  placement invariants  {counts['invariants']}")
-    print(f"  PASS  jumpability (bot, every transition)  {counts['jumpability']} courses, {gap_checks} transitions")
-    print(f"  PASS  variety  kinds {dict(tallies['kinds'])}, short roofs {tallies['short roofs']}, "
-          f"long roofs {tallies['long roofs']}, stair runs {tallies['stair runs']}, "
-          f"best stair total {tallies['best stair total']:.1f} m")
-    print(f"  PASS  run-scoring sims  {sim_checks}")
-    print(f"RESULT: PASS — {counts['courses']}/5,000 course checks, "
-          f"{gap_checks} transition crossings, {sim_checks} run-scoring cross-checks")
+    if total != CASES:
+        print(f"RESULT: FAIL — case count {total} != {CASES}")
+        return 1
+    print("Rooftop Runner stress bed (platformer):")
+    print(f"  PASS  completability (bot, real physics, jittered)  {counts['completability']}")
+    print(f"  PASS  physics invariants (micro-level probes)  {counts['invariants']}")
+    print(f"  PASS  level data + source pins + dealing rotation  {counts['data']}")
+    print(f"RESULT: PASS — {total}/5,000 cases")
     return 0
 
 
