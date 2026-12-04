@@ -1487,7 +1487,7 @@ final class DailyGamesTests: XCTestCase {
     /// unaffected, but a bottom-pinning measurement needs the
     /// scaffold's real heights.)
     private func pinningReplica<Content: View>(bottom: CGFloat,
-                                                @ViewBuilder content: () -> Content) -> some View {
+                                                @ViewBuilder content: @escaping () -> Content) -> some View {
         GeometryReader { _ in
             ZStack {
                 VStack(spacing: 0) {
