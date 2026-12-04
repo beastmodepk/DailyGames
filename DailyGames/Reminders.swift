@@ -64,7 +64,7 @@ enum ReminderGame: String, CaseIterable, Identifiable {
     static let draftFiveBody = "Draft Five is ready — draft today's lineup against the House. 🏆"
     static let rareSixBody = "Rare Six is ready — 6 new prompts. 💎"
     static let sevenSkiesBody = "Seven Skies is ready — a calm 60-second flight. ✈️"
-    static let rooftopRunnerBody = "Rooftop Runner is ready — jump the gaps, grab the dots. 🏃"
+    static let rooftopRunnerBody = "Rooftop Runner is ready — run the rooftops, reach the flag. 🏃"
     static let stackTowerBody = "Stack Tower is ready — one tap, stack it high. 🧱"
 }
 

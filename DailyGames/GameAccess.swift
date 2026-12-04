@@ -83,7 +83,7 @@ enum OptionalGame: String, CaseIterable, Identifiable {
         case .rareSeven: return "A calm 60-second flight — steer the plane, catch rare skies, find the seven specials."
         case .oddOne: return "Five words, four belong — spot the impostor. One pick decides the day."
         case .twinTwo: return "One prompt, two answers — the pair's rarity tiers add up (max 200)."
-        case .rooftopRunner: return "One-tap rooftop running — jump the gaps, grab the red dots, dodge the spikes."
+        case .rooftopRunner: return "A rooftop platformer — run, jump and stomp to the flagpole before the clock runs out."
         case .stackTower: return "One-tap timing — drop the sliding block, keep the tower wide, stack it high."
         }
     }

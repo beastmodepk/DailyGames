@@ -1980,7 +1980,7 @@ struct ArcadeHubView: View {
                 skiesHero.padding(.bottom, 12)
             }
             if gamePrefs.isEnabled(.rooftopRunner) {
-                HubGameRow(title: "Rooftop Runner", blurb: "Run, jump, grab the red dots",
+                HubGameRow(title: "Rooftop Runner", blurb: "Run, jump, stomp — reach the flag",
                            stateText: bestText(RooftopRunnerProgress.personalBest()),
                            done: false) { go(.rooftopRunner) }
                     .padding(.bottom, 9)
