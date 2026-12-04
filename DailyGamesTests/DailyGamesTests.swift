@@ -1740,55 +1740,121 @@ final class DailyGamesTests: XCTestCase {
     /// entry and the SPACE row hung a measured ~120pt above the
     /// MENU bar's rule on the user's phone. This test asserts
     /// the other side: the keyboard's bottom must be CLOSE to
-    /// the nav zone, not merely above it.
+    /// the bottom, not merely above the nav zone.
     ///
-    /// Calibration (the replica's known constants, nothing
-    /// guessed): with the spacer pinning the entry to the
-    /// stage's bottom, the only points allowed between the
-    /// keyboard's bottom edge and the nav zone's top are the
-    /// scaffold's bottom chrome padding (the replica passes
-    /// bottom = safe-area bottom + 10 — the safe-area part is
-    /// real padding here because the replica's TabView does not
-    /// extend into the window's bottom safe area the way the
-    /// flush scaffold's bar zone does) plus promptStage's 8pt
-    /// bottom padding. Expected gap = safeBottom + 10 + 8.
-    /// The tolerance adds 12pt of slack on top of that — and
-    /// the OLD code fails by a wide margin: on a tall phone its
-    /// gap was the expected gap PLUS the stage's whole leftover
-    /// (stage height minus the fixed content, ~60–100pt on the
-    /// fresh first prompt this host shows — the strip is empty
-    /// and the spacer that now absorbs the difference did not
-    /// exist), i.e. ~120pt on device against a limit of
-    /// safeBottom + 30 here.
+    /// Second-pass calibration (MEASURED, run 47343749881):
+    /// the first version of this test derived the expected gap
+    /// from the replica's constants alone — chrome (safeBottom
+    /// + 10) + Rare Six's 8pt stage padding = 52, limit 64 —
+    /// and CI measured 86.0. The missing 34 is exactly one
+    /// safeBottom: the replica's TabView content region ends a
+    /// full safe-area bottom above where the derivation assumed
+    /// the game view's frame ends (the tab container's own
+    /// bottom inset of its content — the same container inset
+    /// gameTabChrome's comments describe; the top one is
+    /// defeated by the ignoresSafeArea ordering, proven by the
+    /// pager tests, but in this replica the bottom one stands).
+    /// That offset is a property of the CONTAINER, identical
+    /// for every game hosted in this replica — it is not Rare
+    /// Six floating. So this test no longer trusts a derived
+    /// constant: it hosts ALL FOUR typed games in the identical
+    /// replica, measures every gap in the same run, and asserts
+    /// the RELATIONSHIPS, in which the container offset cancels:
+    ///
+    ///   gap(game) = container + chrome + the game's own
+    ///   bottom padding below its keyboard — Word Trio 0 (its
+    ///   keyboard's bottom edge IS its frame's bottom edge),
+    ///   Draft Five 4 (entry .padding(.bottom, 4)), Twin Two
+    ///   4 (same), Rare Six 8 (promptStage .padding(.vertical,
+    ///   8)). The container offset itself is measured, not
+    ///   assumed: container = gap(Word Trio) − chrome, and it
+    ///   must land between 0 and one safeBottom (+6) — on the
+    ///   run above it measured exactly 34 = safeBottom
+    ///   (86 − 44 chrome − 8 stage). Each game's gap must then
+    ///   match container + chrome + its own padding within 4pt,
+    ///   and Rare Six's gap must exceed Draft Five's and Twin
+    ///   Two's by exactly that 4pt padding difference (±4):
+    ///   Rare Six is pinned exactly as well as the other
+    ///   spacer-pinned games, no better and no worse. A return
+    ///   of the float (the spacer lost, the stage column sizing
+    ///   to content again) adds the stage's whole leftover —
+    ///   tens of points — to Rare Six's gap ALONE and fails
+    ///   every one of these assertions.
     func testLayoutRareSixKeyboardPinnedToBottom() {
         let restore = borrowLayoutAccount()
         defer { restore() }
-        LayoutMetrics.reset()
         let today = GameCalendar.today
-        guard let window = hostForLayout({ top, bottom in
-            VStack(spacing: 0) {
-                TabView {
-                    RareSixView(selectedDate: .constant(today))
-                        .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
-                        .toolbar(.hidden, for: .tabBar)
+        // (name, view, the game's own padding below its keyboard)
+        let games: [(String, () -> AnyView, CGFloat)] = [
+            ("Word Trio", { AnyView(WordleView(selectedDate: .constant(today))) }, 0),
+            ("Draft Five", { AnyView(DraftFiveView(selectedDate: .constant(today))) }, 4),
+            ("Twin Two", { AnyView(TwinTwoView(selectedDate: .constant(today))) }, 4),
+            ("Rare Six", { AnyView(RareSixView(selectedDate: .constant(today))) }, 8),
+        ]
+        var gaps: [String: CGFloat] = [:]
+        var safeBottom: CGFloat = 0
+        for (name, makeGame, _) in games {
+            LayoutMetrics.reset()
+            guard let window = hostForLayout({ top, bottom in
+                VStack(spacing: 0) {
+                    TabView {
+                        makeGame()
+                            .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
+                            .toolbar(.hidden, for: .tabBar)
+                    }
+                    Color.clear.frame(height: 48 + bottom)
                 }
-                Color.clear.frame(height: 48 + bottom)
+            }) else { XCTFail("\(name): no window scene to host in"); continue }
+            safeBottom = window.safeAreaInsets.bottom
+            XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0,
+                                 "\(name): the keyboard never reported its frame")
+            guard let frame = LayoutMetrics.keyboardFrame else {
+                XCTFail("\(name): no keyboard frame reported")
+                continue
             }
-        }) else { XCTFail("no window scene to host in"); return }
-        XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0,
-                             "Rare Six: the keyboard never reported its frame")
-        guard let frame = LayoutMetrics.keyboardFrame else {
-            XCTFail("Rare Six: no keyboard frame reported")
+            if name == "Rare Six" {
+                XCTAssertEqual(frame.height, 279, accuracy: 1,
+                               "Rare Six: keyboard height \(frame.height) is not the unified 279 (218 + 7 + 54 space row)")
+            }
+            let navZoneTop = window.frame.height - (48 + safeBottom)
+            gaps[name] = navZoneTop - frame.maxY
+        }
+        guard let trioGap = gaps["Word Trio"], let draftGap = gaps["Draft Five"],
+              let twinGap = gaps["Twin Two"], let rareGap = gaps["Rare Six"] else {
+            XCTFail("missing a measured gap (Word Trio \(String(describing: gaps["Word Trio"])), Draft Five \(String(describing: gaps["Draft Five"])), Twin Two \(String(describing: gaps["Twin Two"])), Rare Six \(String(describing: gaps["Rare Six"])))")
             return
         }
-        XCTAssertEqual(frame.height, 279, accuracy: 1,
-                       "Rare Six: keyboard height \(frame.height) is not the unified 279 (218 + 7 + 54 space row)")
-        let safeBottom = window.safeAreaInsets.bottom
-        let navZoneTop = window.frame.height - (48 + safeBottom)
-        let gap = navZoneTop - frame.maxY
-        XCTAssertGreaterThanOrEqual(gap, -1,
-            "Rare Six: keyboard bottom \(frame.maxY) reaches into the nav zone (top \(navZoneTop))")
-        XCTAssertLessThanOrEqual(gap, safeBottom + 30,
-            "Rare Six: keyboard bottom floats \(gap)pt above the nav zone — expected at most safeBottom (\(safeBottom)) + 10 chrome + 8 stage padding + 12 slack; the keyboard must sit at the very bottom, with no dead band under the SPACE row")
+        let measured = "measured gaps — Word Trio \(trioGap), Draft Five \(draftGap), Twin Two \(twinGap), Rare Six \(rareGap)"
+        // Not into the nav zone (the unified test's side, kept).
+        XCTAssertGreaterThanOrEqual(rareGap, -1,
+            "Rare Six: keyboard bottom reaches into the nav zone (\(measured))")
+        // The container offset, measured via Word Trio (whose
+        // keyboard bottom is its frame's bottom edge, so its
+        // gap is container + chrome and nothing else): it must
+        // be a real container inset — between nothing and one
+        // safe-area bottom — not an unbounded unknown.
+        let chrome = safeBottom + 10
+        let container = trioGap - chrome
+        XCTAssertGreaterThanOrEqual(container, -3,
+            "the replica's container offset measured \(container) — Word Trio's gap is less than the chrome alone (\(measured))")
+        XCTAssertLessThanOrEqual(container, safeBottom + 6,
+            "the replica's container offset measured \(container), more than one safeBottom (\(safeBottom)) — the replica no longer matches the scaffold it mirrors (\(measured))")
+        // Every game lands at container + chrome + its own
+        // padding (±4): each pinning is measured against the
+        // SAME run's container, so nothing here is a guessed
+        // constant.
+        for (name, _, ownPadding) in games {
+            guard let gap = gaps[name] else { continue }
+            let expected = container + chrome + ownPadding
+            XCTAssertEqual(gap, expected, accuracy: 4,
+                "\(name): keyboard gap \(gap) is not container (\(container)) + chrome (\(chrome)) + its own padding (\(ownPadding)) = \(expected) (\(measured))")
+        }
+        // The headline relationship: Rare Six's gap equals the
+        // other spacer-pinned games' gaps plus exactly the
+        // padding difference (its stage's 8 vs their entries' 4).
+        XCTAssertEqual(rareGap - draftGap, 4, accuracy: 4,
+            "Rare Six floats \(rareGap - draftGap - 4)pt beyond Draft Five's pinning (\(measured))")
+        XCTAssertEqual(rareGap - twinGap, 4, accuracy: 4,
+            "Rare Six floats \(rareGap - twinGap - 4)pt beyond Twin Two's pinning (\(measured))")
     }
 }
