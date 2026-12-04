@@ -154,69 +154,89 @@ struct DraftFiveView: View {
     private var category: DraftFiveCategory { DraftFiveData.daily(date: selectedDate) }
 
     var body: some View {
-        VStack(spacing: 6) {
-            DatePagerView(selectedDate: $selectedDate)
+        // PASS 4 (2026-12-04): the column now sits in a
+        // GeometryReader region, framed to the region's size
+        // — Word Trio's construction (WordleView's board
+        // region). Before this, the root's full-height claim
+        // rested SOLELY on the column's pinning Spacer: of
+        // the four views the pinning test measures, Draft
+        // Five was the only one with no GeometryReader (the
+        // probe fills via its flexible frame, Word Trio and
+        // Rare Six interpose GeometryReader regions), and it
+        // was the only one whose frame came up short in the
+        // tab container — a measured 13.333pt above the
+        // neutral probe's frame bottom, with its internal
+        // accounting (entry .padding(.bottom, 4)) exact
+        // (CI run 47360675855). A GeometryReader's size IS
+        // the height it is offered, so the frame bottom is
+        // now the region's bottom by construction, on the
+        // device exactly as in the test replica.
+        GeometryReader { geo in
+            VStack(spacing: 6) {
+                DatePagerView(selectedDate: $selectedDate)
 
-            // No free-games counter on the game screen — only the
-            // last-5-games countdown (full status lives in Account).
-            if canPlay && PremiumAccess.showCountdownWarning {
-                FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
-            }
+                // No free-games counter on the game screen — only the
+                // last-5-games countdown (full status lives in Account).
+                if canPlay && PremiumAccess.showCountdownWarning {
+                    FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
+                }
 
-            if canPlay {
-                // One fixed column, NO scrolling (2026-12-02 board
-                // redesign): category card pinned at the top and
-                // ALWAYS visible, the persistent draft board under
-                // it — both lineups, all ten slots, at all times —
-                // and the answer entry (display bar + the shared
-                // keyboard) pinned at the bottom. The old board was
-                // a ScrollView of two stacked card lists: with the
-                // keyboard up, most picks scrolled out of sight
-                // and the user could not see his own or the
-                // House's earlier picks ("It's hard to play with
-                // this format"). The board is fixed-height by
-                // construction (always exactly 5 slots per side),
-                // so the whole draft state fits the column with
-                // the keyboard up — no scrolling, ever.
-                // HEIGHT BUDGET (measured, 2026-12-04): that fit
-                // was lost as the card and board grew — the fixed
-                // column (pager + category card + board + entry)
-                // ran ~35pt taller than the interior the scaffold
-                // leaves, so the top-anchored column overflowed
-                // and pushed the keyboard ~35pt BELOW its pinned
-                // position (the pinning test measured the deficit
-                // exactly). The column's constants now pay the
-                // budget back: root spacing 10→6, category card
-                // padding 14→10, board padding 10→8, board column
-                // spacing 3→2, slot rows 19→17 — ~43pt reclaimed,
-                // so the pinning spacer again has real leftover
-                // to absorb and the entry lands at the column's
-                // bottom by construction, like the other games.
-                categoryCard
-                    .padding(.horizontal)
+                if canPlay {
+                    // One fixed column, NO scrolling (2026-12-02 board
+                    // redesign): category card pinned at the top and
+                    // ALWAYS visible, the persistent draft board under
+                    // it — both lineups, all ten slots, at all times —
+                    // and the answer entry (display bar + the shared
+                    // keyboard) pinned at the bottom. The old board was
+                    // a ScrollView of two stacked card lists: with the
+                    // keyboard up, most picks scrolled out of sight
+                    // and the user could not see his own or the
+                    // House's earlier picks ("It's hard to play with
+                    // this format"). The board is fixed-height by
+                    // construction (always exactly 5 slots per side),
+                    // so the whole draft state fits the column with
+                    // the keyboard up — no scrolling, ever.
+                    // HEIGHT BUDGET (measured, 2026-12-04): that fit
+                    // was lost as the card and board grew — the fixed
+                    // column (pager + category card + board + entry)
+                    // ran ~35pt taller than the interior the scaffold
+                    // leaves, so the top-anchored column overflowed
+                    // and pushed the keyboard ~35pt BELOW its pinned
+                    // position (the pinning test measured the deficit
+                    // exactly). The column's constants now pay the
+                    // budget back: root spacing 10→6, category card
+                    // padding 14→10, board padding 10→8, board column
+                    // spacing 3→2, slot rows 19→17 — ~43pt reclaimed,
+                    // so the pinning spacer again has real leftover
+                    // to absorb and the entry lands at the column's
+                    // bottom by construction, like the other games.
+                    categoryCard
+                        .padding(.horizontal)
 
-                draftBoard
-                    .padding(.horizontal)
+                    draftBoard
+                        .padding(.horizontal)
 
-                if dayState.finished {
-                    finishedSection
+                    if dayState.finished {
+                        finishedSection
+                            .padding(.horizontal)
+                        Spacer(minLength: 0)
+                    } else {
+                        Spacer(minLength: 8)
+                        entrySection
+                            .padding(.horizontal)
+                            .padding(.bottom, 4)
+                    }
+                } else {
+                    Spacer(minLength: 0)
+                    ProLockView(gameTitle: "Draft Five") {
+                        PremiumAccess.buyProTestPurchase()
+                        refreshAccess()
+                    }
                         .padding(.horizontal)
                     Spacer(minLength: 0)
-                } else {
-                    Spacer(minLength: 8)
-                    entrySection
-                        .padding(.horizontal)
-                        .padding(.bottom, 4)
                 }
-            } else {
-                Spacer(minLength: 0)
-                ProLockView(gameTitle: "Draft Five") {
-                    PremiumAccess.buyProTestPurchase()
-                    refreshAccess()
-                }
-                    .padding(.horizontal)
-                Spacer(minLength: 0)
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
         // Explicit full-screen background (Item 4 fix): this screen
         // previously painted NO background of its own, so when the
