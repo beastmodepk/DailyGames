@@ -30,6 +30,14 @@ import SwiftUI
 // per-date records in the per-account store. A run "wins" its
 // history row at 10+ floors (StackTowerProgress.wonBar).
 //
+// LEVEL BANKS (2026-12-04, the user's order): a run no longer
+// always plays the one fixed configuration — it plays a BANK
+// LEVEL's config (ArcadeLevels.stackTowerLevel: starting
+// width, base speed, speed ramp; level 1 IS the original
+// configuration), dealt fresh every game by the per-account
+// rotation (ArcadeLevelStore). The logic takes the config at
+// init (StackTowerLogic.Config); the maths is untouched.
+//
 // FULL SCREEN (2026-12-04, the user's order, same round as
 // Rooftop Runner): the playing scene used to sit in a 430pt
 // dotted box with dead screen around it. While playing, the
@@ -93,8 +101,39 @@ struct StackTowerLogic: Equatable {
         min(baseSpeed + speedPerFloor * Double(max(floor, 0)), maxSpeed)
     }
 
+    /// A run configuration (level banks, 2026-12-04): the base
+    /// block's starting width and the slide-speed ramp for one
+    /// run. The STANDARD config is the game's original setup —
+    /// and exactly bank level 1; higher levels narrow the base
+    /// and quicken the slide (ArcadeLevels.stackTowerLevel).
+    /// The trim / perfect / miss maths never sees the config
+    /// except through the base width it starts from and the
+    /// speed the view's clock runs at.
+    struct Config: Equatable {
+        var startWidth: Double
+        var baseSpeed: Double
+        var speedPerFloor: Double
+        var maxSpeed: Double
+
+        static let standard = Config(startWidth: 1.0, baseSpeed: 0.90,
+                                     speedPerFloor: 0.12, maxSpeed: 3.0)
+
+        func speed(forFloor floor: Int) -> Double {
+            min(baseSpeed + speedPerFloor * Double(max(floor, 0)), maxSpeed)
+        }
+    }
+
+    /// This run's configuration (`.standard` unless a bank
+    /// level dealt otherwise).
+    let config: Config
+
+    init(config: Config = .standard) {
+        self.config = config
+        self.tower = [StackBlock(offset: 0, width: config.startWidth)]
+    }
+
     /// The tower, base first. Never empty: element 0 is the base.
-    private(set) var tower: [StackBlock] = [StackBlock(offset: 0, width: 1.0)]
+    private(set) var tower: [StackBlock]
     /// Perfect drops so far this run.
     private(set) var perfects = 0
     /// True once a drop has missed completely — the run is over
@@ -108,7 +147,7 @@ struct StackTowerLogic: Equatable {
     /// The moving block always starts a floor at the top block's
     /// width — what falls away is never regained.
     var movingWidth: Double { topBlock.width }
-    var currentSpeed: Double { Self.speed(forFloor: floors) }
+    var currentSpeed: Double { config.speed(forFloor: floors) }
 
     /// The moving block's centre at `time` seconds into the
     /// CURRENT floor (the view restarts the floor clock after
@@ -251,6 +290,12 @@ struct StackTowerView: View {
     @State private var perfectFlashUntil = Date.distantPast
     @State private var canPlay = true
     @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
+    /// Level banks (2026-12-04): the level the NEXT run will
+    /// play (peeked from the per-account rotation — peeking
+    /// never consumes) and the level the run in progress was
+    /// dealt. The draw happens when a run ends (finishRun).
+    @State private var dealtLevel: Int = 1
+    @State private var activeLevel: Int = 1
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -316,6 +361,9 @@ struct StackTowerView: View {
                     .font(.headline)
                     .foregroundStyle(Color.white)
             }
+            Text("LEVEL \(dealtLevel) — a new tower every game")
+                .font(AppTheme.mono(11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.6))
             miniTowerPreview
             Button {
                 startRun()
@@ -376,11 +424,12 @@ struct StackTowerView: View {
         }
     }
 
-    /// The mono HUD: FLOORS / PERFECT ×n / BEST.
+    /// The mono HUD: FLOORS / PERFECT ×n / LEVEL / BEST.
     private var hud: some View {
         HStack(spacing: 8) {
             hudChip("FLOORS \(logic.floors)")
             hudChip("PERFECT ×\(logic.perfects)")
+            hudChip("LEVEL \(activeLevel)")
             Spacer(minLength: 0)
             hudChip("BEST \(max(personalBest, logic.floors))")
         }
@@ -529,11 +578,22 @@ struct StackTowerView: View {
         lastRunSetBest = false
         recorded = StackTowerProgress.load(date: selectedDate)
         personalBest = StackTowerProgress.personalBest()
+        dealtLevel = ArcadeLevelStore.currentLevel(for: .stackTower)
         refreshAccess()
     }
 
     private func startRun() {
-        logic = StackTowerLogic()
+        // The run plays the rotation's CURRENT level config —
+        // peeked, not drawn: the draw happens when the run ends
+        // (finishRun), so the level on the HUD is the level
+        // being played.
+        activeLevel = ArcadeLevelStore.currentLevel(for: .stackTower)
+        dealtLevel = activeLevel
+        let spec = ArcadeLevels.stackTowerLevel(activeLevel)
+        logic = StackTowerLogic(config: .init(startWidth: spec.startWidth,
+                                              baseSpeed: spec.baseSpeed,
+                                              speedPerFloor: spec.speedPerFloor,
+                                              maxSpeed: StackTowerLogic.maxSpeed))
         lastRun = nil
         lastRunWasRecorded = false
         lastRunSetBest = false
@@ -593,6 +653,11 @@ struct StackTowerView: View {
         lastRun = run
         lastRunWasRecorded = wasRecorded
         phase = .gameOver
+        // EVERY completed game draws the next level from the
+        // rotation — recorded or practice alike (the user's
+        // order: a new one every time).
+        ArcadeLevelStore.drawNext(for: .stackTower)
+        dealtLevel = ArcadeLevelStore.currentLevel(for: .stackTower)
         DailyStatusStore.refresh()
         refreshAccess()
     }
