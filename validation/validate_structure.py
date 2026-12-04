@@ -157,8 +157,7 @@ check("swift files: brace/paren/bracket balance", not imb, str(imb))
 with open(os.path.join(ROOT, "DailyGames/Info.plist"), "rb") as fh:
     info = plistlib.load(fh)
 check("Info.plist parses (plistlib)", True, f"{len(info)} keys")
-check("Info.plist: NSMicrophoneUsageDescription present", bool(info.get("NSMicrophoneUsageDescription")), "")
-check("Info.plist: NSSpeechRecognitionUsageDescription present", bool(info.get("NSSpeechRecognitionUsageDescription")), "")
+check("Info.plist: stale mic/speech usage strings REMOVED (App Store readiness, 2026-12-04: SpeechRecognizer.swift is an empty shell and no code path requests the mic or speech recognition — App Review must not ask why a word game wants the mic)", "NSMicrophoneUsageDescription" not in info and "NSSpeechRecognitionUsageDescription" not in info, "")
 
 # 10. asset catalog JSON parses
 json_files = []
@@ -628,10 +627,10 @@ check("Pro Hard selection parity: bank order anchors (JAZZY first, AVIAN last); 
 
 conn_src = open(os.path.join(ROOT, "DailyGames", "ConnectionsGame.swift")).read()
 wordle_src = open(os.path.join(ROOT, "DailyGames", "WordleView.swift")).read()
-check("Pro wiring: Word Trio Pro Hard keeps the in-context blocked view (perks card + blocked board, buyPro seam); Group Four's decoy set is the standard game — NO selector, NO blocked board, NO Pro gate on it",
+check("Pro wiring: Word Trio Pro Hard keeps the in-context blocked view (perks card + blocked board, purchase via the ProStore seam — the test-purchase seam is GONE); Group Four's decoy set is the standard game — NO selector, NO blocked board, NO Pro gate on it",
       "ProPerksCard" in wordle_src and "blockedBoard" in wordle_src
       and "ProHardBank.dailyWord" in wordle_src
-      and "buyProTestPurchase" in wordle_src
+      and "buyProTestPurchase" not in wordle_src
       and "ConnectionsPuzzles.daily" in conn_src
       and "ProPerksCard" not in conn_src and "blockedBoard" not in conn_src
       and "proMode" not in conn_src and "modeToggle" not in conn_src
@@ -650,7 +649,7 @@ check("Pro perks card: real perks listed verbatim (decoy advertising bullets REM
       all(s in pro_src for s in [
           "Unlimited play in all games after your 20 free games",
           "Draft Five, Rare Six and Seven Skies included",
-          "One single fee — $3/year, everything covered",
+          "One single fee — $2.99/year, everything covered",
           "Upgrade to Pro to use it"])
       and "Group Four Hard puzzles with decoy words" not in pro_src.split("static let perks = [")[1].split("]")[0]
       and "look-alike twin" not in pro_src.split("static let perks = [")[1].split("]")[0],
@@ -1077,7 +1076,7 @@ check("Free games: migration derives the pool from proven per-game records (reco
       and "playedGamesMigrated" in wg_src,
       "")
 check("Free games: user-facing copy updated (Account note verbatim, lock screen, blocked-Hard perks bullet)",
-      "First 20 games free. Then Pro covers every game, unlimited — $3/year." in acct_src
+      "First 20 games free. Then Pro covers every game, unlimited — $2.99/year." in acct_src
       and "You've used your 20 free games" in content_src
       and "Unlimited play in all games after your 20 free games" in pro_src
       and "free for 15 days" not in all_src
@@ -1102,14 +1101,14 @@ check("Rename: display name 'Daily Games' in both plists, Account header/About/P
       and "<string>Daily Games</string>" in widget_plist_src
       and 'Text("Daily Games Pro")' in acct_src
       and "headerSection" not in acct_src and "aboutSection" not in acct_src
-      and 'Text("Daily_Games")' in widget_src and "Daily Games — Today" in widget_src
+      and 'Text("Daily Games")' in widget_src and "Daily Games — Today" in widget_src
       and 'content.title = "Daily Games"' in reminders_src
       and "# Daily Games" in readme_src and "# Daily Games" in publishing_src
       and 'Text("Word Games")' not in all_src and '"Word Games Pro"' not in all_src,
       "")
 check("Decoy copy: no Pro SALES copy mentions decoys — final Account note + Pro card subtext + lock screen verbatim",
-      "First 20 games free. Then Pro covers every game, unlimited — $3/year." in acct_src
-      and '"$3/year — every game, unlimited play"' in acct_src
+      "First 20 games free. Then Pro covers every game, unlimited — $2.99/year." in acct_src
+      and '"\\(store.priceText) — every game, unlimited play"' in acct_src
       and "Pro decoy puzzles included" not in acct_src
       and "plus the Pro decoy puzzles" not in acct_src
       and "plus the Pro decoy puzzles" not in content_src
@@ -1203,7 +1202,7 @@ check("Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scrol
       and content_src.count(".toolbar(.hidden, for: .tabBar)") == 11,
       "")
 _bar = content_src.split("private func menuBar(safeBottom:")[1].split("private func menuSheetOverlay")[0]
-check("Menu bar: the closed bar is a layout participant under the TabView — three zones (2026-12-04): HOME button LEFT (house icon + HOME mono, writes selectedTab = .home), the current screen's name CENTRED as a hit-test-free ZStack sibling — the SPACED barTitle (DAILY WORD, not DAILY_WORD; the user's same-day order: spaces, no underscores — the menu rows keep the underscored monoTitle), MENU pill RIGHT, NO next-game chip; the bar's footprint is UNCHANGED (DottedRule + 8 top pad + 38pt row, bottom pad = safe area only) so the pinning measurements still reckon from it; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+42)",
+check("Menu bar: the closed bar is a layout participant under the TabView — three zones (2026-12-04): BACK button LEFT (chevron + BACK mono, hierarchical — Tab.parent: games -> their universe hub, hubs + Account -> Home, Home -> NONE, no button shown; with the menu open BACK closes the menu first — goBack(); this REPLACED the bar's HOME button the same day), the current screen's name CENTRED as a hit-test-free ZStack sibling — the SPACED barTitle (DAILY WORD with a space; the user's same-day orders: spaces in the bar, then NO underscores in ANY user-facing word — the menu rows' monoTitle is spaced too), MENU pill RIGHT, NO next-game chip; the bar's footprint is UNCHANGED (DottedRule + 8 top pad + 38pt row, bottom pad = safe area only) so the pinning measurements still reckon from it; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+42)",
       "menuBar(safeBottom:" in content_src
       and 'Text("MENU")' in content_src
       and "selectedTab.barTitle" in content_src
@@ -1214,9 +1213,17 @@ check("Menu bar: the closed bar is a layout participant under the TabView — th
       and 'case .rooftopRunner: return "ROOFTOP RUNNER"' in content_src
       and 'case .stackTower: return "STACK TOWER"' in content_src
       and 'case .wordHub: return "WORD GAMES"' in content_src
-      and "selectedTab = .home" in _bar
-      and 'Text("HOME")' in _bar
-      and "Tab.home.icon" in _bar
+      and "if let parent = selectedTab.parent" in _bar
+      and 'Text("BACK")' in _bar
+      and 'Image(systemName: "chevron.left")' in _bar
+      and "Button { goBack() }" in _bar
+      and "var parent: Tab?" in content_src
+      and "case .home: return nil" in content_src
+      and "case .wordHub, .arcadeHub, .account: return .home" in content_src
+      and "case .wordTrio, .groupFour, .draftFive, .rareSix: return .wordHub" in content_src
+      and "case .rareSeven, .rooftopRunner, .stackTower: return .arcadeHub" in content_src
+      and "private func goBack()" in content_src
+      and "if menuOpen {" in content_src.split("private func goBack()")[1].split("private func openMenu()")[0]
       and ".allowsHitTesting(false)" in _bar
       and ".frame(height: 38)" in _bar
       and ".padding(.top, 8)" in _bar
@@ -1278,6 +1285,15 @@ check("Account: Apple is the only sign-in button (no Google/Email stubs, no pend
       and "Continue with Email" not in acct_src_full
       and "SecondarySignInButton" not in acct_src_full
       and "pendingProvider" not in acct_src_full,
+      "")
+check("Auth: the unconfigured Google/Email provider stubs are REMOVED outright (App Store readiness, 2026-12-04) — AuthProviderID has ONE case (.apple, CaseIterable), no provider protocol/registry remains in AuthManager, and the unit test pins Apple-only",
+      "enum AuthProviderID: String, CaseIterable" in auth_src
+      and "case apple" in auth_src
+      and "GoogleAuthProvider" not in auth_src
+      and "EmailAuthProvider" not in auth_src
+      and "AuthProviders" not in auth_src
+      and "isConfigured" not in auth_src
+      and "func testSignInIsAppleOnly" in tests_src,
       "")
 
 # Headings + shared date (user's order, 2026-12-02): NO game
@@ -1529,12 +1545,13 @@ check("Clear history: the clear path empties exactly the active account's histor
 check("Fresh start: THIS build carries a NEW one-time marker (20261203), distinct from the 20261202 build's, so the ordered clean slate fires exactly once on first launch",
       'markerKey = "freshstart.reset.20261203.v1"' in open(os.path.join(ROOT, "DailyGames", "DailyGamesApp.swift")).read(),
       "")
-check("Price: $3/year EVERYWHERE — no $3/month or $3/mo string anywhere in the app sources (Account, lock screens, Pro perks, comments included)",
+check("Price: $2.99/year EVERYWHERE (the user's order, 2026-12-04 — was $3/year) — no $3 price string of any form anywhere in the app sources; the purchase surfaces print the store's localized price via store.priceText with the $2.99/year fallback (Account ProRow, lock screen, perks card)",
       "$3/month" not in all_src and "$3/mo" not in all_src
-      and "$3/year — every game, unlimited play" in acct_src
-      and 'Text("Buy — $3/yr")' in acct_src
-      and '"$3/year — one fee for everything."' in content_src
-      and 'Text("Go Pro — $3/year")' in content_src,
+      and "$3/year" not in all_src and "$3/yr" not in all_src
+      and "store.priceText" in acct_src
+      and '"Buy — \\(store.priceText)"' in acct_src
+      and '"\\(store.priceText) — one fee for everything."' in content_src
+      and '"Go Pro — \\(store.priceText)"' in content_src,
       "")
 
 # Numeric order (the user's rule, 2026-12-03): the games' names
@@ -1654,11 +1671,11 @@ check("Universes: Home is the ROOT tab (selectedTab defaults to .home) with the 
       and "menuNavRow(.account)" in content_src
       and "menuNavRow(.home)" in content_src,
       "")
-check("Universes renames (display only): Daily Word / In Common in the tab titles, mono names, tab items, hub rows and lock screens; the internal ids (wordTrio / groupFour raw values, PlayedGame + OptionalGame + widget ids) are UNCHANGED",
+check("Universes renames (display only): Daily Word / In Common in the tab titles, mono names (SPACED since the no-underscores rule, 2026-12-04), tab items, hub rows and lock screens; the internal ids (wordTrio / groupFour raw values, PlayedGame + OptionalGame + widget ids) are UNCHANGED",
       'case .wordTrio: return "Daily Word"' in content_src
       and 'case .groupFour: return "In Common"' in content_src
-      and 'case .wordTrio: return "DAILY_WORD"' in content_src
-      and 'case .groupFour: return "IN_COMMON"' in content_src
+      and 'case .wordTrio: return "DAILY WORD"' in content_src
+      and 'case .groupFour: return "IN COMMON"' in content_src
       and 'Label("Daily Word", systemImage: "square.grid.3x3.fill")' in content_src
       and 'Label("In Common", systemImage: "square.grid.2x2.fill")' in content_src
       and 'ProLockView(gameTitle: "Daily Word")' in open(os.path.join(ROOT, "DailyGames", "WordleView.swift")).read()
@@ -1775,6 +1792,100 @@ check("Sleek finish (v3): AppTheme gains the panel/hairline tokens + sleekSurfac
       and content_src.count(".sleekSurface(") >= 3
       and acct_src.count(".sleekSurface(") >= 3
       and ".dottedSurface(cornerRadius: 999)" in content_src,
+      "")
+
+# App Store readiness round (2026-12-04): real StoreKit, stub
+# sign-ins removed, price copy, Pro counters, back buttons,
+# underscores, Home polish, Stack Tower briefing, privacy.
+store_src = open(os.path.join(ROOT, "DailyGames", "ProStore.swift")).read()
+_all_app_src = ""
+for _d in ("DailyGames", "DailyGamesWidget"):
+    for _dp, _dn, _fn in os.walk(os.path.join(ROOT, _d)):
+        for _f in _fn:
+            if _f.endswith(".swift"):
+                _all_app_src += open(os.path.join(_dp, _f)).read() + "\n"
+check("StoreKit LIVE (App Store readiness, 2026-12-04): ProStore.swift carries the StoreKit 2 service (Product.products, Transaction.currentEntitlements, Transaction.updates listener, AppStore.sync) behind the ProStoreServicing seam + the ProStore controller; the product id is exactly com.parthey.dailygames.pro.yearly; PremiumAccess.isProOwned reads the store entitlement cache alongside the legacy grants (grantLegacyPro — the test-era flag, no UI calls it); the app starts the store on launch/foreground; the test seam is GONE from every app/widget source (no buyProTestPurchase, no 'Test purchase' copy); unit tests pin the id, purchase-grants, cancel-grants-nothing, pending/failure, restore, and the legacy grant surviving a store refresh (scripted FakeProStoreService)",
+      "ProStore.swift" in pbx
+      and 'static let id = "com.parthey.dailygames.pro.yearly"' in store_src
+      and "Product.products(for:" in store_src
+      and "Transaction.currentEntitlements" in store_src
+      and "Transaction.updates" in store_src
+      and "AppStore.sync" in store_src
+      and "protocol ProStoreServicing" in store_src
+      and "final class ProStore: ObservableObject" in store_src
+      and "storeEntitlementKey" in wg_src and "hasStoreEntitlement" in wg_src
+      and "static func grantLegacyPro()" in wg_src
+      and "ProStore.shared.start()" in app_src
+      and "buyProTestPurchase" not in _all_app_src
+      and "Test purchase" not in _all_app_src
+      and "FakeProStoreService" in tests_src
+      and "testStorePurchaseGrantsPro" in tests_src
+      and "testStorePurchaseCancelGrantsNothing" in tests_src
+      and "testStoreRestoreFindsEntitlement" in tests_src
+      and "testLegacyGrantSurvivesStoreRefresh" in tests_src
+      and "testProProductID" in tests_src,
+      "")
+check("Price copy (the user's order, 2026-12-04): Pro is $2.99/year EVERYWHERE — no $3 price reference survives in the app, widget, tests or README; the StoreKit fallback price text is $2.99/year; the perks bullet and Account copy agree",
+      "$3/year" not in _all_app_src and "$3/yr" not in _all_app_src
+      and "$3/month" not in readme_src and "$3/year" not in readme_src
+      and 'fallbackPriceText = "$2.99/year"' in store_src
+      and "One single fee — $2.99/year, everything covered" in pro_src
+      and "unlimited — $2.99/year." in acct_src,
+      "")
+check("Pro players see NO free-games counters (the user's order, 2026-12-04): PremiumAccess.showsFreeGamesCounter = !isProOwned (entitlement or legacy grant alike); the Account counter + 20-block meter + offer line render only under it; the countdown pill routes through it (showCountdownWarning); unit test pins free-shows / Pro-hides from both grant sources",
+      "static var showsFreeGamesCounter: Bool { !isProOwned }" in wg_src
+      and "if PremiumAccess.showsFreeGamesCounter" in acct_src
+      and "showsFreeGamesCounter && freeGamesLeft <= countdownThreshold" in wg_src
+      and "func testProHidesFreeGamesCounters" in tests_src,
+      "")
+check("NO in-screen back buttons anywhere (the user's absolute order, 2026-12-04): onboarding's step-back button and its helper are DELETED; no chevron.backward / arrow.left / back-labelled in-screen navigation exists in any app or widget source; chevron.left appears EXACTLY twice in the codebase — the date pager's previous-day button (a date changer inside the pill, .plain — it stays) and the bottom bar's hierarchical BACK button (the user's later same-day navigation order — bar chrome, not an in-screen button)",
+      "‹ Back" not in content_src and "backButton" not in content_src
+      and "chevron.backward" not in _all_app_src
+      and "arrow.left" not in _all_app_src
+      and _all_app_src.count('Image(systemName: "chevron.left")') == 2
+      and 'Image(systemName: "chevron.left")' in content_src,
+      "")
+check("NO underscores in user-facing words (the user's absolute order, 2026-12-04): every underscored display literal is GONE from app + widget sources (menu monoTitle, the DAILY GAMES wordmarks, Stack Tower's header + TOWER DOWN, Rooftop's labels, In Common's chrome lines, the widget title) — spaced forms everywhere; internal ids/raw values/storage keys untouched",
+      all(s not in _all_app_src for s in ['"DAILY_WORD"', '"WORD_GAMES"', '"IN_COMMON"',
+          '"DRAFT_FIVE"', '"RARE_SIX"', '"SEVEN_SKIES"', '"ROOFTOP_RUNNER"', '"STACK_TOWER"',
+          '"DAILY_GAMES"', '"Daily_Games"', '"STACK_TOWER // ARCADE"', '"TOWER_DOWN"',
+          '"Rooftop_Runner"', '"Create_four_groups_of_four"', '"Mistakes_remaining', '"Run_ended'])
+      and '"STACK TOWER // ARCADE"' in tower_src
+      and '"TOWER DOWN"' in tower_src
+      and 'Text("DAILY GAMES")' in content_src
+      and 'Text("Daily Games")' in widget_src,
+      "")
+check("Home polish (the user's order, 2026-12-04): the Home header (BOTH the doors and setup variants — onboarding's bigger mark is a different screen and is untouched) takes the modest bump — dotted mark 44 -> 52, title mono 15 -> 17; the two universe doors share ONE enter-button design: the Arcade door's (red mono ENTER on a faint red tint, red outline, no fill, no glow) — the enterFilled variant is gone",
+      content_src.count("DotMatrixMark(size: 52)") == 2
+      and "DotMatrixMark(size: 44)" not in content_src
+      and content_src.count("AppTheme.mono(17, weight: .bold)") == 2
+      and "enterFilled" not in content_src
+      and "AppTheme.red.opacity(0.08), in: Capsule())" in content_src
+      and "Capsule().strokeBorder(AppTheme.red.opacity(0.65), lineWidth: 1)" in content_src,
+      "")
+_tower_briefing = swift_block(tower_src, "private var briefingView")
+check("Stack Tower BRIEFING (the user's order, 2026-12-04): the game opens on a briefing in Seven Skies' pattern — name, drawn mini-tower motif, how-to (drop / overhang falls / PERFECT keeps width + streak / a miss ends the run / score = floors), best, LEVEL line, PLAY n OF 3 status, ONE big red START STACKING button — and NEVER starts on its own: the phase inits .ready, loadDay resets to .ready, leaving mid-run abandons back to the briefing, and startRun() has exactly two call sites (the briefing button + game-over Play Again)",
+      "private var briefingView" in tower_src
+      and 'MicroLabel(text: "STACK TOWER // ARCADE")' in _tower_briefing
+      and "miniTowerPreview" in _tower_briefing
+      and "score is your floors" in _tower_briefing
+      and "attemptsStatusText" in _tower_briefing
+      and 'Text("START STACKING")' in _tower_briefing
+      and _tower_briefing.index("miniTowerPreview") < _tower_briefing.index("score is your floors")
+      and "@State private var phase: Phase = .ready" in tower_src
+      and "phase = .ready" in tower_src
+      and tower_src.count("startRun()") == 3,
+      "")
+_privacy_path = os.path.join(ROOT, "DailyGames", "PrivacyInfo.xcprivacy")
+_privacy = plistlib.load(open(_privacy_path, "rb")) if os.path.exists(_privacy_path) else {}
+_privacy_apis = _privacy.get("NSPrivacyAccessedAPITypes") or [{}]
+check("Privacy manifest (App Store readiness, 2026-12-04): PrivacyInfo.xcprivacy exists in the app target's Resources — no tracking, NO collected data types, and the one required-reason API the app actually uses (UserDefaults, reason CA92.1); zero third-party SDKs, no networking/analytics to declare",
+      os.path.exists(_privacy_path)
+      and "PrivacyInfo.xcprivacy in Resources" in pbx
+      and _privacy.get("NSPrivacyTracking") is False
+      and _privacy.get("NSPrivacyCollectedDataTypes") == []
+      and _privacy_apis[0].get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
+      and _privacy_apis[0].get("NSPrivacyAccessedAPITypeReasons") == ["CA92.1"],
       "")
 
 print()
