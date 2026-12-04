@@ -735,7 +735,12 @@ final class RooftopPlatformerEngine: ObservableObject {
             events.append("blockHit")
         case "*":
             map.setTile(c, r, "u")
-            item = (Double(c) + 0.1, Double(r + 1), RooftopPhysics.itemSpeed, 0)
+            // The power-up walks OUT of the crate: it emerges
+            // at the crate's exit (right) edge, so it drops off
+            // the crate into the path of the player who bumped
+            // it instead of strolling the crate's full width
+            // while the player runs on underneath.
+            item = (Double(c) + 0.9, Double(r + 1), RooftopPhysics.itemSpeed, 0)
             events.append("blockHit")
         case "B":
             if power == .small {

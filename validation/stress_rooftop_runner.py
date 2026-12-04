@@ -302,7 +302,12 @@ class Engine:
             self.events.append('blockHit')
         elif t == '*':
             self.tiles[r][c] = 'u'
-            self.item = [c + 0.1, float(r + 1), ITEM_SPEED, 0.0]
+            # The power-up walks OUT of the crate: it emerges
+            # at the crate's exit (right) edge, so it drops off
+            # the crate into the path of the player who bumped
+            # it instead of strolling the crate's full width
+            # while the player runs on underneath.
+            self.item = [c + 0.9, float(r + 1), ITEM_SPEED, 0.0]
             self.events.append('blockHit')
         elif t == 'B':
             if self.power == SMALL:
