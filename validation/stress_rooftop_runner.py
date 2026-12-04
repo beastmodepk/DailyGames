@@ -410,13 +410,22 @@ class Engine:
                 self.vx = 0.0
 
         if not self.grounded:
+            prev_y = self.y
             self.y += self.vy * dt
             solids = self.overlapped_solids(self.x, self.y, PLAYER_WIDTH, self.h)
             if solids:
                 if self.vy <= 0:
-                    self.y = max(r + 1 for _, r in solids)
-                    self.vy = 0.0
-                    self.grounded = True
+                    # Land only on a top the feet actually
+                    # crossed this tick (the top was below the
+                    # feet when the move started). A tile the box
+                    # merely overlaps from the side — feet already
+                    # level with or below its top — is a wall,
+                    # not a floor: no snap up onto it.
+                    tops = [r + 1 for _, r in solids if r + 1 < prev_y - EPS]
+                    if tops:
+                        self.y = max(tops)
+                        self.vy = 0.0
+                        self.grounded = True
                 else:
                     min_row = min(r for _, r in solids)
                     self.y = min_row - self.h

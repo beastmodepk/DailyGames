@@ -860,13 +860,23 @@ final class RooftopPlatformerEngine: ObservableObject {
         }
 
         if !grounded {
+            let prevY = y
             y += vy * dt
             let solids = overlappedSolids(x, y, RooftopPhysics.playerWidth, playerHeight)
             if !solids.isEmpty {
                 if vy <= 0 {
-                    y = Double(solids.map { $0.1 }.max()!) + 1
-                    vy = 0
-                    grounded = true
+                    // Land only on a top the feet actually
+                    // crossed this tick (the top was below the
+                    // feet when the move started). A tile the
+                    // box merely overlaps from the side — feet
+                    // already level with or below its top — is
+                    // a wall, not a floor: no snap up onto it.
+                    let tops = solids.map { $0.1 + 1 }.filter { Double($0) < prevY - 1e-9 }
+                    if let top = tops.max() {
+                        y = Double(top)
+                        vy = 0
+                        grounded = true
+                    }
                 } else {
                     let minRow = solids.map { $0.1 }.min()!
                     y = Double(minRow) - playerHeight
