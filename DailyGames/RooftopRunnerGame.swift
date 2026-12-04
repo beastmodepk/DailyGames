@@ -526,8 +526,14 @@ final class RooftopInputState {
     }
 
     func reset() {
-        touchLeft = touchRight = touchJump = touchAction = false
-        padLeft = padRight = padJump = padAction = false
+        touchLeft = false
+        touchRight = false
+        touchJump = false
+        touchAction = false
+        padLeft = false
+        padRight = false
+        padJump = false
+        padAction = false
     }
 }
 
