@@ -44,204 +44,298 @@ final class NewGamesTests: XCTestCase {
         XCTAssertEqual(OptionalGame.groupFour.title, "In Common")
     }
 
-    // MARK: - Rooftop Runner: seeded course
+    // MARK: - Rooftop Runner: platformer
 
-    func testRooftopCourseDeterministicPerDay() {
-        for day in [20000, 20351, 20787, 21000] {
-            XCTAssertEqual(RooftopCourseGenerator.course(dayNumber: day),
-                           RooftopCourseGenerator.course(dayNumber: day))
+    /// Builds a stage the same way the stress bed's micro
+    /// levels work: a flat roof (surface row 2 by default)
+    /// with placed features given as (character, col,
+    /// row-from-bottom). Rows come back TOP FIRST, ready for
+    /// RooftopTileMap.
+    private func rooftopStage(width: Int = 40,
+                              ground: (Int, Int)? = nil,
+                              surface: Int = 2,
+                              placements: [(Character, Int, Int)]) -> RooftopTileMap {
+        var grid = [[Character]](repeating: [Character](repeating: ".", count: width), count: 12)
+        let span = ground ?? (0, width - 1)
+        for c in span.0...span.1 {
+            for r in 0..<surface { grid[r][c] = "#" }
         }
-        XCTAssertNotEqual(RooftopCourseGenerator.course(dayNumber: 20000),
-                          RooftopCourseGenerator.course(dayNumber: 20001))
+        for (ch, c, r) in placements { grid[r][c] = ch }
+        return RooftopTileMap(rows: grid.reversed().map { String($0) })
     }
 
-    /// The transition contract (generator v2): between two
-    /// consecutive buildings there is either a PLAIN transition
-    /// (one gap in range, one step inside the step cap) or a
-    /// STAIR run — two gaps in range with 2...3 contiguous
-    /// treads between them, each tread's rise within the tread
-    /// cap and all rises in one direction, chaining to exactly
-    /// the buildings' roof difference. A roof difference beyond
-    /// the step cap is legal ONLY with a stair run between.
-    private func assertRooftopTransition(_ course: RooftopCourse,
-                                         from prev: RooftopBuilding,
-                                         to b: RooftopBuilding,
-                                         maxGap: Double, maxStep: Double,
-                                         _ label: String) {
-        let treads = course.steps.filter { $0.startX >= prev.endX && $0.endX <= b.startX }
-        if treads.isEmpty {
-            let gap = b.startX - prev.endX
-            XCTAssertTrue((3.0...maxGap).contains(gap),
-                          "\(label): plain gap \(gap) outside [3.0, \(maxGap)]")
-            XCTAssertLessThanOrEqual(abs(b.roofY - prev.roofY), maxStep,
-                                     "\(label): plain step \(prev.roofY) -> \(b.roofY) exceeds the cap with no stair run")
-            return
+    private func rooftopEngine(_ map: RooftopTileMap, timeLimit: Int = 300) -> RooftopPlatformerEngine {
+        RooftopPlatformerEngine(map: map, timeLimit: timeLimit)
+    }
+
+    /// Ticks the engine at the fixed step; the input closure
+    /// is asked fresh every tick (with the tick index and the
+    /// post-previous-tick engine) so tests can react to the
+    /// run exactly like the stress bed's probes do.
+    private func rooftopTick(_ engine: RooftopPlatformerEngine, _ ticks: Int,
+                             input: (Int, RooftopPlatformerEngine) -> RooftopInput) {
+        for t in 0..<ticks {
+            if engine.finished { break }
+            engine.tick(dt: 1.0 / 60.0, input: input(t, engine))
         }
-        XCTAssertTrue((2...3).contains(treads.count),
-                      "\(label): a stair run has 2...3 treads, got \(treads.count)")
-        let gapOn = treads[0].startX - prev.endX
-        let gapOff = b.startX - treads[treads.count - 1].endX
-        XCTAssertTrue((3.0...maxGap).contains(gapOn),
-                      "\(label): stair entry gap \(gapOn) outside [3.0, \(maxGap)]")
-        XCTAssertTrue((3.0...maxGap).contains(gapOff),
-                      "\(label): stair exit gap \(gapOff) outside [3.0, \(maxGap)]")
-        var chainRoof = prev.roofY
-        var totalRise = 0.0
-        var sign = 0.0
-        for (j, tread) in treads.enumerated() {
-            if j > 0 {
-                XCTAssertEqual(tread.startX, treads[j - 1].endX,
-                               "\(label): treads must be contiguous")
+    }
+
+    private func rooftopSprint(jump: Bool = false, fire: Bool = false) -> RooftopInput {
+        var input = RooftopInput()
+        input.right = true
+        input.sprint = true
+        input.jump = jump
+        input.fire = fire
+        return input
+    }
+
+    func testRooftopLevelsAreValidData() {
+        XCTAssertEqual(RooftopLevels.all.count, 15)
+        var encodings = Set<String>()
+        for (index, rows) in RooftopLevels.all.enumerated() {
+            let level = index + 1
+            XCTAssertEqual(rows.count, 12, "level \(level): 12 rows")
+            let width = rows[0].count
+            XCTAssertTrue((100...200).contains(width), "level \(level): width \(width)")
+            XCTAssertTrue(rows.allSatisfy { $0.count == width }, "level \(level): rectangular")
+            let flat = rows.joined()
+            XCTAssertTrue(flat.allSatisfy { RooftopTile.legend.contains($0) },
+                          "level \(level): legend characters only")
+            XCTAssertEqual(flat.filter { $0 == "S" }.count, 1, "level \(level): exactly one spawn")
+            XCTAssertEqual(flat.filter { $0 == "F" }.count, 1, "level \(level): exactly one flagpole")
+            XCTAssertGreaterThanOrEqual(flat.filter { $0 == "o" }.count, 5, "level \(level): coins")
+            XCTAssertTrue(flat.contains("?") || flat.contains("*"), "level \(level): a supply crate")
+            let map = RooftopLevels.map(level: level)
+            XCTAssertEqual(map.width, width, "level \(level): parsed width")
+            XCTAssertFalse(map.enemySpawns.isEmpty, "level \(level): enemies")
+            XCTAssertTrue(map.isSolid(map.spawnCol, map.spawnRow - 1),
+                          "level \(level): the spawn stands on solid ground")
+            let flagRow = rows.count - 1 - rows.firstIndex { $0.contains("F") }!
+            XCTAssertTrue(map.isSolid(map.flagCol, flagRow - 1),
+                          "level \(level): the flagpole stands on solid ground")
+            encodings.insert(flat)
+        }
+        XCTAssertEqual(encodings.count, 15, "the 15 stages are distinct")
+    }
+
+    func testRooftopPowerStateMachine() {
+        var state = RooftopPowerState.small
+        XCTAssertEqual(state.height, RooftopPhysics.smallHeight)
+        state.powerUp()
+        XCTAssertEqual(state, .superForm)
+        XCTAssertEqual(state.height, RooftopPhysics.bigHeight)
+        state.powerUp()
+        XCTAssertEqual(state, .bolt)
+        state.powerUp()
+        XCTAssertEqual(state, .bolt, "bolt is the top rung — power-ups cap there")
+        state.stepDown()
+        XCTAssertEqual(state, .superForm)
+        state.stepDown()
+        XCTAssertEqual(state, .small)
+        state.stepDown()
+        XCTAssertEqual(state, .small, "small is the floor — a hit there costs a life instead")
+    }
+
+    func testRooftopJumpHeightsTapVsHold() {
+        // Measured on the reference physics: a 3-tick tap arcs
+        // ~1.35 tiles, a full hold ~3.87. The bands are the
+        // stress bed's, with the same margins.
+        func apex(holdTicks: Int) -> Double {
+            let engine = rooftopEngine(rooftopStage(placements: [("S", 3, 2), ("F", 36, 2)]))
+            var peak = 0.0
+            rooftopTick(engine, 200) { t, e in
+                peak = max(peak, e.y - e.spawnY)
+                return rooftopSprint(jump: (3..<3 + holdTicks).contains(t))
             }
-            XCTAssertTrue((2.2...3.0).contains(tread.width),
-                          "\(label): tread width \(tread.width) outside [2.2, 3.0]")
-            let rise = tread.roofY - chainRoof
-            XCTAssertLessThanOrEqual(abs(rise), RooftopCourseGenerator.maxStairRise,
-                                     "\(label): tread rise \(rise) exceeds the tread cap")
-            XCTAssertGreaterThanOrEqual(abs(rise), 0.4 - 1e-9,
-                                        "\(label): tread rise \(rise) below the generated band")
-            if sign == 0 { sign = rise > 0 ? 1 : -1 }
-            XCTAssertEqual(rise > 0 ? 1 : -1, sign,
-                           "\(label): a stair run rises (or drops) in one direction only")
-            totalRise += rise
-            chainRoof = tread.roofY
+            return peak
         }
-        let exitRise = b.roofY - chainRoof
-        XCTAssertLessThanOrEqual(abs(exitRise), RooftopCourseGenerator.maxStairRise,
-                                 "\(label): the hop off the last tread (\(exitRise)) exceeds the tread cap")
-        totalRise += exitRise
-        XCTAssertEqual(totalRise, b.roofY - prev.roofY, accuracy: 1e-6,
-                       "\(label): the chained rises must sum to the buildings' roof difference")
+        let tap = apex(holdTicks: 3)
+        let full = apex(holdTicks: 30)
+        XCTAssertTrue((1.15...1.60).contains(tap), "tap apex \(tap)")
+        XCTAssertTrue((3.75...3.95).contains(full), "full-hold apex \(full)")
+        XCTAssertLessThan(tap, full, "holding jump must arc higher than a tap")
     }
 
-    func testRooftopCourseInvariants() {
-        for day in stride(from: 19900, to: 20100, by: 7) {
-            let course = RooftopCourseGenerator.course(dayNumber: day)
-            XCTAssertEqual(course.buildings.count, RooftopCourseGenerator.buildingCount)
-            let start = course.buildings[0]
-            XCTAssertEqual(start.startX, 0)
-            XCTAssertNil(start.spikeOffset, "building 0 must be a safe start")
-            XCTAssertEqual(start.kind, .plain, "building 0 is always plain")
-            for i in 1..<course.buildings.count {
-                let prev = course.buildings[i - 1]
-                let b = course.buildings[i]
-                XCTAssertTrue((5.0...22.0).contains(b.width),
-                              "width \(b.width) outside the v2 bands on day \(day)")
-                assertRooftopTransition(course, from: prev, to: b,
-                                        maxGap: 5.4, maxStep: 1.5, "day \(day) building \(i)")
-                if let range = b.spikeRange {
-                    XCTAssertGreaterThanOrEqual(b.width, 9.0,
-                                                "day \(day) building \(i): a spiked roof must be wide enough for the clearances")
-                    XCTAssertGreaterThanOrEqual(range.lowerBound - b.startX, 2.5)
-                    XCTAssertGreaterThanOrEqual(b.endX - range.upperBound, 2.5)
-                }
+    func testRooftopCoyoteWindow() {
+        // Walk off a ledge: a press inside the 0.10 s coyote
+        // window still jumps; after it, the press does nothing.
+        func jumped(delayTicks: Int) -> Bool {
+            let engine = rooftopEngine(rooftopStage(ground: (0, 14),
+                                                    placements: [("S", 3, 2), ("F", 36, 2)]))
+            var fellAt: Int? = nil
+            var didJump = false
+            rooftopTick(engine, 200) { t, e in
+                if fellAt == nil, !e.grounded { fellAt = t - 1 }
+                if e.vy > 15 { didJump = true }
+                return rooftopSprint(jump: fellAt.map { t == $0 + delayTicks } ?? false)
             }
-            // Coins live strictly over gaps (never over a roof
-            // or a stair tread).
-            for coin in course.coins {
-                XCTAssertNil(course.building(atX: coin.x),
-                             "coin at \(coin.x) should hang over a gap")
-                XCTAssertNil(course.step(atX: coin.x),
-                             "coin at \(coin.x) should hang over a gap, not a tread")
+            return didJump
+        }
+        XCTAssertTrue(jumped(delayTicks: 3), "a press 3 ticks after the edge must still jump")
+        XCTAssertTrue(jumped(delayTicks: 5), "a press 5 ticks after the edge must still jump")
+        XCTAssertFalse(jumped(delayTicks: 10), "a press 10 ticks after the edge is past the window")
+        XCTAssertFalse(jumped(delayTicks: 14), "a press 14 ticks after the edge is past the window")
+    }
+
+    func testRooftopJumpBufferWindow() {
+        // Press jump just before landing: inside the 0.10 s
+        // buffer the landing re-jumps (as a cut hop — the
+        // signal is leaving the ground again, upward).
+        func rejumped(pressEarlyTicks: Int) -> Bool {
+            let stage = rooftopStage(placements: [("S", 3, 2), ("F", 36, 2)])
+            let probe = rooftopEngine(stage)
+            var landTick: Int? = nil
+            var airborne = false
+            rooftopTick(probe, 200) { t, e in
+                if !e.grounded { airborne = true }
+                else if airborne, landTick == nil { landTick = t - 1 }
+                return rooftopSprint(jump: (3..<33).contains(t))
             }
-        }
-    }
-
-    func testRooftopBuildingKindsDeterministicAndVaried() {
-        // Kind assignment is part of the course value: the same
-        // seed regenerates the identical kinds, and across a
-        // sample of courses every one of the five kinds appears.
-        var kinds = Set<RooftopBuildingKind>()
-        for day in stride(from: 20000, to: 20060, by: 1) {
-            let a = RooftopCourseGenerator.course(dayNumber: day)
-            let b = RooftopCourseGenerator.course(dayNumber: day)
-            XCTAssertEqual(a.buildings.map { $0.kind }, b.buildings.map { $0.kind },
-                           "day \(day): kinds must be deterministic per seed")
-            kinds.formUnion(a.buildings.map { $0.kind })
-        }
-        for level in 1...15 {
-            kinds.formUnion(RooftopCourseGenerator.course(level: level).buildings.map { $0.kind })
-        }
-        XCTAssertEqual(kinds, [.plain, .waterTower, .antenna, .acUnit, .billboard],
-                       "all five building kinds must appear across the sample")
-    }
-
-    func testRooftopRoofLengthsSpanShortAndLong() {
-        // The v2 bands: short roofs (5.0...8.0) and long roofs
-        // (17.0...22.0) must both actually occur alongside the
-        // classic band, and nothing may fall outside 5.0...22.0.
-        var minWidth = Double.greatestFiniteMagnitude
-        var maxWidth = 0.0
-        for day in stride(from: 20000, to: 20060, by: 1) {
-            for b in RooftopCourseGenerator.course(dayNumber: day).buildings {
-                minWidth = min(minWidth, b.width)
-                maxWidth = max(maxWidth, b.width)
+            guard let land = landTick else { return false }
+            let engine = rooftopEngine(stage)
+            var did = false
+            rooftopTick(engine, 200) { t, e in
+                if land < t, t <= land + 4, !e.grounded, e.vy > 3 { did = true }
+                return rooftopSprint(jump: (3..<33).contains(t) || t == land - pressEarlyTicks)
             }
+            return did
         }
-        for level in 1...15 {
-            for b in RooftopCourseGenerator.course(level: level).buildings {
-                minWidth = min(minWidth, b.width)
-                maxWidth = max(maxWidth, b.width)
+        XCTAssertTrue(rejumped(pressEarlyTicks: 3), "a press 3 ticks before landing must re-jump")
+        XCTAssertFalse(rejumped(pressEarlyTicks: 9), "a press 9 ticks before landing is past the buffer")
+    }
+
+    func testRooftopStompVersusSideHit() {
+        // Stomp: the pigeon patrols a 1-wide pit under a high
+        // roof; the runner sprints off the roof, slides down
+        // the pit wall and lands on it. Geometry, not timing,
+        // decides — the pigeon cannot leave the pit.
+        var placements: [(Character, Int, Int)] = [("S", 3, 5), ("P", 20, 2), ("F", 36, 2)]
+        for c in 0...19 { for r in 2...4 { placements.append(("#", c, r)) } }
+        for r in 2...4 { placements.append(("#", 21, r)) }
+        let pit = rooftopEngine(rooftopStage(placements: placements))
+        rooftopTick(pit, 300) { _, _ in rooftopSprint() }
+        XCTAssertFalse(pit.enemies[0].alive, "the fall onto the pigeon must stomp it")
+        XCTAssertEqual(pit.score, 200, "a stomp pays 200")
+        XCTAssertEqual(pit.lives, 3, "a stomp costs nothing")
+
+        // Side hit: run into the same pigeon on flat ground
+        // as Small — that costs a life.
+        let flat = rooftopEngine(rooftopStage(placements: [("S", 3, 2), ("P", 14, 2), ("F", 36, 2)]))
+        rooftopTick(flat, 240) { _, _ in rooftopSprint() }
+        XCTAssertEqual(flat.lives, 2, "side contact as Small costs a life")
+    }
+
+    func testRooftopCoinToLifeConversion() {
+        var placements: [(Character, Int, Int)] = [("S", 2, 2), ("F", 126, 2)]
+        for c in 5...109 { placements.append(("o", c, 3)) }
+        let engine = rooftopEngine(rooftopStage(width: 130, placements: placements))
+        rooftopTick(engine, 1500) { _, _ in rooftopSprint() }
+        XCTAssertGreaterThanOrEqual(engine.coins, 100, "the row holds 105 coins")
+        XCTAssertEqual(engine.lives, 4, "the 100th coin adds a life")
+        XCTAssertGreaterThanOrEqual(engine.score, 100 * 100, "every coin pays 100")
+    }
+
+    func testRooftopTimerAndLivesFlow() {
+        let engine = rooftopEngine(rooftopStage(placements: [("S", 3, 2), ("F", 36, 2)]),
+                                   timeLimit: 1)
+        var captured: RooftopRun? = nil
+        engine.onFinish = { captured = $0 }
+        rooftopTick(engine, 400) { _, _ in RooftopInput() }
+        XCTAssertTrue(engine.finished)
+        XCTAssertEqual(engine.endCause, "time", "three countdown expiries end the run as time")
+        XCTAssertEqual(engine.lives, 0)
+        XCTAssertEqual(captured?.endCause, "time")
+        XCTAssertEqual(captured?.won, false)
+    }
+
+    func testRooftopBlockHits() {
+        // ? pays a coin and goes used; * releases a power-up
+        // (collect it to turn Super); a loose-tile brick at
+        // head height for the tall form breaks for +50.
+        let engine = rooftopEngine(rooftopStage(width: 44, placements: [
+            ("S", 3, 2), ("?", 6, 3), ("*", 12, 3), ("B", 20, 4), ("F", 40, 2)]))
+        var bumpedCoin = false, bumpedPower = false, brokeBrick = false
+        rooftopTick(engine, 900) { _, e in
+            var input = rooftopSprint()
+            if !bumpedCoin {
+                input.jump = e.grounded && e.x >= 5.2
+                if e.coins == 1 { bumpedCoin = true }
+            } else if !bumpedPower {
+                input.jump = e.grounded && e.x >= 11.2
+                if e.item != nil { bumpedPower = true }
+            } else if e.power == .small {
+                input.jump = false   // chase the power-up on foot
+            } else if !brokeBrick {
+                input.jump = e.grounded && e.x >= 19.2
+                if e.map.tile(20, 4) == "." { brokeBrick = true }
+            } else {
+                input.right = false
+                input.sprint = false
             }
+            return input
         }
-        XCTAssertLessThanOrEqual(minWidth, 8.0, "short roofs must occur (min seen \(minWidth))")
-        XCTAssertGreaterThanOrEqual(minWidth, 5.0)
-        XCTAssertGreaterThanOrEqual(maxWidth, 17.0, "long roofs must occur (max seen \(maxWidth))")
-        XCTAssertLessThanOrEqual(maxWidth, 22.0)
+        XCTAssertTrue(bumpedCoin, "the ? crate must bump")
+        XCTAssertTrue(bumpedPower, "the * crate must bump")
+        XCTAssertTrue(brokeBrick, "the brick must break in Super form")
+        XCTAssertEqual(engine.coins, 1)
+        XCTAssertEqual(engine.power, .superForm)
+        XCTAssertEqual(engine.score, 100 + 500 + 50, "coin 100 + power-up 500 + brick 50")
+        XCTAssertEqual(engine.map.tile(6, 3), "u", "a bumped crate is spent")
+        XCTAssertEqual(engine.map.tile(12, 3), "u")
+        XCTAssertEqual(engine.map.tile(20, 4), ".", "a broken brick is gone")
     }
 
-    func testRooftopStairsChainBeyondTheSingleStepCap() {
-        // Across the bank + a date sample: stair runs exist,
-        // and at least one chains a TOTAL rise beyond the
-        // classic 1.5 m single-step cap — the whole point of
-        // stairs — while (per the transition assertions in the
-        // invariants tests) every individual rise stays capped.
-        var stairRuns = 0
-        var bestTotal = 0.0
-        func scan(_ course: RooftopCourse) {
-            for i in 1..<course.buildings.count {
-                let prev = course.buildings[i - 1]
-                let b = course.buildings[i]
-                let treads = course.steps.filter { $0.startX >= prev.endX && $0.endX <= b.startX }
-                if !treads.isEmpty {
-                    stairRuns += 1
-                    bestTotal = max(bestTotal, abs(b.roofY - prev.roofY))
-                }
+    func testRooftopGoalAndTimeBonus() {
+        let engine = rooftopEngine(rooftopStage(width: 30, placements: [("S", 3, 2), ("F", 26, 2)]),
+                                   timeLimit: 200)
+        var captured: RooftopRun? = nil
+        engine.onFinish = { captured = $0 }
+        rooftopTick(engine, 600) { _, _ in rooftopSprint() }
+        XCTAssertTrue(engine.finished)
+        XCTAssertEqual(engine.endCause, "goal")
+        XCTAssertEqual(engine.score, Int(engine.timeLeft) * 10,
+                       "the goal banks 10 points per second left")
+        XCTAssertGreaterThan(engine.score, 0)
+        XCTAssertEqual(captured?.goalReached, true)
+        XCTAssertEqual(captured?.won, true)
+        XCTAssertEqual(captured?.score, engine.score)
+    }
+
+    func testRooftopProjectileState() {
+        // Two power crates climb Small -> Super -> Bolt; in
+        // Bolt the FIRE button throws a bolt that kills the
+        // pigeon down the roof (+200).
+        let engine = rooftopEngine(rooftopStage(width: 60, placements: [
+            ("S", 3, 2), ("*", 6, 3), ("*", 12, 4), ("P", 24, 2), ("F", 56, 2)]))
+        var bumpedFirst = false, bumpedSecond = false, fired = false, sawBolt = false
+        rooftopTick(engine, 1200) { _, e in
+            var input = rooftopSprint()
+            if !bumpedFirst {
+                input.jump = e.grounded && e.x >= 5.2
+                if e.item != nil { bumpedFirst = true }
+            } else if e.power == .small {
+                input.jump = false   // chase the first power-up
+            } else if !bumpedSecond {
+                input.jump = e.grounded && e.x >= 11.2
+                if e.item != nil { bumpedSecond = true }
+            } else if e.power == .superForm {
+                input.jump = false   // chase the second power-up
+            } else if !fired {
+                input.right = false
+                input.sprint = false
+                input.fire = true
+                fired = true
+            } else {
+                input.right = false
+                input.sprint = false
             }
+            if !e.projectiles.isEmpty { sawBolt = true }
+            return input
         }
-        for level in 1...15 { scan(RooftopCourseGenerator.course(level: level)) }
-        for day in stride(from: 20000, to: 20060, by: 1) {
-            scan(RooftopCourseGenerator.course(dayNumber: day))
-        }
-        XCTAssertGreaterThan(stairRuns, 0, "stair runs must occur across the sample")
-        XCTAssertGreaterThan(bestTotal, 1.5,
-                             "some stair run must chain past the 1.5 m single-step cap (best total \(bestTotal))")
-    }
-
-    func testRooftopDoubleJumpCarriesTheWidestGap() {
-        // The physics promise the generator relies on: a double
-        // jump at run speed carries farther than the widest gap
-        // even landing on a roof 1.5 m higher.
-        let v1 = RooftopPhysics.jumpVelocity, v2 = RooftopPhysics.doubleJumpVelocity
-        let g = -RooftopPhysics.gravity
-        // Time to apex of jump 1, then double jump at apex; solve
-        // the fall to (roof step) 1.5 m above the take-off roof.
-        let tApex = v1 / g
-        let apexHeight = v1 * tApex - 0.5 * g * tApex * tApex
-        // From the apex with v2: height above take-off over time
-        // is apex + v2 t - g/2 t^2; find t where it returns to 1.5.
-        let target = 1.5 - apexHeight
-        let disc = v2 * v2 - 2 * g * target
-        XCTAssertGreaterThan(disc, 0)
-        let tFall = (v2 + disc.squareRoot()) / g
-        let carry = RooftopPhysics.runSpeed * (tApex + tFall)
-        XCTAssertGreaterThan(carry, 5.4 + 2.0, "double jump must clear the widest gap with margin")
-    }
-
-    func testRooftopScoreFormula() {
-        XCTAssertEqual(RooftopScoring.score(distanceMetres: 100.9, dots: 0), 100)
-        XCTAssertEqual(RooftopScoring.score(distanceMetres: 100.9, dots: 4), 200)
-        XCTAssertEqual(RooftopScoring.score(distanceMetres: -5, dots: 0), 0)
+        XCTAssertTrue(bumpedFirst && bumpedSecond, "both power crates must bump")
+        XCTAssertTrue(sawBolt, "Bolt form must throw a projectile on FIRE")
+        XCTAssertFalse(engine.enemies[0].alive, "the bolt must kill the pigeon")
+        XCTAssertEqual(engine.score, 500 + 500 + 200, "two power-ups and a bolt kill")
     }
 
     // MARK: - Stack Tower: trim / perfect / miss

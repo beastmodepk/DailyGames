@@ -4,11 +4,12 @@ import XCTest
 /// Level banks (2026-12-04, the user's order: 10-15 levels
 /// saved up per Arcade game, a NEW one dealt every play instead
 /// of the same one always). These tests pin the bank specs, the
-/// generation determinism, the STRICT course invariants (the
-/// ulp-clamp regression), and the dealing rotation. The
-/// exhaustive randomised coverage lives in the three Python
-/// stress beds (each carries a level-bank section); these pin
-/// the same maths at the unit level in CI.
+/// generation determinism, the Rooftop stage-data invariants
+/// (the platformer rebuild retired the seeded course generator
+/// — stages are authored tile data now), and the dealing
+/// rotation. The exhaustive randomised coverage lives in the
+/// three Python stress beds (each carries a level-bank
+/// section); these pin the same maths at the unit level in CI.
 final class ArcadeLevelsTests: XCTestCase {
 
     // MARK: - Bank shape
@@ -48,31 +49,22 @@ final class ArcadeLevelsTests: XCTestCase {
                        SevenSkiesGenerator.specialTiers.sorted())
     }
 
-    func testRooftopLevelSpecsStayInProvenEnvelope() {
-        var prev = ArcadeLevels.rooftopLevel(1)
+    func testRooftopLevelSpecsBandThemesAndCountdown() {
+        // The platformer rebuild: a level spec is now just its
+        // theme band (five stages per theme) and its countdown
+        // (150 + 6 s per level — longer stages earn more time).
         for level in 1...15 {
             let spec = ArcadeLevels.rooftopLevel(level)
-            XCTAssertLessThanOrEqual(spec.gapRoll, RooftopCourseGenerator.classicGapRoll)
-            XCTAssertLessThanOrEqual(spec.stepHalf, RooftopCourseGenerator.classicStepHalf)
-            XCTAssertLessThanOrEqual(spec.spikeThreshold, RooftopCourseGenerator.classicSpikeThreshold)
-            XCTAssertLessThanOrEqual(spec.stairThreshold, RooftopCourseGenerator.classicStairThreshold)
-            XCTAssertGreaterThanOrEqual(spec.gapRoll, prev.gapRoll)
-            XCTAssertGreaterThanOrEqual(spec.stepHalf, prev.stepHalf)
-            XCTAssertGreaterThanOrEqual(spec.spikeThreshold, prev.spikeThreshold)
-            XCTAssertGreaterThanOrEqual(spec.stairThreshold, prev.stairThreshold)
-            prev = spec
+            XCTAssertEqual(spec.level, level)
+            XCTAssertEqual(spec.timeLimit, 150 + 6 * level, "level \(level): countdown")
+            let want: RooftopTheme = level <= 5 ? .heights : (level <= 10 ? .caverns : .storm)
+            XCTAssertEqual(spec.theme, want, "level \(level): theme band")
         }
-        let top = ArcadeLevels.rooftopLevel(15)
-        XCTAssertEqual(top.gapRoll, RooftopCourseGenerator.classicGapRoll)
-        XCTAssertEqual(top.stepHalf, RooftopCourseGenerator.classicStepHalf)
-        XCTAssertEqual(top.spikeThreshold, RooftopCourseGenerator.classicSpikeThreshold)
-        XCTAssertEqual(top.stairThreshold, RooftopCourseGenerator.classicStairThreshold)
-        // Level 1 stays welcoming: the gentlest stair rate.
-        XCTAssertEqual(ArcadeLevels.rooftopLevel(1).stairThreshold, 1)
-        // Every tread rise cap sits under even level 1's step
-        // cap — the chained-rise proof covers every level.
-        XCTAssertLessThanOrEqual(RooftopCourseGenerator.maxStairRise,
-                                 Double(ArcadeLevels.rooftopLevel(1).stepHalf) / 10.0)
+        XCTAssertEqual(ArcadeLevels.rooftopLevel(1).theme.displayName, "Rooftop Heights")
+        XCTAssertEqual(ArcadeLevels.rooftopLevel(8).theme.displayName, "Skyline Caverns")
+        XCTAssertEqual(ArcadeLevels.rooftopLevel(15).theme.displayName, "Penthouse Storm")
+        XCTAssertLessThan(ArcadeLevels.rooftopLevel(1).timeLimit,
+                          ArcadeLevels.rooftopLevel(15).timeLimit)
     }
 
     func testStackTowerLevelOneIsTheOriginalConfig() {
@@ -120,111 +112,44 @@ final class ArcadeLevelsTests: XCTestCase {
         XCTAssertEqual(encodings.count, 15, "the 15 level skies must be distinct")
     }
 
-    func testRooftopLevelCoursesDeterministicAndDistinct() {
-        var courses: [RooftopCourse] = []
+    func testRooftopLevelDataDeterministicAndDistinct() {
+        var encodings = Set<String>()
         for level in 1...15 {
-            let a = RooftopCourseGenerator.course(level: level)
-            XCTAssertEqual(a, RooftopCourseGenerator.course(level: level),
-                           "level \(level) course must be deterministic")
-            XCTAssertFalse(courses.contains(a), "level \(level) duplicates an earlier course")
-            courses.append(a)
+            let a = RooftopLevels.map(level: level)
+            let b = RooftopLevels.map(level: level)
+            XCTAssertEqual(a.tiles, b.tiles, "level \(level) data must parse deterministically")
+            encodings.insert(RooftopLevels.all[level - 1].joined(separator: "\n"))
         }
+        XCTAssertEqual(encodings.count, 15, "the 15 stages must be distinct")
     }
 
-    // MARK: - STRICT course invariants (the ulp-clamp regression)
+    // MARK: - Rooftop level data invariants
     //
-    // CI on the universes push (8603d7d) failed
-    // testRooftopCourseInvariants on derived gaps of
-    // 5.400000000000006 and 2.999999999999943 — Doubles
-    // subtracted an ulp outside the generated range. The
-    // generator now clamps the derived values itself, so the
-    // invariants below are asserted EXACTLY (closed ranges, no
-    // tolerance) over the CI-implicated date sample AND all 15
-    // level courses.
+    // The platformer rebuild (2026-12-04) retired the seeded
+    // course generator — and with it the ulp-clamp regression
+    // this section used to pin: stages are authored tile data
+    // now, so the invariants are DATA invariants (exactly one
+    // spawn and one flagpole per stage, both standing on solid
+    // ground, real content in every stage). Completability is
+    // proven separately by the stress bed's bot, which plays
+    // every shipped stage through the real physics
+    // (validation/stress_rooftop_runner.py, section A).
 
-    private func assertStrictInvariants(_ course: RooftopCourse,
-                                        maxGap: Double, maxStep: Double,
-                                        _ label: String) {
-        XCTAssertEqual(course.buildings.count, RooftopCourseGenerator.buildingCount, label)
-        let start = course.buildings[0]
-        XCTAssertEqual(start.startX, 0, label)
-        XCTAssertNil(start.spikeOffset, "\(label): building 0 must be a safe start")
-        for i in 1..<course.buildings.count {
-            let prev = course.buildings[i - 1]
-            let b = course.buildings[i]
-            XCTAssertTrue((5.0...22.0).contains(b.width),
-                          "\(label) building \(i): width \(b.width) outside the v2 bands")
-            // The transition contract, EXACT (the generator
-            // clamps every segment itself): a plain transition
-            // is one in-range gap + one in-cap step; a stair
-            // transition is two in-range gaps around 2...3
-            // contiguous treads, every chained rise within the
-            // tread cap. A roof difference beyond maxStep is
-            // legal ONLY across a stair run.
-            let treads = course.steps.filter { $0.startX >= prev.endX && $0.endX <= b.startX }
-            if treads.isEmpty {
-                let gap = b.startX - prev.endX
-                XCTAssertTrue((3.0...maxGap).contains(gap),
-                              "\(label) building \(i): derived gap \(gap) outside [3.0, \(maxGap)]")
-                XCTAssertLessThanOrEqual(abs(b.roofY - prev.roofY), maxStep,
-                                         "\(label) building \(i): derived roof step")
-            } else {
-                XCTAssertTrue((2...3).contains(treads.count),
-                              "\(label) building \(i): stair tread count \(treads.count)")
-                XCTAssertTrue((3.0...maxGap).contains(treads[0].startX - prev.endX),
-                              "\(label) building \(i): stair entry gap")
-                XCTAssertTrue((3.0...maxGap).contains(b.startX - treads[treads.count - 1].endX),
-                              "\(label) building \(i): stair exit gap")
-                var chainRoof = prev.roofY
-                for (j, tread) in treads.enumerated() {
-                    if j > 0 {
-                        XCTAssertEqual(tread.startX, treads[j - 1].endX,
-                                       "\(label) building \(i): treads must be contiguous (derived gap exactly 0)")
-                    }
-                    XCTAssertTrue((2.2...3.0).contains(tread.width),
-                                  "\(label) building \(i): tread width \(tread.width)")
-                    XCTAssertLessThanOrEqual(abs(tread.roofY - chainRoof),
-                                             RooftopCourseGenerator.maxStairRise,
-                                             "\(label) building \(i): tread rise")
-                    chainRoof = tread.roofY
-                }
-                XCTAssertLessThanOrEqual(abs(b.roofY - chainRoof),
-                                         RooftopCourseGenerator.maxStairRise,
-                                         "\(label) building \(i): exit rise off the last tread")
-            }
-            if let range = b.spikeRange {
-                XCTAssertGreaterThanOrEqual(b.width, 9.0,
-                                            "\(label) building \(i): spiked roof width")
-                XCTAssertGreaterThanOrEqual(range.lowerBound - b.startX, 2.5,
-                                            "\(label) building \(i): spike left clearance")
-                XCTAssertGreaterThanOrEqual(b.endX - range.upperBound, 2.5,
-                                            "\(label) building \(i): spike right clearance")
-            }
-        }
-        for coin in course.coins {
-            XCTAssertNil(course.building(atX: coin.x),
-                         "\(label): coin \(coin.index) floats over a roof")
-            XCTAssertNil(course.step(atX: coin.x),
-                         "\(label): coin \(coin.index) floats over a tread")
-        }
-    }
-
-    func testRooftopDateCoursesSatisfyStrictInvariants() {
-        // The same day sample NewGamesTests uses — the range in
-        // which CI caught the epsilon failures.
-        for day in stride(from: 19900, to: 20100, by: 7) {
-            assertStrictInvariants(RooftopCourseGenerator.course(dayNumber: day),
-                                   maxGap: 5.4, maxStep: 1.5, "day \(day)")
-        }
-    }
-
-    func testRooftopLevelCoursesSatisfyStrictInvariants() {
+    func testRooftopLevelsSatisfyDataInvariants() {
         for level in 1...15 {
-            let spec = ArcadeLevels.rooftopLevel(level)
-            assertStrictInvariants(RooftopCourseGenerator.course(level: level),
-                                   maxGap: Double(30 + spec.gapRoll - 1) / 10.0,
-                                   maxStep: Double(spec.stepHalf) / 10.0,
-                                   "level \(level)")
+            let rows = RooftopLevels.all[level - 1]
+            XCTAssertEqual(rows.count, 12, "level \(level): 12 rows")
+            let flat = rows.joined()
+            XCTAssertEqual(flat.filter { $0 == "S" }.count, 1, "level \(level): exactly one spawn")
+            XCTAssertEqual(flat.filter { $0 == "F" }.count, 1, "level \(level): exactly one flagpole")
+            let map = RooftopLevels.map(level: level)
+            XCTAssertTrue(map.isSolid(map.spawnCol, map.spawnRow - 1),
+                          "level \(level): the spawn stands on solid ground")
+            let flagRow = rows.count - 1 - rows.firstIndex { $0.contains("F") }!
+            XCTAssertTrue(map.isSolid(map.flagCol, flagRow - 1),
+                          "level \(level): the flagpole stands on solid ground")
+            XCTAssertFalse(map.enemySpawns.isEmpty, "level \(level): needs enemies")
+            XCTAssertGreaterThanOrEqual(map.coinCells.count, 5, "level \(level): needs coins")
         }
     }
 
@@ -393,9 +318,9 @@ final class ArcadeLevelsTests: XCTestCase {
         let baseline = RooftopRunnerProgress.personalBest()
         let date = attemptsDate(4)
         XCTAssertNil(RooftopRunnerProgress.load(date: date))
-        let low = RooftopRun(distanceMetres: 100, dots: 0, endCause: "fall")    // 100 pts
-        let high = RooftopRun(distanceMetres: 200, dots: 2, endCause: "spike")  // 250 pts
-        let mid = RooftopRun(distanceMetres: 150, dots: 0, endCause: "fall")    // 150 pts
+        let low = RooftopRun(score: 100, coins: 1, goalReached: false, endCause: "lives")
+        let high = RooftopRun(score: 250, coins: 3, goalReached: true, endCause: "goal")
+        let mid = RooftopRun(score: 150, coins: 2, goalReached: false, endCause: "time")
         XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .rooftopRunner, date: date, hasRecord: false), 1)
         XCTAssertEqual(RooftopRunnerProgress.record(low, date: date, attempt: 1),
                        .recorded(attempt: 1, setDailyBest: false))
