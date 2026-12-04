@@ -1765,7 +1765,9 @@ check("New games wiring: opt-in cases default OFF, tabs gated on enablement, dee
 # shuffled-block rotation (no repeat until all 15 are dealt,
 # fresh shuffle on exhaustion); each game sources its layout
 # from the dealt level, draws the next on EVERY completed play,
-# and shows LEVEL n in its HUD. Rooftop's stages are authored
+# and shows LEVEL n (Seven Skies + Rooftop in their HUDs;
+# Stack Tower on its briefing stat chips since its redesign).
+# Rooftop's stages are authored
 # tile data on this same rotation (the platformer rebuild
 # retired its seeded generator and the ULP clamp with it — the
 # data-invariant unit tests + the stress bed's bot are the
@@ -1776,7 +1778,7 @@ arcade_src = open(os.path.join(ROOT, "DailyGames", "ArcadeLevels.swift")).read()
     if os.path.exists(os.path.join(ROOT, "DailyGames", "ArcadeLevels.swift")) else ""
 arcade_tests_src = open(os.path.join(ROOT, "DailyGamesTests", "ArcadeLevelsTests.swift")).read() \
     if os.path.exists(os.path.join(ROOT, "DailyGamesTests", "ArcadeLevelsTests.swift")) else ""
-check("Arcade level banks: 15 ramped levels per game + per-account shuffled-block rotation in ArcadeLevels.swift; all three games deal per play and show LEVEL in the HUD; Rooftop stages are authored tile data on the same rotation (its spec is theme band + countdown formula; the retired generator's ULP-clamp pins are gone with the generator); Stack Tower logic takes a level Config",
+check("Arcade level banks: 15 ramped levels per game + per-account shuffled-block rotation in ArcadeLevels.swift; all three games deal per play and show LEVEL (Seven Skies + Rooftop in their HUD chips; Stack Tower on its briefing stat chips since the redesign replaced its chip HUD with the big floor count — see the Stack Tower redesign check); Rooftop stages are authored tile data on the same rotation (its spec is theme band + countdown formula; the retired generator's ULP-clamp pins are gone with the generator); Stack Tower logic takes a level Config",
       "static let levelCount = 15" in arcade_src
       and "struct ArcadeLevelRotation" in arcade_src
       and "enum ArcadeLevelStore" in arcade_src
@@ -1791,7 +1793,7 @@ check("Arcade level banks: 15 ramped levels per game + per-account shuffled-bloc
       and 'hudChip("LEVEL \\(level)")' in runner_src
       and "struct Config: Equatable" in tower_src
       and "ArcadeLevelStore.drawNext(for: .stackTower)" in tower_src
-      and 'hudChip("LEVEL \\(activeLevel)")' in tower_src
+      and 'statChip("LEVEL", "\\(dealtLevel)")' in tower_src
       and "func testRotationDealsEveryLevelOncePerBlock" in arcade_tests_src
       and "func testRooftopLevelsSatisfyDataInvariants" in arcade_tests_src
       and "func testRooftopLevelDataDeterministicAndDistinct" in arcade_tests_src
@@ -1930,6 +1932,30 @@ check("Stack Tower BRIEFING (the user's order, 2026-12-04): the game opens on a 
       and "@State private var phase: Phase = .ready" in tower_src
       and "phase = .ready" in tower_src
       and tower_src.count("startRun()") == 3,
+      "")
+check("Stack Tower REDESIGN (the user's approved preview, 2026-12-04 — 'make the stack game a little less fast and make it better UI'): SLOWER BLOCK — the effective sweep speed is the raw curve x 0.7 at every level and floor (StackTowerLogic.speedScale, applied in BOTH speed computations — the static curve and Config.speed — with the raw 3.0 cap scaled too; the bank still deals the raw curve and difficulty still rises via narrower starts; unit test pins the scaled curve at levels 1/8/15, the stress bed's speed mirror asserts the same); IN-GAME UI — the corner-chip HUD is GONE (no hudChip in the source): a big centred floor count (52pt mono) with its FLOORS label, the PERFECT xN streak pill under it while a streak lives (perfectStreak state, +1 on perfect, reset on a trim), the transient feedback word (PERFECT! / GOOD) flashed above the moving block, dotted guide lines (dash [2, 4]) on the BASE block's edges marking the stack zone, and the WIDTH readout (WIDTH n in sixteenths of the starting width, logic.widthUnits / widthFraction) with its shrinking bar over the DROP button; BRIEFING — the best / level / play lines are the dotted stat-chip row (BEST n FLOORS / LEVEL n / PLAY n OF 3) with the exhausted day's COME BACK TOMORROW status kept under it; briefing-first, tap-anywhere, the hard cap and the rotation are untouched (their own checks above)",
+      "static let speedScale = 0.7" in tower_src
+      and "speedScale * min(baseSpeed" in tower_src
+      and "StackTowerLogic.speedScale" in tower_src
+      and 'Text("\\(logic.floors)")' in tower_src
+      and ".system(size: 52" in tower_src
+      and '"PERFECT ×\\(perfectStreak)"' in tower_src
+      and "@State private var perfectStreak = 0" in tower_src
+      and "perfectStreak += 1" in tower_src
+      and 'feedbackWord = "PERFECT!"' in tower_src
+      and 'feedbackWord = "GOOD"' in tower_src
+      and "dash: [2, 4]" in tower_src
+      and "logic.tower[0]" in tower_src
+      and '"WIDTH \\(logic.widthUnits)"' in tower_src
+      and "var widthFraction" in tower_src
+      and "var widthUnits" in tower_src
+      and 'statChip("BEST", "\\(personalBest) FLOORS")' in tower_src
+      and 'statChip("LEVEL", "\\(dealtLevel)")' in tower_src
+      and 'statChip("PLAY"' in tower_src
+      and "briefingStatChips" in _tower_briefing
+      and "hudChip" not in tower_src
+      and "func testStackTowerSpeedsAreScaledByTheRedesignFactor" in arcade_tests_src
+      and "func testStackTowerWidthReadoutInSixteenths" in newtests_src,
       "")
 _privacy_path = os.path.join(ROOT, "DailyGames", "PrivacyInfo.xcprivacy")
 _privacy = plistlib.load(open(_privacy_path, "rb")) if os.path.exists(_privacy_path) else {}
