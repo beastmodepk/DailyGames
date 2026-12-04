@@ -1553,10 +1553,11 @@ check("Dot Matrix theme: AppTheme tokens — true black #0B0B0B, the one red #E5
 check("Dot Matrix scheme: the app pins the dark colour scheme (ContentView + onboarding roots) — the approved design is a dark design",
       content_src.count(".preferredColorScheme(.dark)") >= 2,
       "")
-check("Dot Matrix pager: the date pager is a slim DOTTED PILL (dotted capsule surface, centred, red chevrons INSIDE it — no separate back circle exists anywhere in ContentView) — its measured top position is still proven by the layout tests",
+check("Dot Matrix pager: the date pager is a slim DOTTED PILL (dotted capsule surface, centred, red chevrons INSIDE it — no separate back circle exists anywhere in ContentView) — its measured top position is still proven by the layout tests; AND all three pager buttons are pinned .buttonStyle(.plain) (2026-12-04 recurrence fix: they were the last default-styled buttons in the shell, and iOS 26's default style hands an image-only button a glass platter that broke out as the stray circle at the pager's left on device — no platter, no circle)",
       "dottedSurface(cornerRadius: 999)" in content_src
       and "foregroundStyle(AppTheme.red)" in content_src.split("struct DatePagerView")[1].split("struct FreeGamesCountdownView")[0]
-      and "Spacer(minLength: 0)" in content_src.split("struct DatePagerView")[1].split("struct FreeGamesCountdownView")[0],
+      and "Spacer(minLength: 0)" in content_src.split("struct DatePagerView")[1].split("struct FreeGamesCountdownView")[0]
+      and content_src.split("struct DatePagerView")[1].split("struct FreeGamesCountdownView")[0].count(".buttonStyle(.plain)") >= 3,
       "")
 check("Dot Matrix surfaces: the flat red style carries every game's own primary actions (lock-ins, shares, purchases, take-off) — no .borderedProminent and NO gradient button/gradient tokens left in the app sources",
       ".buttonStyle(.borderedProminent)" not in all_src

@@ -882,7 +882,22 @@ private struct WindowSafeAreaProbe: UIViewRepresentable {
 /// Build 511 glass pill rendered its previous-day chevron as a
 /// stray circle at its left on device; the chevrons live INSIDE
 /// this pill, and the hand-rolled dotted surface has no glass
-/// chrome to break out). Its TOP EDGE is unchanged (the layout
+/// chrome to break out).
+///
+/// RECURRENCE + THE REAL FIX (2026-12-04, user screenshot from
+/// the Universes build): the stray circle CAME BACK — a dark
+/// glass disc with a white chevron, floating at the pager's
+/// left on game screens, sometimes. The dotted surface was
+/// never the vector: the pill's three buttons were the last
+/// buttons in the shell chrome still on the DEFAULT button
+/// style (every other shell button — menu rows, MENU pill,
+/// hub rows, switcher — is .plain), and on iOS 26 the default
+/// style gives an image-only button a system glass platter
+/// that can break out of its label and render as exactly that
+/// detached circle. All three pager buttons are now pinned to
+/// .buttonStyle(.plain): no platter exists, so no circle can
+/// break out — the chevrons are bare red glyphs inside the
+/// pill, by construction. Its TOP EDGE is unchanged (the layout
 /// tests measure it against the safe area exactly as before);
 /// only the clothes — and the width, fitted to the content —
 /// changed.
@@ -905,6 +920,7 @@ struct DatePagerView: View {
                         .foregroundStyle(AppTheme.red)
                         .frame(width: 40, height: 40)
                 }
+                .buttonStyle(.plain)
                 .disabled(!canGoBack)
                 .opacity(canGoBack ? 1 : 0.3)
                 .accessibilityLabel("Previous day")
@@ -931,6 +947,7 @@ struct DatePagerView: View {
                         Button("Back to today") {
                             selectedDate = GameCalendar.today
                         }
+                        .buttonStyle(.plain)
                         .font(AppTheme.mono(11, weight: .bold))
                         .foregroundStyle(AppTheme.red)
                     }
@@ -945,6 +962,7 @@ struct DatePagerView: View {
                         .foregroundStyle(AppTheme.red)
                         .frame(width: 40, height: 40)
                 }
+                .buttonStyle(.plain)
                 .disabled(isToday)
                 .opacity(isToday ? 0.3 : 1)
                 .accessibilityLabel("Next day")
