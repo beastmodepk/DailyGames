@@ -710,7 +710,7 @@ r6_src = open(os.path.join(ROOT, "DailyGames", "RareSixGame.swift")).read()
 check("Rare Six wiring: opt-in case (title, timed-game summary, OFF default), tab, deep link, widget status row, own progress keys, 6 prompts / 600 max",
       'case .rareSix: return "Rare Six"' in access_src
       and 'case .rareSix: return "6 prompts a day, 25 seconds each — rarer answers score more."' in access_src
-      and 'case .draftFive, .rareSix, .rareSeven, .oddOne, .twinTwo: return false' in access_src
+      and 'case .draftFive, .rareSix, .rareSeven, .oddOne, .twinTwo, .rooftopRunner, .stackTower: return false' in access_src
       and 'Label("Rare Six", systemImage: "text.badge.star")' in content_src
       and 'case "rareSix":' in content_src
       and 'id: "rareSix", title: "Rare Six"' in daily_src
@@ -984,8 +984,8 @@ check("Onboarding reminders merge: NO standalone reminders toggle on screen 2; t
       and "ReminderScheduler.requestPermissionThenSync()" in ob_src,
       "")
 ob_positions = [ob_src.index(f'title: "{t}"') for t in
-                ["Odd One", "Twin Two", "Word Trio", "Group Four", "Draft Five", "Rare Six", "Seven Skies"]]
-check("Onboarding picker (iOS): all seven games in the approved order — Odd One + Twin Two at the TOP, then Word Trio (pre-ticked), Group Four, Draft Five, Rare Six, Seven Skies; picks write the Profile enable settings, name saved on finish",
+                ["Odd One", "Twin Two", "Daily Word", "In Common", "Draft Five", "Rare Six", "Seven Skies", "Rooftop Runner", "Stack Tower"]]
+check("Onboarding picker (iOS): all NINE games grouped by universe (Universes, 2026-12-04) — WORD GAMES: Odd One + Twin Two at the TOP, then Daily Word (pre-ticked), In Common, Draft Five, Rare Six; ARCADE: Seven Skies, Rooftop Runner, Stack Tower; picks write the Profile enable settings, name saved on finish",
       ob_positions == sorted(ob_positions)
       and ".oddOne: false, .twinTwo: false" in ob_src
       and 'emoji: "🕵️", title: "Odd One"' in ob_src
@@ -1107,18 +1107,23 @@ check("Reminders merge: NO standalone reminders UI remains (no section, no toggl
       and "wordTrioReminderOn" not in acct_src and "groupFourReminderOn" not in acct_src
       and "Toggle" not in acct_src,
       "")
-check("Games list control: circle button per game (green + tick on, hollow off), bell indicator riding the same state, Word Trio locked on with its copy — inside the COLLAPSIBLE Games card (closed by default, Show/Hide), the old note line DELETED (confirmed Account layout, 2026-12-03)",
+check("Games list control: circle button per game (green + tick on, hollow off), bell indicator riding the same state, Daily Word locked on with its copy — inside the COLLAPSIBLE Games card (closed by default, Show/Hide), GROUPED BY UNIVERSE (Universes, 2026-12-04: WORD GAMES // then ARCADE // incl. Rooftop Runner + Stack Tower)",
       "gameCircle(on:" in acct_src and "bellIndicator(on:" in acct_src
       and '"bell.fill"' in acct_src and 'Image(systemName: "checkmark")' in acct_src
       and "Always playable — reminders included." in acct_src
       and "One switch does it all" not in acct_src
       and "@State private var gamesExpanded = false" in acct_src
       and 'Button(gamesExpanded ? "Hide" : "Show")' in acct_src
-      and "if game == .twinTwo" in acct_src
+      and 'MicroLabel(text: "Word Games //")' in acct_src
+      and 'MicroLabel(text: "Arcade //")' in acct_src
+      and acct_src.index('MicroLabel(text: "Word Games //")') < acct_src.index('MicroLabel(text: "Arcade //")')
+      and "optionalGameRow(.rooftopRunner)" in acct_src
+      and "optionalGameRow(.stackTower)" in acct_src
+      and 'Text("Daily Word")' in acct_src
       and ".disabled(locked)" in acct_src,
       "")
 check("Reminders merge: scheduling covers every game id, derived from enablement — the scheduler never consults the legacy ReminderSettings",
-      "case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven" in reminders_src
+      "case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven, rooftopRunner, stackTower" in reminders_src
       and "static var enabledReminderGames" in reminders_src
       and "ReminderSettings" not in scheduler_src
       and "isDraftFiveFinished" in reminders_src and "isRareSixFinished" in reminders_src
@@ -1128,7 +1133,11 @@ check("Reminders merge: scheduling covers every game id, derived from enablement
       and "GameAccess.isEnabled(.oddOne)" in reminders_src
       and "GameAccess.isEnabled(.twinTwo)" in reminders_src
       and "Draft Five is ready" in reminders_src and "Rare Six is ready" in reminders_src
-      and "Seven Skies is ready" in reminders_src,
+      and "Seven Skies is ready" in reminders_src
+      and "isRooftopRunnerFinished" in reminders_src and "isStackTowerFinished" in reminders_src
+      and "Rooftop Runner is ready" in reminders_src and "Stack Tower is ready" in reminders_src
+      and "GameAccess.isEnabled(.rooftopRunner)" in reminders_src
+      and "GameAccess.isEnabled(.stackTower)" in reminders_src,
       "")
 check("Reminders merge: enabling a game primes permission (Profile toggle path), disabling re-syncs; finishing Draft Five / Rare Six / Seven Skies cancels today's remaining reminders",
       "ReminderScheduler.requestPermissionThenSync()" in access_src
@@ -1149,12 +1158,14 @@ check("Reminders merge: enabling a game primes permission (Profile toggle path),
 # A row tap writes the same selectedTab a tab tap used to
 # write; deep links resolve through handleDeepLink as before.
 nav_block = content_src.split("private var navItems")[1].split("private func optionalGame")[0]
-check("Menu: nav items are Word Trio + enabled games + Account LAST; TabView kept with its selection binding",
-      "items.append(.account)" in nav_block
-      and nav_block.index("items.append(.account)") > nav_block.index("if gamePrefs.isEnabled(.rareSeven)")
+check("Menu (Universes, 2026-12-04): navigation is grouped — wordMenuItems (enabled word games, 1-7 order) + arcadeMenuItems (enabled arcade games); NO Account item exists in navigation any more (Account is a tab reached from Home/hubs); TabView kept with its selection binding",
+      "private var wordMenuItems" in content_src
+      and "private var arcadeMenuItems" in content_src
+      and "items.append(.account)" not in content_src
+      and "private var navItems: [Tab] { wordMenuItems + arcadeMenuItems }" in content_src
       and "TabView(selection: $selectedTab)" in content_src,
       "")
-check("Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scroll/wheel state, no fan geometry or fan views anywhere; the tab bar is hidden on every tab's root content (x6, the per-tab rule from the double-menu regression)",
+check("Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scroll/wheel state, no fan geometry or fan views anywhere; the tab bar is hidden on every tab's root content (x13 tabs since Universes — Home, 2 hubs, 9 games, Account — the per-tab rule from the double-menu regression)",
       "useWheel" not in content_src
       and "wheelPosition" not in content_src
       and "wheelBar" not in content_src
@@ -1164,7 +1175,7 @@ check("Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scrol
       and "fanSpots" not in content_src
       and "FanItemView" not in content_src
       and "fanOverlay" not in content_src
-      and content_src.count(".toolbar(.hidden, for: .tabBar)") == 8,
+      and content_src.count(".toolbar(.hidden, for: .tabBar)") == 13,
       "")
 check("Menu bar: the closed bar is a layout participant under the TabView — current game LEFT + MENU pill RIGHT, NO next-game chip; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+42)",
       "menuBar(safeBottom:" in content_src
@@ -1180,9 +1191,12 @@ check("Menu bar: FLUSH at the screen's bottom — the bar reports its real globa
       and ".padding(.bottom, safeBottom)" in content_src
       and "static func reportMenuBar(maxY: CGFloat)" in content_src,
       "")
-check("Menu sheet: rows come from navItems (enabled games 1-7 + Account), each row icon + mono name ONLY; the current game is highlighted; a row tap writes selectedTab and closes; a scrim tap closes with no change; any selection change closes an open sheet",
+check("Menu sheet (Universes, 2026-12-04): rows are the two UNIVERSE groups ONLY — wordMenuItems under WORD GAMES //, arcadeMenuItems under ARCADE //; NO Home row, NO Account row; each row icon + mono name ONLY; the current game is highlighted; a row tap writes selectedTab and closes; a scrim tap closes with no change; any selection change closes an open sheet",
       "private func menuSheetOverlay(safeBottom:" in content_src
-      and "ForEach(Array(navItems.enumerated()), id: \\.element)" in content_src
+      and "ForEach(wordMenuItems, id: \\.self)" in content_src
+      and "ForEach(arcadeMenuItems, id: \\.self)" in content_src
+      and 'MicroLabel(text: "Word Games //")' in content_src
+      and 'MicroLabel(text: "Arcade //")' in content_src
       and "menuRowFace(tab: tab)" in content_src
       and "Text(tab.monoTitle)" in content_src
       and "selectedTab = tab" in content_src
@@ -1304,16 +1318,16 @@ check("Date headings aligned: every game root is full-height + TOP-anchored; Sev
 # reporters + hosting tests asserting the pager's measured
 # minY within 8pt of the safe-area top in every game), pinned
 # here so they can never be dropped silently.
-check("Date at the very top: one minimal shared top gap (ChromeInsets.topGap = 6) drives the scaffold inset for all four padded game tabs and Seven Skies' overlaid pager alike",
+check("Date at the very top: one minimal shared top gap (ChromeInsets.topGap = 6) drives the scaffold inset for all eleven padded tabs (Home, hubs, games — Universes count) and Seven Skies' overlaid pager alike",
       "static let topGap: CGFloat = 6" in content_src
       and "resolvedSafeTop(geometryTop: geometryTop) + ChromeInsets.topGap" in content_src
-      and content_src.count("resolvedTopInset(geometryTop: proxy.safeAreaInsets.top)") == 6
+      and content_src.count("resolvedTopInset(geometryTop: proxy.safeAreaInsets.top)") == 11
       and ".padding(.top, safeTopInset + ChromeInsets.topGap)" in swift_block(skies_src_full, "private var stateColumn")
       and "safeTopInset + 24" not in skies_src_full,
       "")
 check("Date at the very top (2026-12-03 fix): every tab ignores the safe area via the ONE gameTabChrome helper (container inset defeated — no double-count), and MEASUREMENT tests pin the pager's real frame in every game",
       "func gameTabChrome(top: CGFloat, bottom: CGFloat)" in content_src
-      and content_src.count(".gameTabChrome(top:") == 6
+      and content_src.count(".gameTabChrome(top:") == 11
       and ".ignoresSafeArea(edges: [.top, .bottom])" in swift_block(content_src, "func gameTabChrome")
       and "enum LayoutMetrics" in content_src
       and "LayoutMetrics.reportPager(minY:" in content_src
@@ -1487,14 +1501,14 @@ check("Price: $3/year EVERYWHERE — no $3/month or $3/mo string anywhere in the
 # of games runs 1-7: the Account games list (OptionalGame case
 # order + Word Trio slotted at 3), the fan menu (navItems), the
 # onboarding picker (pinned above), and the widget status rows.
-_nav = content_src[content_src.index("private var navItems"):content_src.index("private func optionalGame")]
+_nav = content_src[content_src.index("private var wordMenuItems"):content_src.index("private func optionalGame")]
 _nav_order = [_nav.index(f"items.append(.{t})") for t in
-              ["oddOne", "twinTwo", "wordTrio", "groupFour", "draftFive", "rareSix", "rareSeven", "account"]]
+              ["oddOne", "twinTwo", "wordTrio", "groupFour", "draftFive", "rareSix", "rareSeven", "rooftopRunner", "stackTower"]]
 _daily_order = [daily_src.index(f'id: "{t}"') for t in
                 ["oddOne", "twinTwo", "wordTrio", "groupFour", "draftFive", "rareSix", "rareSeven"]]
-check("Numeric order 1-7: OptionalGame cases declared 1,2,4,5,6,7 (Account list iterates them, Word Trio slotted at 3 after Twin Two); fan navItems append 1-7 then Account; widget status rows built 1-7",
-      "case oddOne, twinTwo, groupFour, draftFive, rareSix, rareSeven" in access_src
-      and "if game == .twinTwo" in acct_src and "wordTrioRow" in acct_src
+check("Numeric order 1-7 + Arcade: OptionalGame cases declared 1,2,4,5,6,7 then the two Arcade games appended; the grouped menu appends word games 1-7 then arcade (Seven Skies, Rooftop Runner, Stack Tower); Account groups its rows by universe with Daily Word slotted at 3; widget status rows built 1-7",
+      "case oddOne, twinTwo, groupFour, draftFive, rareSix, rareSeven, rooftopRunner, stackTower" in access_src
+      and "wordTrioRow" in acct_src
       and _nav_order == sorted(_nav_order)
       and _daily_order == sorted(_daily_order),
       "")
@@ -1570,6 +1584,83 @@ check("Dot Matrix skies SCENE (upgrade, 2026-12-03): dotted starfield + horizon 
       and "rareBlocks(caught: rareCaught, appeared: rareAppeared)" in skies_src,
       "")
 
+# Universes build (user-approved v3 preview, 2026-12-04): the
+# app gains a HOME root and two universe hubs; Word Trio ->
+# "Daily Word" and Group Four -> "In Common" (DISPLAY names
+# only — every internal id / raw value is pinned stable by the
+# checks above and by NewGamesTests); Seven Skies stays full
+# screen (pinned above); the menu shows just the two universes
+# (pinned above); two NEW Arcade games join with their own
+# files, beds and wiring; the shell surfaces take the SLEEK
+# finish (filled panels + hairlines, dotted as accent only).
+runner_src = open(os.path.join(ROOT, "DailyGames", "RooftopRunnerGame.swift")).read()
+tower_src = open(os.path.join(ROOT, "DailyGames", "StackTowerGame.swift")).read()
+newtests_src = open(os.path.join(ROOT, "DailyGamesTests", "NewGamesTests.swift")).read()
+check("Universes: Home is the ROOT tab (selectedTab defaults to .home) with the two universe doors + live status tags, and both hubs exist with the universe switcher; Account is reachable from Home and both hubs (AccountEntryRow) since the menu carries no Account row",
+      "@State private var selectedTab: Tab = .home" in content_src
+      and "struct HomeView: View" in content_src
+      and "struct WordGamesHubView: View" in content_src
+      and "struct ArcadeHubView: View" in content_src
+      and "struct UniverseSwitcher: View" in content_src
+      and "PICK YOUR UNIVERSE" in content_src
+      and "DONE TODAY" in content_src
+      and "struct AccountEntryRow: View" in content_src
+      and content_src.count("AccountEntryRow(go: go)") == 3,
+      "")
+check("Universes renames (display only): Daily Word / In Common in the tab titles, mono names, tab items, hub rows and lock screens; the internal ids (wordTrio / groupFour raw values, PlayedGame + OptionalGame + widget ids) are UNCHANGED",
+      'case .wordTrio: return "Daily Word"' in content_src
+      and 'case .groupFour: return "In Common"' in content_src
+      and 'case .wordTrio: return "DAILY_WORD"' in content_src
+      and 'case .groupFour: return "IN_COMMON"' in content_src
+      and 'Label("Daily Word", systemImage: "square.grid.3x3.fill")' in content_src
+      and 'Label("In Common", systemImage: "square.grid.2x2.fill")' in content_src
+      and 'ProLockView(gameTitle: "Daily Word")' in open(os.path.join(ROOT, "DailyGames", "WordleView.swift")).read()
+      and 'case .groupFour: return "In Common"' in access_src
+      and 'id: "wordTrio", title: "Word Trio"' in daily_src
+      and 'id: "groupFour", title: "Group Four"' in daily_src,
+      "")
+check("Rooftop Runner: seeded course (LCG like Seven Skies, 40 buildings, safe start, gap/step invariants), double-jump physics, score = metres + 25/dot, first run of the day records via the shared pool, own progress store + stress bed",
+      "enum RooftopCourseGenerator" in runner_src
+      and "static let buildingCount = 40" in runner_src
+      and "1664525" in runner_src
+      and "static let jumpVelocity: Double = 11.0" in runner_src
+      and "static let doubleJumpVelocity: Double = 10.0" in runner_src
+      and "static func score(distanceMetres: Double, dots: Int) -> Int" in runner_src
+      and "PremiumAccess.recordPlayed(game: .rooftopRunner, date: selectedDate)" in runner_src
+      and "RooftopRunnerProgress" in runner_src
+      and "hasRecordedRun" in runner_src
+      and 'game: "Rooftop Runner"' in runner_src
+      and os.path.exists(os.path.join(ROOT, "validation", "stress_rooftop_runner.py")),
+      "")
+check("Stack Tower: pure trim logic (overlap interval, perfect epsilon, miss ends the run), score = floors, first game of the day records via the shared pool, own progress store + stress bed",
+      "struct StackTowerLogic" in tower_src
+      and "static let perfectEpsilon = 0.04" in tower_src
+      and "enum DropOutcome" in tower_src
+      and "mutating func drop(atPosition pos: Double) -> DropOutcome" in tower_src
+      and "PremiumAccess.recordPlayed(game: .stackTower, date: selectedDate)" in tower_src
+      and "StackTowerProgress" in tower_src
+      and 'game: "Stack Tower"' in tower_src
+      and os.path.exists(os.path.join(ROOT, "validation", "stress_stack_tower.py")),
+      "")
+check("New games wiring: opt-in cases default OFF, tabs gated on enablement, deep links, hubs list them in the Arcade universe, unit tests pin their core logic",
+      'case .rooftopRunner: return "Rooftop Runner"' in access_src
+      and 'case .stackTower: return "Stack Tower"' in access_src
+      and 'case "rooftopRunner":' in content_src and 'case "stackTower":' in content_src
+      and "RooftopRunnerView(selectedDate: $selectedDate)" in content_src
+      and "StackTowerView(selectedDate: $selectedDate)" in content_src
+      and "func testRooftopCourseDeterministicPerDay" in newtests_src
+      and "func testStackTrimTakesTheOverlap" in newtests_src
+      and "func testPlayedGameRawValuesStable" in newtests_src,
+      "")
+check("Sleek finish (v3): AppTheme gains the panel/hairline tokens + sleekSurface; the shell surfaces use it (Home doors, hub rows, menu-adjacent cards, Account cards, onboarding rows, lock card) while the dotted stroke survives as the accent (pager pill + rules)",
+      "static let panel = Color(red: 0.075, green: 0.075, blue: 0.086)" in glass_src
+      and "static let hairline = Color.white.opacity(0.10)" in glass_src
+      and "func sleekSurface(cornerRadius: CGFloat = 18)" in glass_src
+      and content_src.count(".sleekSurface(") >= 3
+      and acct_src.count(".sleekSurface(") >= 3
+      and ".dottedSurface(cornerRadius: 999)" in content_src,
+      "")
+
 print()
 failed = [r for r in results if not r[1]]
 print(f"TOTAL: {len(results)} checks, {len(results)-len(failed)} passed, {len(failed)} failed")
@@ -1599,6 +1690,8 @@ if "--full" in sys.argv:
         ("Odd One", "stress_odd_one.py"),
         ("Twin Two", "stress_twin_two.py"),
         ("Free games model", "stress_free_games.py"),
+        ("Rooftop Runner", "stress_rooftop_runner.py"),
+        ("Stack Tower", "stress_stack_tower.py"),
     ]
     worst = 0
     for game, script in beds:
@@ -1612,6 +1705,6 @@ if "--full" in sys.argv:
             worst = rc if worst == 0 else worst
     if worst == 0:
         print()
-        print("== --full: all seven stress beds PASS (5,000/5,000 each) ==")
+        print("== --full: all stress beds PASS (5,000/5,000 each) ==")
     sys.exit(worst)
 sys.exit(0)
