@@ -49,8 +49,23 @@ enum FreshStartReset {
     }
 }
 
+/// The orientation hook (platformer rebuild, 2026-12-04):
+/// the app reports OrientationLock's mask — portrait for
+/// every screen except Rooftop Runner, which requests
+/// landscape while it is on screen and hands portrait back
+/// when it leaves. No global Info.plist orientation change:
+/// the plist already lists landscape as supported, and this
+/// mask is what keeps the rest of the app from rotating.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        OrientationLock.mask
+    }
+}
+
 @main
 struct DailyGamesApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var auth = AuthManager()
     @Environment(\.scenePhase) private var scenePhase
     /// First-run onboarding gate (see OnboardingGate): true only
