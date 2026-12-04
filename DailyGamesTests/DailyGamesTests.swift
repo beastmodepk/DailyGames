@@ -371,8 +371,12 @@ final class DailyGamesTests: XCTestCase {
     }
 
     /// The reminders merge: with every game enabled and unfinished,
-    /// the planner schedules all FIVE games — 3 slots × 7 days each
-    /// — and every body names its game.
+    /// the planner schedules all SIX word/skies games — 3 slots ×
+    /// 7 days each — and every body names its game. (The two Arcade
+    /// games use the default finished closures here and plan
+    /// nothing; Twin Two was parked/removed 2026-12-04 — its
+    /// tombstone case sits in the enabled set below and must plan
+    /// NOTHING, ever.)
     func testPlannerCoversEveryGameWhenEnabled() {
         let cal = reminderCalendar()
         let now = cal.date(from: DateComponents(year: 2026, month: 11, day: 26, hour: 8))!
@@ -383,13 +387,14 @@ final class DailyGamesTests: XCTestCase {
             isDraftFiveFinished: { _ in false },
             isRareSixFinished: { _ in false },
             isSevenSkiesFinished: { _ in false },
-            isOddOneFinished: { _ in false },
-            isTwinTwoFinished: { _ in false })
-        XCTAssertEqual(planned.count, 7 * 3 * 7)
-        for game in ReminderGame.allCases {
+            isOddOneFinished: { _ in false })
+        XCTAssertEqual(planned.count, 6 * 3 * 7)
+        for game in [ReminderGame.wordTrio, .groupFour, .draftFive, .rareSix, .rareSeven, .oddOne] {
             XCTAssertEqual(planned.filter { $0.game == game }.count, 3 * 7,
                            "\(game) gets its 3 daily reminders")
         }
+        XCTAssertTrue(planned.filter { $0.game == .twinTwo }.isEmpty,
+                      "the parked Twin Two tombstone must never be planned")
         XCTAssertTrue(planned.filter { $0.game == .rareSix }
             .allSatisfy { $0.body.contains("Rare Six is ready") })
         XCTAssertTrue(planned.filter { $0.game == .draftFive }
@@ -398,8 +403,6 @@ final class DailyGamesTests: XCTestCase {
             .allSatisfy { $0.body.contains("Seven Skies is ready") })
         XCTAssertTrue(planned.filter { $0.game == .oddOne }
             .allSatisfy { $0.body.contains("Odd One is ready") })
-        XCTAssertTrue(planned.filter { $0.game == .twinTwo }
-            .allSatisfy { $0.body.contains("Twin Two is ready") })
     }
 
     /// The reminders merge: the scheduler's game set is derived from
@@ -605,8 +608,9 @@ final class DailyGamesTests: XCTestCase {
     /// (the Muse testbed's maths — FNV-1a + mulberry32
     /// Fisher-Yates block permutations with the boundary
     /// repair). Includes both sides of two block boundaries
-    /// (20789/20790 and 20800/20801). Twin Two's prompt is the
-    /// day's FIRST dealt index.
+    /// (20789/20790 and 20800/20801). (Until its removal on
+    /// 2026-12-04, Twin Two's prompt was the day's FIRST dealt
+    /// index; that assertion now lives in the park's extract.)
     func testRareSixDealFixtures() {
         let fixtures: [(Int, [Int])] = [
             (20779, [22, 62, 56, 14, 51, 58]),
@@ -624,7 +628,6 @@ final class DailyGamesTests: XCTestCase {
             XCTAssertEqual(RareSixData.dailyPromptIndices(date: date), expected, "day \(day)")
             XCTAssertEqual(RareSixData.dailyPrompts(date: date).map { $0.prompt },
                            expected.map { RareSixData.all[$0].prompt }, "day \(day)")
-            XCTAssertEqual(TwinTwoData.promptIndex(date: date), expected[0], "twin day \(day)")
         }
     }
 
@@ -1366,53 +1369,6 @@ final class DailyGamesTests: XCTestCase {
         XCTAssertEqual(state.points, 0)
     }
 
-    // MARK: - Twin Two (ported from the Muse prototype)
-
-    func testTwinTwoPromptParityWithRareSix() {
-        // Twin Two's prompt is the FIRST prompt of the day's
-        // Rare Six six under the shared seeded block deal.
-        for day in [20787, 20788, 20800, 20812, 21000] {
-            let date = Date(timeIntervalSince1970: TimeInterval(day * 86400 + 43200))
-            XCTAssertEqual(TwinTwoData.promptIndex(date: date),
-                           RareSixData.dailyPromptIndices(date: date)[0])
-            XCTAssertEqual(TwinTwoData.dailyPrompt(date: date).prompt,
-                           RareSixData.dailyPrompts(date: date).first?.prompt)
-        }
-    }
-
-    func testTwinTwoMatcher() {
-        let bank = RareSixData.all[1].bank  // stringed instruments
-        // Exact + alias.
-        if case .matched(let e) = TwinTwoMatcher.match("Guitar", in: bank) {
-            XCTAssertEqual(e.canonical, "Guitar"); XCTAssertEqual(e.tier.points, 10)
-        } else { XCTFail("Guitar must match exactly") }
-        if case .matched(let e) = TwinTwoMatcher.match("bass", in: bank) {
-            XCTAssertEqual(e.canonical, "Double Bass")
-        } else { XCTFail("the Bass alias must match Double Bass") }
-        // Guarded fuzzy: one edit, first letter kept.
-        if case .matched(let e) = TwinTwoMatcher.match("Guitarr", in: bank) {
-            XCTAssertEqual(e.canonical, "Guitar")
-        } else { XCTFail("Guitarr must fuzzy-match Guitar") }
-        // Ambiguous fuzzy: "Lure" is one edit from both Lyre and
-        // Lute — refused as ambiguous, never silently first-hit.
-        XCTAssertEqual(TwinTwoMatcher.match("Lure", in: bank), .ambiguous)
-        // Unknown + too-short-to-fuzzy.
-        XCTAssertEqual(TwinTwoMatcher.match("Banana", in: bank), .none)
-        XCTAssertEqual(TwinTwoMatcher.match("Oud", in: bank), .matched(bank.first { $0.canonical == "Oud" }!))
-    }
-
-    func testTwinTwoScoring() {
-        var state = TwinTwoDayState(promptIndex: 0)
-        XCTAssertFalse(state.finished)
-        state.results.append(TwinTwoResult(given: "Guitar", matched: "Guitar", tier: 10))
-        XCTAssertEqual(state.total, 10)
-        XCTAssertFalse(state.finished)
-        state.results.append(TwinTwoResult(given: "Nyckelharpa", matched: "Nyckelharpa", tier: 100))
-        XCTAssertEqual(state.total, 110)
-        XCTAssertTrue(state.finished)
-        XCTAssertLessThanOrEqual(state.total, TwinTwoData.maxTotal)
-    }
-
     func testProHardDailySelectionMirrorsMuse() {
         // Muse testbed: abs(dayNumber * 31 + 202) % 195 over the same
         // bank order. 2026-11-30 is dayNumber 20787 and deals MAGNA.
@@ -1541,6 +1497,124 @@ final class DailyGamesTests: XCTestCase {
         return window
     }
 
+    /// Reports the HOSTED view's own global frame bottom into
+    /// LayoutMetrics (pass 3): attached to a game view (or the
+    /// probe) BEFORE the scaffold chrome is applied, so what it
+    /// measures is that view's own frame edge — inside the
+    /// chrome's padding — never the padded wrapper.
+    private struct HostFrameReporter: ViewModifier {
+        func body(content: Content) -> some View {
+            content.background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { LayoutMetrics.reportHostFrame(maxY: geo.frame(in: .global).maxY) }
+                        .onChange(of: geo.frame(in: .global)) { _, frame in
+                            LayoutMetrics.reportHostFrame(maxY: frame.maxY)
+                        }
+                }
+            }
+        }
+    }
+
+    /// THE NEUTRAL PROBE (pass 3): a plain view that fills its
+    /// frame, with a marker bar pinned to its frame's bottom
+    /// edge. Hosted in the identical replica + chrome as the
+    /// games, its frame bottom is the container's true
+    /// reference edge — measured, not derived from any game.
+    private struct PinningProbeView: View {
+        var body: some View {
+            ZStack(alignment: .bottom) {
+                Color.clear
+                Rectangle().fill(Color.red).frame(height: 2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// The pinning test's replica of the REAL scaffold
+    /// (ContentView's body): a GeometryReader root running
+    /// full-bleed, the TabView in a column over the MENU bar's
+    /// footprint — 48pt above the safe area (DottedRule 2 +
+    /// 8 top pad + the 38pt row, ContentView's menuBar) plus
+    /// the safe-area bottom the bar pads by — with the column
+    /// ignoring the bottom safe area exactly as the scaffold
+    /// does. (The older layout tests' bare-VStack replica is
+    /// confined to the safe area and leaves the tab region
+    /// ~93pt shorter than the device's; it survives for the
+    /// pager assertions, which are position-from-top and
+    /// unaffected, but a bottom-pinning measurement needs the
+    /// scaffold's real heights.)
+    private func pinningReplica<Content: View>(bottom: CGFloat,
+                                                @ViewBuilder content: () -> Content) -> some View {
+        GeometryReader { _ in
+            ZStack {
+                VStack(spacing: 0) {
+                    TabView { content() }
+                    Color.clear.frame(height: 48 + bottom)
+                }
+            }
+            .ignoresSafeArea(edges: .bottom)
+        }
+    }
+
+    /// Hosts `build`'s view exactly as hostForLayout does, but
+    /// the run-loop wait keys on the frames this measurement
+    /// READS — the hosted view's frame bottom, and the
+    /// keyboard's frame when one is expected — holding until
+    /// BOTH are unchanged for 0.3s. (hostForLayout's pager
+    /// stability is not enough here: the pager is top-anchored
+    /// and stops moving while a fresh window's bottom is still
+    /// settling, which is how pass 2's Twin Two and Rare Six
+    /// samples came to predate the final layout.)
+    private func hostForPinning<V: View>(expectKeyboard: Bool,
+                                         _ build: (CGFloat, CGFloat) -> V) -> UIWindow? {
+        var scene: UIWindowScene?
+        let sceneDeadline = Date(timeIntervalSinceNow: 5.0)
+        while scene == nil && Date() < sceneDeadline {
+            scene = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene }).first
+            if scene == nil {
+                RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+            }
+        }
+        guard let scene else { return nil }
+        for old in Self.retiredLayoutWindows {
+            old.isHidden = true
+            old.rootViewController = nil
+        }
+        Self.retiredLayoutWindows.removeAll()
+        let window = UIWindow(windowScene: scene)
+        Self.retiredLayoutWindows.append(window)
+        window.frame = scene.coordinateSpace.bounds
+        window.rootViewController = UIHostingController(rootView: Color.clear)
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        let top = window.safeAreaInsets.top
+        let bottom = window.safeAreaInsets.bottom
+        window.rootViewController = UIHostingController(rootView: build(top, bottom))
+        let deadline = Date(timeIntervalSinceNow: 10.0)
+        var lastHost: CGFloat?
+        var lastKeyboard: CGRect?
+        var stableSince: Date?
+        while Date() < deadline {
+            RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+            window.layoutIfNeeded()
+            let host = LayoutMetrics.hostFrameMaxY
+            let keyboard = LayoutMetrics.keyboardFrame
+            let ready = host != nil && (!expectKeyboard || keyboard != nil)
+            if ready && host == lastHost && keyboard == lastKeyboard {
+                if stableSince == nil { stableSince = Date() }
+                if Date().timeIntervalSince(stableSince!) > 0.3 { break }
+            } else {
+                lastHost = host
+                lastKeyboard = keyboard
+                stableSince = nil
+            }
+        }
+        window.layoutIfNeeded()
+        return window
+    }
+
     private func assertPagerAtTop(_ window: UIWindow, _ label: String,
                                   file: StaticString = #filePath, line: UInt = #line) {
         let safeTop = window.safeAreaInsets.top
@@ -1610,7 +1684,6 @@ final class DailyGamesTests: XCTestCase {
             ("Draft Five", { AnyView(DraftFiveView(selectedDate: .constant(today))) }),
             ("Rare Six", { AnyView(RareSixView(selectedDate: .constant(today))) }),
             ("Odd One", { AnyView(OddOneView(selectedDate: .constant(today))) }),
-            ("Twin Two", { AnyView(TwinTwoView(selectedDate: .constant(today))) }),
         ]
         for (name, makeGame) in games {
             LayoutMetrics.reset()
@@ -1684,12 +1757,14 @@ final class DailyGamesTests: XCTestCase {
 
     /// UNIFIED KEYBOARD (user's order, 2026-12-03): the same
     /// component at the same size in EVERY game that types.
-    /// Each of Draft Five, Rare Six and Twin Two is hosted
+    /// Each of Draft Five and Rare Six is hosted
     /// alone in the scaffold replica and its keyboard must
     /// MEASURE the identical letter height as Word Trio's —
     /// 68pt — and the identical total for a space-row keyboard
     /// (279 = 218 + 7 + 54). A game that quietly re-sizes its
-    /// keyboard fails here, not on the user's phone.
+    /// keyboard fails here, not on the user's phone. (Twin Two
+    /// was the third space-row game until its removal on
+    /// 2026-12-04.)
     func testLayoutUnifiedKeyboardAcrossGames() {
         let restore = borrowLayoutAccount()
         defer { restore() }
@@ -1697,7 +1772,6 @@ final class DailyGamesTests: XCTestCase {
         let games: [(String, () -> AnyView)] = [
             ("Draft Five", { AnyView(DraftFiveView(selectedDate: .constant(today))) }),
             ("Rare Six", { AnyView(RareSixView(selectedDate: .constant(today))) }),
-            ("Twin Two", { AnyView(TwinTwoView(selectedDate: .constant(today))) }),
         ]
         for (name, makeGame) in games {
             LayoutMetrics.reset()
@@ -1742,119 +1816,161 @@ final class DailyGamesTests: XCTestCase {
     /// the other side: the keyboard's bottom must be CLOSE to
     /// the bottom, not merely above the nav zone.
     ///
-    /// Second-pass calibration (MEASURED, run 47343749881):
-    /// the first version of this test derived the expected gap
-    /// from the replica's constants alone — chrome (safeBottom
-    /// + 10) + Rare Six's 8pt stage padding = 52, limit 64 —
-    /// and CI measured 86.0. The missing 34 is exactly one
-    /// safeBottom: the replica's TabView content region ends a
-    /// full safe-area bottom above where the derivation assumed
-    /// the game view's frame ends (the tab container's own
-    /// bottom inset of its content — the same container inset
-    /// gameTabChrome's comments describe; the top one is
-    /// defeated by the ignoresSafeArea ordering, proven by the
-    /// pager tests, but in this replica the bottom one stands).
-    /// That offset is a property of the CONTAINER, identical
-    /// for every game hosted in this replica — it is not Rare
-    /// Six floating. So this test no longer trusts a derived
-    /// constant: it hosts ALL FOUR typed games in the identical
-    /// replica, measures every gap in the same run, and asserts
-    /// the RELATIONSHIPS, in which the container offset cancels:
+    /// PASS 3 — PROBE-BASED DECOMPOSITION (2026-12-04). Two
+    /// earlier models failed on CI and this one is built so it
+    /// cannot drift the same way: every quantity is either
+    /// MEASURED in the same run or traced to a line of app
+    /// code. The pass-2 model derived a uniform container
+    /// offset (27) from Word Trio's gap and predicted
+    /// 71/75/75/79 for Trio/Draft/Twin/Rare; CI measured
+    /// 71/40.3/88/86 (run 47349939268). Reading the four views
+    /// against those numbers, the games genuinely differ —
+    /// and so did the replica:
     ///
-    ///   gap(game) = container + chrome + the game's own
-    ///   bottom padding below its keyboard — Word Trio 0 (its
-    ///   keyboard's bottom edge IS its frame's bottom edge),
-    ///   Draft Five 4 (entry .padding(.bottom, 4)), Twin Two
-    ///   4 (same), Rare Six 8 (promptStage .padding(.vertical,
-    ///   8)). The container offset itself is measured, not
-    ///   assumed: container = gap(Word Trio) − chrome, and it
-    ///   must land between 0 and one safeBottom (+6) — on the
-    ///   run above it measured exactly 34 = safeBottom
-    ///   (86 − 44 chrome − 8 stage). Each game's gap must then
-    ///   match container + chrome + its own padding within 4pt,
-    ///   and Rare Six's gap must exceed Draft Five's and Twin
-    ///   Two's by exactly that 4pt padding difference (±4):
-    ///   Rare Six is pinned exactly as well as the other
-    ///   spacer-pinned games, no better and no worse. A return
-    ///   of the float (the spacer lost, the stage column sizing
-    ///   to content again) adds the stage's whole leftover —
-    ///   tens of points — to Rare Six's gap ALONE and fails
-    ///   every one of these assertions.
+    /// * REPLICA FIDELITY: the old replica was a bare VStack
+    ///   in a hosting controller, which SwiftUI confines to
+    ///   the safe area; the real scaffold (ContentView) roots
+    ///   at a GeometryReader and runs full-bleed with
+    ///   .ignoresSafeArea(edges: .bottom), its MENU bar a
+    ///   layout participant UNDER the TabView (ContentView
+    ///   body). The replica below now mirrors that structure
+    ///   exactly — GeometryReader root, bar footprint
+    ///   48 + safeBottom (DottedRule 2 + 8 top pad + 38 row,
+    ///   ContentView's menuBar) — so every game is hosted at
+    ///   its real on-device height.
+    /// * THE PROBE replaces the derived constant: a plain
+    ///   view with a marker bar pinned to its own frame's
+    ///   bottom edge, hosted in the identical chrome. Its
+    ///   marker-to-nav-zone gap (probeOffset) IS the true
+    ///   container + chrome offset — container inset plus the
+    ///   chrome's bottom padding (safeBottom + 10,
+    ///   gameTabChrome as ContentView.resolvedBottomInset
+    ///   computes it) — measured, never derived from a game.
+    /// * PER-GAME ACCOUNTING — the points between a game's
+    ///   keyboard bottom and its OWN frame bottom, each traced
+    ///   to code: Word Trio 0 (gameGroup is bottom-anchored in
+    ///   the GeometryReader region that ends at the root's
+    ///   bottom — WordleView.gameGroup), Draft Five 4
+    ///   (entrySection .padding(.bottom, 4) — DraftFiveView),
+    ///   Rare Six 8
+    ///   (promptStage .padding(.vertical, 8) with the column
+    ///   framed to the stage's full height — RareSixView).
+    ///   So: gap(game) == probeOffset + own(game), asserted
+    ///   per game at ±4, AND decomposed: each game's own frame
+    ///   bottom must equal the probe's (±2 — the container
+    ///   treats every game identically), and frame-bottom −
+    ///   keyboard-bottom must equal own (±4).
+    /// * DRAFT FIVE'S 40.3 EXPLAINED AND FIXED IN CODE: under
+    ///   the decomposition its keyboard sat ~35pt BELOW its
+    ///   accounted position — its fixed column (pager +
+    ///   category card + persistent board + entry, ~690pt)
+    ///   exceeds the interior the scaffold leaves, so the
+    ///   top-anchored column overflowed and pushed the entry
+    ///   down by the excess (the fractional .3 is the deficit
+    ///   distributing through the column's layout). Not a
+    ///   replica artefact: the column's height and the
+    ///   scaffold's interior are the same on device. Draft
+    ///   Five's constants now pay back ~43pt (see the height
+    ///   budget note in DraftFiveView) so the column fits and
+    ///   its pinning spacer has real leftover again.
+    /// * TWIN TWO'S +13 / RARE SIX'S +7 EXPLAINED: both read
+    ///   HIGH (keyboard above its accounted position) — the
+    ///   old host waited only for the PAGER's frame to settle;
+    ///   the pager is top-anchored and stops moving while the
+    ///   fresh window's bottom is still settling, so the
+    ///   keyboard's last report could predate the final
+    ///   layout. (Word Trio, hosted first on a cold scene,
+    ///   settled fully and matched its accounting exactly.)
+    ///   hostForPinning therefore waits for the KEYBOARD and
+    ///   HOST frames themselves to be stable before reading.
+    ///
+    /// A return of any float (a lost spacer, a stage sizing
+    /// to content, a column overflowing again) moves exactly
+    /// one game's internal term by the full leftover and
+    /// fails that game's assertions alone.
     func testLayoutRareSixKeyboardPinnedToBottom() {
         let restore = borrowLayoutAccount()
         defer { restore() }
         let today = GameCalendar.today
-        // (name, view, the game's own padding below its keyboard)
-        let games: [(String, () -> AnyView, CGFloat)] = [
-            ("Word Trio", { AnyView(WordleView(selectedDate: .constant(today))) }, 0),
-            ("Draft Five", { AnyView(DraftFiveView(selectedDate: .constant(today))) }, 4),
-            ("Twin Two", { AnyView(TwinTwoView(selectedDate: .constant(today))) }, 4),
-            ("Rare Six", { AnyView(RareSixView(selectedDate: .constant(today))) }, 8),
+        // (name, view, unified keyboard height, the game's own
+        // accounted points below its keyboard — traced above)
+        let games: [(String, () -> AnyView, CGFloat, CGFloat)] = [
+            ("Word Trio", { AnyView(WordleView(selectedDate: .constant(today))) }, 218, 0),
+            ("Draft Five", { AnyView(DraftFiveView(selectedDate: .constant(today))) }, 279, 4),
+            ("Rare Six", { AnyView(RareSixView(selectedDate: .constant(today))) }, 279, 8),
         ]
-        var gaps: [String: CGFloat] = [:]
-        var safeBottom: CGFloat = 0
-        for (name, makeGame, _) in games {
-            LayoutMetrics.reset()
-            guard let window = hostForLayout({ top, bottom in
-                VStack(spacing: 0) {
-                    TabView {
-                        makeGame()
-                            .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
-                            .toolbar(.hidden, for: .tabBar)
-                    }
-                    Color.clear.frame(height: 48 + bottom)
-                }
-            }) else { XCTFail("\(name): no window scene to host in"); continue }
-            safeBottom = window.safeAreaInsets.bottom
-            XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0,
-                                 "\(name): the keyboard never reported its frame")
-            guard let frame = LayoutMetrics.keyboardFrame else {
-                XCTFail("\(name): no keyboard frame reported")
-                continue
+
+        // THE PROBE: hosted first, in the identical replica +
+        // chrome. probeOffset is this run's measured container
+        // + chrome offset; probeFrameBottom is the neutral
+        // frame edge every game's frame is compared against.
+        LayoutMetrics.reset()
+        guard let probeWindow = hostForPinning(expectKeyboard: false, { top, bottom in
+            pinningReplica(bottom: bottom) {
+                PinningProbeView()
+                    .modifier(HostFrameReporter())
+                    .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
+                    .toolbar(.hidden, for: .tabBar)
             }
-            if name == "Rare Six" {
-                XCTAssertEqual(frame.height, 279, accuracy: 1,
-                               "Rare Six: keyboard height \(frame.height) is not the unified 279 (218 + 7 + 54 space row)")
-            }
-            let navZoneTop = window.frame.height - (48 + safeBottom)
-            gaps[name] = navZoneTop - frame.maxY
-        }
-        guard let trioGap = gaps["Word Trio"], let draftGap = gaps["Draft Five"],
-              let twinGap = gaps["Twin Two"], let rareGap = gaps["Rare Six"] else {
-            XCTFail("missing a measured gap (Word Trio \(String(describing: gaps["Word Trio"])), Draft Five \(String(describing: gaps["Draft Five"])), Twin Two \(String(describing: gaps["Twin Two"])), Rare Six \(String(describing: gaps["Rare Six"])))")
+        }) else { XCTFail("probe: no window scene to host in"); return }
+        let probeSafeBottom = probeWindow.safeAreaInsets.bottom
+        guard let probeFrameBottom = LayoutMetrics.hostFrameMaxY else {
+            XCTFail("probe: the probe never reported its frame")
             return
         }
-        let measured = "measured gaps — Word Trio \(trioGap), Draft Five \(draftGap), Twin Two \(twinGap), Rare Six \(rareGap)"
-        // Not into the nav zone (the unified test's side, kept).
-        XCTAssertGreaterThanOrEqual(rareGap, -1,
-            "Rare Six: keyboard bottom reaches into the nav zone (\(measured))")
-        // The container offset, measured via Word Trio (whose
-        // keyboard bottom is its frame's bottom edge, so its
-        // gap is container + chrome and nothing else): it must
-        // be a real container inset — between nothing and one
-        // safe-area bottom — not an unbounded unknown.
-        let chrome = safeBottom + 10
-        let container = trioGap - chrome
-        XCTAssertGreaterThanOrEqual(container, -3,
-            "the replica's container offset measured \(container) — Word Trio's gap is less than the chrome alone (\(measured))")
-        XCTAssertLessThanOrEqual(container, safeBottom + 6,
-            "the replica's container offset measured \(container), more than one safeBottom (\(safeBottom)) — the replica no longer matches the scaffold it mirrors (\(measured))")
-        // Every game lands at container + chrome + its own
-        // padding (±4): each pinning is measured against the
-        // SAME run's container, so nothing here is a guessed
-        // constant.
-        for (name, _, ownPadding) in games {
-            guard let gap = gaps[name] else { continue }
-            let expected = container + chrome + ownPadding
-            XCTAssertEqual(gap, expected, accuracy: 4,
-                "\(name): keyboard gap \(gap) is not container (\(container)) + chrome (\(chrome)) + its own padding (\(ownPadding)) = \(expected) (\(measured))")
+        let probeNavZoneTop = probeWindow.frame.height - (48 + probeSafeBottom)
+        let probeOffset = probeNavZoneTop - probeFrameBottom
+        // The probe offset is the chrome's own padding
+        // (safeBottom + 10) plus a container inset that is a
+        // real container property: at least nothing beyond the
+        // padding itself, at most one safe-area bottom more
+        // (the two CI runs behind this test measured 27).
+        XCTAssertGreaterThanOrEqual(probeOffset, probeSafeBottom + 10 - 4,
+            "probe offset \(probeOffset) is less than the chrome padding alone — the replica no longer mirrors the scaffold")
+        XCTAssertLessThanOrEqual(probeOffset, probeSafeBottom + 10 + probeSafeBottom + 6,
+            "probe offset \(probeOffset) exceeds chrome + one safeBottom — the replica no longer mirrors the scaffold")
+
+        for (name, makeGame, keyboardHeight, own) in games {
+            LayoutMetrics.reset()
+            guard let window = hostForPinning(expectKeyboard: true, { top, bottom in
+                pinningReplica(bottom: bottom) {
+                    makeGame()
+                        .modifier(HostFrameReporter())
+                        .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
+                        .toolbar(.hidden, for: .tabBar)
+                }
+            }) else { XCTFail("\(name): no window scene to host in"); continue }
+            let safeBottom = window.safeAreaInsets.bottom
+            let navZoneTop = window.frame.height - (48 + safeBottom)
+            XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0,
+                                 "\(name): the keyboard never reported its frame")
+            XCTAssertGreaterThan(LayoutMetrics.hostFrameSamples, 0,
+                                 "\(name): the game never reported its frame")
+            guard let kbFrame = LayoutMetrics.keyboardFrame,
+                  let gameFrameBottom = LayoutMetrics.hostFrameMaxY else {
+                XCTFail("\(name): missing a measured frame (keyboard \(String(describing: LayoutMetrics.keyboardFrame)), host \(String(describing: LayoutMetrics.hostFrameMaxY)))")
+                continue
+            }
+            let gap = navZoneTop - kbFrame.maxY
+            let measured = "measured — probe offset \(probeOffset), \(name): gap \(gap), frame bottom \(gameFrameBottom) (probe \(probeFrameBottom)), keyboard bottom \(kbFrame.maxY)"
+            // The unified keyboard height stays exact.
+            XCTAssertEqual(kbFrame.height, keyboardHeight, accuracy: 1,
+                           "\(name): keyboard height \(kbFrame.height) is not the unified \(keyboardHeight) (\(measured))")
+            // Never into the nav zone.
+            XCTAssertLessThanOrEqual(kbFrame.maxY, navZoneTop + 1,
+                                     "\(name): keyboard bottom reaches into the nav zone (\(measured))")
+            // The container treats every game exactly as it
+            // treats the probe: same frame bottom, ±2.
+            XCTAssertEqual(gameFrameBottom, probeFrameBottom, accuracy: 2,
+                           "\(name): its frame bottom sits \(gameFrameBottom - probeFrameBottom)pt from the probe's — the container is treating this game differently (\(measured))")
+            // Inside its own frame, the keyboard lands exactly
+            // its accounted points above the frame's bottom.
+            let internalGap = gameFrameBottom - kbFrame.maxY
+            XCTAssertEqual(internalGap, own, accuracy: 4,
+                           "\(name): keyboard sits \(internalGap)pt above its frame bottom, not its accounted \(own) — the game itself is displaced (\(measured))")
+            // The headline: gap == probe + own, ±4.
+            XCTAssertEqual(gap, probeOffset + own, accuracy: 4,
+                           "\(name): keyboard gap \(gap) is not probe offset (\(probeOffset)) + its own accounted points (\(own)) (\(measured))")
         }
-        // The headline relationship: Rare Six's gap equals the
-        // other spacer-pinned games' gaps plus exactly the
-        // padding difference (its stage's 8 vs their entries' 4).
-        XCTAssertEqual(rareGap - draftGap, 4, accuracy: 4,
-            "Rare Six floats \(rareGap - draftGap - 4)pt beyond Draft Five's pinning (\(measured))")
-        XCTAssertEqual(rareGap - twinGap, 4, accuracy: 4,
-            "Rare Six floats \(rareGap - twinGap - 4)pt beyond Twin Two's pinning (\(measured))")
     }
 }

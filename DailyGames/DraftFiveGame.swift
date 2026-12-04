@@ -154,7 +154,7 @@ struct DraftFiveView: View {
     private var category: DraftFiveCategory { DraftFiveData.daily(date: selectedDate) }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             DatePagerView(selectedDate: $selectedDate)
 
             // No free-games counter on the game screen — only the
@@ -178,6 +178,20 @@ struct DraftFiveView: View {
                 // construction (always exactly 5 slots per side),
                 // so the whole draft state fits the column with
                 // the keyboard up — no scrolling, ever.
+                // HEIGHT BUDGET (measured, 2026-12-04): that fit
+                // was lost as the card and board grew — the fixed
+                // column (pager + category card + board + entry)
+                // ran ~35pt taller than the interior the scaffold
+                // leaves, so the top-anchored column overflowed
+                // and pushed the keyboard ~35pt BELOW its pinned
+                // position (the pinning test measured the deficit
+                // exactly). The column's constants now pay the
+                // budget back: root spacing 10→6, category card
+                // padding 14→10, board padding 10→8, board column
+                // spacing 3→2, slot rows 19→17 — ~43pt reclaimed,
+                // so the pinning spacer again has real leftover
+                // to absorb and the entry lands at the column's
+                // bottom by construction, like the other games.
                 categoryCard
                     .padding(.horizontal)
 
@@ -254,7 +268,7 @@ struct DraftFiveView: View {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
+        .padding(10)
         .dottedSurface(cornerRadius: 14)
     }
 
@@ -290,12 +304,12 @@ struct DraftFiveView: View {
             boardColumn(title: "The House", picks: dayState.housePicks,
                         total: dayState.houseTotal, tint: AppTheme.red)
         }
-        .padding(10)
+        .padding(8)
         .dottedSurface(cornerRadius: 14)
     }
 
     private func boardColumn(title: String, picks: [DraftPick], total: Int, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Circle()
                     .fill(tint.opacity(0.8))
@@ -346,7 +360,7 @@ struct DraftFiveView: View {
                 Spacer(minLength: 2)
             }
         }
-        .frame(height: 19)
+        .frame(height: 17)
         .padding(.horizontal, 6)
         .background(tint.opacity(pick == nil ? 0.04 : 0.10),
                     in: RoundedRectangle(cornerRadius: 10))

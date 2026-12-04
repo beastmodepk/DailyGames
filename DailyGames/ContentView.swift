@@ -142,6 +142,8 @@ enum LayoutMetrics {
     static var keyboardSamples = 0
     static var menuBarMaxY: CGFloat?
     static var menuBarSamples = 0
+    static var hostFrameMaxY: CGFloat?
+    static var hostFrameSamples = 0
 
     static func reset() {
         pagerMinY = nil
@@ -151,6 +153,8 @@ enum LayoutMetrics {
         keyboardSamples = 0
         menuBarMaxY = nil
         menuBarSamples = 0
+        hostFrameMaxY = nil
+        hostFrameSamples = 0
     }
 
     static func reportPager(minY: CGFloat) {
@@ -165,6 +169,18 @@ enum LayoutMetrics {
     static func reportMenuBar(maxY: CGFloat) {
         menuBarMaxY = maxY
         menuBarSamples += 1
+    }
+
+    /// The global BOTTOM edge of whatever view the layout
+    /// tests wrap with the host-frame reporter (the pinning
+    /// test, pass 3): a hosted game's OWN frame bottom (inside
+    /// the scaffold chrome's padding), or the neutral probe's.
+    /// The pinning test decomposes each keyboard gap against
+    /// this measured edge instead of deriving where a game's
+    /// frame "should" end from the replica's constants.
+    static func reportHostFrame(maxY: CGFloat) {
+        hostFrameMaxY = maxY
+        hostFrameSamples += 1
     }
 
     static func reportKeyboard(frame: CGRect, letterHeight: CGFloat) {
