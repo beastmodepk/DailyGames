@@ -1,0 +1,793 @@
+import SwiftUI
+
+// Rooftop Runner — the Arcade one-tap side-scroller.
+//
+// The runner auto-runs across a skyline of rooftops: buildings of
+// varying heights, lit windows, and gaps between them. One tap =
+// jump; a tap mid-air = double jump (at most 2 jumps per airborne
+// stretch). Red dots (coins) float in arcs over the gaps — flying
+// through one collects it (+25). Spikes on a roof end the run;
+// falling into a gap ends the run.
+//
+// SAME COURSE FOR EVERYONE: the course is deterministic from the
+// date via ONE seeded generator, implemented identically here
+// (Swift) and in the Python reference in
+// validation/stress_rooftop_runner.py; the stress bed pins the
+// generation invariants and the physics over 5,000 date seeds.
+//
+// GENERATOR SPEC: PRNG LCG, state = (1664525*state + 1013904223)
+// mod 2^32, seeded with dayNumber; randBelow(n) advances once and
+// returns state % n. All course geometry is generated in integer
+// TENTHS of a metre (then divided by 10) so Swift and the Python
+// reference agree exactly. 40 buildings per course:
+//   building 0 — the safe start: startX 0, width 18.0, roofY 8.0,
+//     no spikes, no rolls consumed.
+//   building i (1...39) —
+//     gapTenths   = 30 + randBelow(25)            (3.0...5.4 m)
+//     roofYTenths = clamp(prev + randBelow(31) - 15, 40, 140)
+//     widthTenths = 90 + randBelow(71)            (9.0...16.0 m)
+//     spike roll  = randBelow(10); a spike exists iff roll < 4
+//       spikeWidthTenths  = 9 + randBelow(7)      (0.9...1.5 m)
+//       spikeOffsetTenths = 25 + randBelow(maxOffset - 25 + 1),
+//         where maxOffset = widthTenths - spikeWidthTenths - 50
+//         (the spike keeps >= 2.5 m of clear roof on both sides)
+//     coins over the gap BEFORE this building: 3 + randBelow(3)
+//       coins (3...5) spaced evenly across the gap on a sine arc
+//       peaking 1.2 + 1.6 m above the higher roof; every 6th coin
+//       of the course (global index % 6 == 5) is a bonus coin,
+//       drawn dotted gold — same 25 pts, only the clothes differ.
+//
+// PHYSICS (RooftopPhysics — mirrored numerically by the stress
+// bed): run speed 9.0 m/s, gravity -30.0 m/s^2, jump velocity
+// 11.0 m/s, double-jump velocity 10.0 m/s. A double jump from the
+// edge carries ~9.7 m to a roof 1.5 m higher, against a maximum
+// generated gap of 5.4 m — every gap is crossable with margin,
+// which the stress bed's perfect-play bot proves per transition.
+//
+// SCORING & RECORDING: score = distance in whole metres (1 pt
+// per metre) + 25 per dot collected. Mirroring Seven Skies
+// EXACTLY: the FIRST completed run of a date is the recorded
+// one — it counts the game+date once in the shared 20-free-games
+// pool via PremiumAccess, replays never overwrite it, the
+// personal best is the best RECORDED score, and a new best earns
+// its own history row. A run is a "win" for history when it
+// reaches RooftopScoring.winThreshold (500 pts).
+//
+// INTEGRATION NOTE: this file references two cases the
+// integrator adds alongside it — PlayedGame.rooftopRunner
+// (WordGame.swift) and ReminderGame.rooftopRunner
+// (Reminders.swift) — exactly as Seven Skies uses .rareSeven.
+
+// MARK: - Physics & scoring constants
+
+/// The one set of physics/scoring constants for the game. The
+/// Python stress bed mirrors these numbers exactly; change them
+/// in both places or not at all.
+enum RooftopPhysics {
+    /// Horizontal auto-run speed, metres per second.
+    static let runSpeed: Double = 9.0
+    /// Gravity, metres per second squared (signed: downward).
+    static let gravity: Double = -30.0
+    /// Take-off velocity of the first jump, m/s.
+    static let jumpVelocity: Double = 11.0
+    /// Take-off velocity of the mid-air double jump, m/s.
+    static let doubleJumpVelocity: Double = 10.0
+    /// Max jumps per airborne stretch (jump + double jump).
+    static let maxJumps = 2
+    /// Height of a spike cluster, metres — running (or landing)
+    /// into this band above a spiked roof ends the run.
+    static let spikeHeight: Double = 1.0
+    /// The runner's centre height above its feet, for coin reach.
+    static let runnerCentreHeight: Double = 0.9
+    /// Coin collection radius, metres (centre to centre).
+    static let coinRadius: Double = 1.15
+    /// A run ends as a fall once the feet drop below this y.
+    static let fallDeathY: Double = -2.0
+    /// Where the runner starts on the first roof, metres.
+    static let startX: Double = 2.0
+}
+
+enum RooftopScoring {
+    /// Points per dot (coin) collected.
+    static let coinPoints = 25
+    /// The history "won" bar: a recorded run at or above this
+    /// score counts as a win.
+    static let winThreshold = 500
+
+    /// The score formula — the ONLY place it is computed, so the
+    /// HUD, the record and the stress bed can never disagree:
+    /// whole metres run + 25 per dot.
+    static func score(distanceMetres: Double, dots: Int) -> Int {
+        max(0, Int(distanceMetres)) + coinPoints * dots
+    }
+}
+
+// MARK: - Course model
+
+struct RooftopBuilding: Equatable {
+    let index: Int
+    /// Left edge, metres from the course origin.
+    let startX: Double
+    let width: Double
+    /// Roof height (the y the runner stands on), metres.
+    let roofY: Double
+    /// Spike cluster offset from the building's left edge, and
+    /// its width — nil when the roof carries no spikes. Never on
+    /// building 0, and always >= 2.5 m clear of both roof edges.
+    let spikeOffset: Double?
+    let spikeWidth: Double
+
+    var endX: Double { startX + width }
+    var spikeRange: ClosedRange<Double>? {
+        guard let spikeOffset else { return nil }
+        return (startX + spikeOffset)...(startX + spikeOffset + spikeWidth)
+    }
+    func contains(x: Double) -> Bool { x >= startX && x <= endX }
+}
+
+struct RooftopCoin: Equatable {
+    let index: Int
+    let x: Double
+    let y: Double
+    /// Bonus coins are drawn dotted gold; same 25 pts.
+    let isBonus: Bool
+}
+
+struct RooftopCourse: Equatable {
+    let buildings: [RooftopBuilding]
+    let coins: [RooftopCoin]
+
+    /// The building whose roof is under `x`, if any (nil = a gap).
+    func building(atX x: Double) -> RooftopBuilding? {
+        buildings.first { $0.contains(x: x) }
+    }
+}
+
+// MARK: - Seeded course generator
+
+enum RooftopCourseGenerator {
+    static let buildingCount = 40
+
+    static func course(dayNumber: Int) -> RooftopCourse {
+        var state: UInt32 = UInt32(truncatingIfNeeded: dayNumber)
+        func randBelow(_ n: Int) -> Int {
+            state = state &* 1664525 &+ 1013904223
+            return Int(state % UInt32(n))
+        }
+
+        var buildings: [RooftopBuilding] = []
+        var coins: [RooftopCoin] = []
+        // Building 0: the safe start — wide, mid-height, no spikes.
+        var prevEndT = 180            // tenths: start 0 + width 18.0
+        var prevRoofT = 80            // tenths: roofY 8.0
+        buildings.append(RooftopBuilding(index: 0, startX: 0, width: 18.0,
+                                         roofY: 8.0, spikeOffset: nil, spikeWidth: 0))
+
+        for i in 1..<buildingCount {
+            let gapT = 30 + randBelow(25)
+            let roofT = min(140, max(40, prevRoofT + randBelow(31) - 15))
+            let widthT = 90 + randBelow(71)
+            let startT = prevEndT + gapT
+
+            var spikeOffset: Double? = nil
+            var spikeWidth: Double = 0
+            if randBelow(10) < 4 {
+                let spikeWidthT = 9 + randBelow(7)
+                let maxOffsetT = widthT - spikeWidthT - 50
+                let spikeOffsetT = 25 + randBelow(maxOffsetT - 25 + 1)
+                spikeOffset = Double(spikeOffsetT) / 10.0
+                spikeWidth = Double(spikeWidthT) / 10.0
+            }
+
+            let building = RooftopBuilding(index: i,
+                                           startX: Double(startT) / 10.0,
+                                           width: Double(widthT) / 10.0,
+                                           roofY: Double(roofT) / 10.0,
+                                           spikeOffset: spikeOffset,
+                                           spikeWidth: spikeWidth)
+            buildings.append(building)
+
+            // Coins arc over the gap just crossed (between the
+            // previous building's end and this building's start).
+            let coinCount = 3 + randBelow(3)
+            let gapStart = Double(prevEndT) / 10.0
+            let gapWidth = Double(gapT) / 10.0
+            let arcBase = max(Double(prevRoofT), Double(roofT)) / 10.0
+            for k in 0..<coinCount {
+                let frac = Double(k + 1) / Double(coinCount + 1)
+                let coinIndex = coins.count
+                coins.append(RooftopCoin(
+                    index: coinIndex,
+                    x: gapStart + frac * gapWidth,
+                    y: arcBase + 1.2 + sin(.pi * frac) * 1.6,
+                    isBonus: coinIndex % 6 == 5))
+            }
+
+            prevEndT = startT + widthT
+            prevRoofT = roofT
+        }
+        return RooftopCourse(buildings: buildings, coins: coins)
+    }
+
+    static func course(for date: Date) -> RooftopCourse {
+        course(dayNumber: DailyWordProvider.dayNumber(for: date))
+    }
+}
+
+// MARK: - Run result & progress store
+
+/// A completed run: everything about it is recomputed from these
+/// three numbers via RooftopScoring, one source of truth (the
+/// Seven Skies flight pattern).
+struct RooftopRun: Codable, Equatable {
+    var distanceMetres: Double
+    var dots: Int
+    /// How the run ended: "spike" or "fall".
+    var endCause: String
+
+    var score: Int { RooftopScoring.score(distanceMetres: distanceMetres, dots: dots) }
+    var won: Bool { score >= RooftopScoring.winThreshold }
+}
+
+/// Per-date Rooftop Runner recordings, keyed
+/// "rooftoprunner.<yyyy-MM-dd>" inside the per-account namespace
+/// (same pattern as Seven Skies). Only the FIRST completed run of
+/// a date is stored.
+enum RooftopRunnerProgress {
+    private static func key(date: Date) -> String {
+        "acct.\(AuthManager.currentStorageKey).rooftoprunner.\(GameCalendar.key(for: date))"
+    }
+
+    static func load(date: Date) -> RooftopRun? {
+        guard let data = UserDefaults.standard.data(forKey: key(date: date)),
+              let run = try? JSONDecoder().decode(RooftopRun.self, from: data)
+        else { return nil }
+        return run
+    }
+
+    static func hasRecordedRun(date: Date) -> Bool { load(date: date) != nil }
+
+    /// Stores the run ONLY if none is recorded for the date.
+    /// Returns true when this run became the recorded one.
+    @discardableResult
+    static func record(_ run: RooftopRun, date: Date) -> Bool {
+        guard load(date: date) == nil else { return false }
+        if let data = try? JSONEncoder().encode(run) {
+            UserDefaults.standard.set(data, forKey: key(date: date))
+        }
+        return true
+    }
+
+    /// The personal best: the highest score among ALL recorded
+    /// (first-of-date) runs in this account's store. Recomputed
+    /// from the stored runs, so it can never drift from the
+    /// recordings it summarises. The per-date keys end in the
+    /// date itself; the "….recorded.<date>" once-only history
+    /// flags share the prefix but their suffix is not a bare
+    /// date, so they are skipped.
+    static func personalBest() -> Int {
+        let prefix = "acct.\(AuthManager.currentStorageKey).rooftoprunner."
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        var best = 0
+        for storedKey in UserDefaults.standard.dictionaryRepresentation().keys {
+            guard storedKey.hasPrefix(prefix) else { continue }
+            let suffix = String(storedKey.dropFirst(prefix.count))
+            guard suffix.count == 10, let date = f.date(from: suffix),
+                  let run = load(date: date) else { continue }
+            best = max(best, run.score)
+        }
+        return best
+    }
+}
+
+// MARK: - Run engine
+
+/// Runs one run: a 60 fps timer advances the physics in fixed
+/// steps of dt. The physics core (tick(dt:)) is pure Foundation —
+/// no SwiftUI — so it is directly testable, and the Python stress
+/// bed mirrors it step for step:
+///   1. x advances at runSpeed;
+///   2. if airborne, vy += gravity * dt, then y += vy * dt;
+///   3. coins within coinRadius of the runner's centre collect;
+///   4. spikes kill (feet within spikeHeight of a spiked roof
+///      while over the spike range), a falling runner lands when
+///      it crosses a roof from above, walking off an edge starts
+///      a fall with the first jump spent, and y < fallDeathY is
+///      a fatal fall.
+final class RooftopRunnerEngine: ObservableObject {
+    let course: RooftopCourse
+    @Published private(set) var runnerX: Double = RooftopPhysics.startX
+    @Published private(set) var runnerY: Double = 8.0   // building 0's roof
+    @Published private(set) var velocityY: Double = 0
+    @Published private(set) var grounded = true
+    @Published private(set) var jumpsUsed = 0
+    @Published private(set) var collectedCoins: Set<Int> = []
+    @Published private(set) var elapsed: Double = 0
+    @Published private(set) var finished = false
+    @Published private(set) var endCause: String? = nil
+
+    private var timer: Timer?
+    private var lastTick: Date?
+    var onFinish: ((RooftopRun) -> Void)?
+
+    init(course: RooftopCourse) {
+        self.course = course
+        runnerY = course.buildings.first?.roofY ?? 8.0
+    }
+
+    var distanceMetres: Double { max(0, runnerX - RooftopPhysics.startX) }
+    var dots: Int { collectedCoins.count }
+    var score: Int { RooftopScoring.score(distanceMetres: distanceMetres, dots: dots) }
+
+    /// One tap: jump from the ground, double jump mid-air, and
+    /// nothing once both jumps are spent.
+    func jump() {
+        guard !finished else { return }
+        if grounded {
+            velocityY = RooftopPhysics.jumpVelocity
+            grounded = false
+            jumpsUsed = 1
+        } else if jumpsUsed < RooftopPhysics.maxJumps {
+            velocityY = RooftopPhysics.doubleJumpVelocity
+            jumpsUsed = RooftopPhysics.maxJumps
+        }
+    }
+
+    func start() {
+        guard timer == nil, !finished else { return }
+        lastTick = Date()
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = Date()
+            let dt = min(now.timeIntervalSince(lastTick ?? now), 0.1)
+            lastTick = now
+            self.tick(dt: dt)
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    /// One physics step — the testable core (see the type comment
+    /// for the step order the stress bed mirrors).
+    func tick(dt: Double) {
+        guard !finished, dt > 0 else { return }
+        elapsed += dt
+        let previousY = runnerY
+        runnerX += RooftopPhysics.runSpeed * dt
+
+        if !grounded {
+            velocityY += RooftopPhysics.gravity * dt
+            runnerY += velocityY * dt
+        }
+
+        // Coins: flying through one collects it.
+        let centreY = runnerY + RooftopPhysics.runnerCentreHeight
+        for coin in course.coins where !collectedCoins.contains(coin.index) {
+            let dx = coin.x - runnerX
+            guard abs(dx) <= RooftopPhysics.coinRadius else { continue }
+            let dy = coin.y - centreY
+            if dx * dx + dy * dy <= RooftopPhysics.coinRadius * RooftopPhysics.coinRadius {
+                collectedCoins.insert(coin.index)
+            }
+        }
+
+        if let building = course.building(atX: runnerX) {
+            // Spikes: feet inside the spike band over the spike
+            // range ends the run — running into them on the roof
+            // or dropping onto them alike.
+            if let range = building.spikeRange, range.contains(runnerX),
+               runnerY - building.roofY < RooftopPhysics.spikeHeight,
+               runnerY - building.roofY >= -0.5 {
+                finish(cause: "spike")
+                return
+            }
+            if grounded {
+                runnerY = building.roofY
+            } else if velocityY <= 0, previousY >= building.roofY, runnerY <= building.roofY {
+                // Landing: crossed this roof from above this step.
+                runnerY = building.roofY
+                velocityY = 0
+                grounded = true
+                jumpsUsed = 0
+            }
+        } else if grounded {
+            // Ran off a roof edge: the fall begins, and leaving
+            // the ground spends the first jump — one air jump
+            // (the double jump) remains.
+            grounded = false
+            velocityY = 0
+            jumpsUsed = 1
+        }
+
+        if runnerY < RooftopPhysics.fallDeathY {
+            finish(cause: "fall")
+        }
+    }
+
+    private func finish(cause: String) {
+        guard !finished else { return }
+        finished = true
+        endCause = cause
+        stop()
+        onFinish?(RooftopRun(distanceMetres: distanceMetres,
+                             dots: dots, endCause: cause))
+    }
+}
+
+// MARK: - View
+
+struct RooftopRunnerView: View {
+    @Binding var selectedDate: Date
+
+    @State private var recorded: RooftopRun? = nil
+    @State private var lastRun: RooftopRun? = nil
+    @State private var lastRunWasRecorded = false
+    @State private var lastRunSetBest = false
+    @State private var personalBest = 0
+    @State private var engine: RooftopRunnerEngine? = nil
+    @State private var canPlay = true
+    @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
+
+    private var course: RooftopCourse { RooftopCourseGenerator.course(for: selectedDate) }
+    private var running: Bool { engine != nil && !(engine?.finished ?? true) }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            DatePagerView(selectedDate: $selectedDate)
+
+            if canPlay && PremiumAccess.showCountdownWarning {
+                FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
+            }
+
+            if !canPlay {
+                Spacer(minLength: 0)
+                ProLockView(gameTitle: "Rooftop Runner") {
+                    PremiumAccess.buyProTestPurchase()
+                    refreshAccess()
+                }
+                .padding(.horizontal)
+                Spacer(minLength: 0)
+            } else if let engine, !engine.finished {
+                RooftopRunView(engine: engine, personalBest: personalBest)
+                    .padding(.horizontal)
+            } else if let run = lastRun ?? recorded {
+                resultsView(run: run)
+            } else {
+                briefingView
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onAppear { loadDay() }
+        .onChange(of: selectedDate) { _, _ in loadDay() }
+        .onDisappear { engine?.stop() }
+    }
+
+    private var briefingView: some View {
+        VStack(spacing: 14) {
+            Spacer(minLength: 0)
+            MicroLabel(text: "Rooftop_Runner")
+            Text("One tap to jump, tap again mid-air to double jump. Leap the gaps, fly through the red dots (+25 each), and never land on the spikes. Every metre is a point — how far can you run today's skyline?")
+                .font(.subheadline)
+                .foregroundStyle(Color.white.opacity(0.75))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 8)
+            if personalBest > 0 {
+                Text("Your best run: \(personalBest) pts")
+                    .font(.headline)
+                    .foregroundStyle(Color.white)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                legendRow("Distance", "1 pt per metre")
+                legendRow("Red dot", "+\(RooftopScoring.coinPoints) pts")
+                legendRow("Win bar", "\(RooftopScoring.winThreshold) pts")
+            }
+            .padding(12)
+            .dottedSurface(cornerRadius: 14)
+            Button {
+                startRun()
+            } label: {
+                Text("Run")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(RedButtonStyle())
+            if recorded != nil {
+                Text("You've already run this date — replays are for fun and never change your recorded run.")
+                    .font(.caption)
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal)
+    }
+
+    private func legendRow(_ name: String, _ value: String) -> some View {
+        HStack {
+            Text(name).font(.caption.bold())
+            Spacer()
+            Text(value).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func resultsView(run: RooftopRun) -> some View {
+        let best = max(personalBest, run.score)
+        return VStack(spacing: 14) {
+            Spacer(minLength: 0)
+            MicroLabel(text: run.endCause == "spike" ? "Run_ended · Spikes" : "Run_ended · Fell")
+            VStack(spacing: 6) {
+                Text("Score")
+                    .font(AppTheme.mono(13, weight: .bold))
+                    .tracking(2)
+                    .foregroundStyle(Color.white.opacity(0.6))
+                Text("\(run.score) pts")
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(Color.white)
+            }
+            Text("Dots: \(run.dots) · Distance: \(Int(run.distanceMetres)) m")
+                .font(.headline)
+                .foregroundStyle(Color.white)
+            Text("Best: \(best) pts" + (lastRun != nil && lastRunSetBest ? " — new personal best! 🎉" : ""))
+                .font(.headline)
+                .foregroundStyle(Color.white)
+            if lastRun != nil && !lastRunWasRecorded {
+                Text("Practice run — your recorded run for this date stands.")
+                    .font(.caption)
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
+            }
+            Button {
+                startRun()
+            } label: {
+                Text("Run Again")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(RedButtonStyle())
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal)
+    }
+
+    // MARK: - Flow
+
+    private func loadDay() {
+        engine?.stop()
+        engine = nil
+        lastRun = nil
+        lastRunSetBest = false
+        recorded = RooftopRunnerProgress.load(date: selectedDate)
+        personalBest = RooftopRunnerProgress.personalBest()
+        refreshAccess()
+    }
+
+    private func startRun() {
+        let eng = RooftopRunnerEngine(course: course)
+        eng.onFinish = { run in
+            finishRun(run)
+        }
+        engine = eng
+        eng.start()
+    }
+
+    private func finishRun(_ run: RooftopRun) {
+        let previousBest = personalBest
+        let wasRecorded = RooftopRunnerProgress.record(run, date: selectedDate)
+        lastRunSetBest = false
+        if wasRecorded {
+            // A completed first run is real play: it counts this
+            // game+date toward the shared 20 free games
+            // (idempotent per game+date).
+            PremiumAccess.recordPlayed(game: .rooftopRunner, date: selectedDate)
+            recorded = run
+            recordHistoryIfNeeded(run)
+            // Personal best: refresh from the store (this run
+            // included); a new best earns its own history row.
+            personalBest = RooftopRunnerProgress.personalBest()
+            if run.score > previousBest {
+                lastRunSetBest = true
+                GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
+                                   game: "Rooftop Runner",
+                                   detail: "New personal best — \(run.score) pts",
+                                   won: true)
+            }
+            ReminderScheduler.cancelRemainingToday(for: .rooftopRunner)
+        }
+        lastRun = run
+        lastRunWasRecorded = wasRecorded
+        DailyStatusStore.refresh()
+        refreshAccess()
+    }
+
+    private func recordHistoryIfNeeded(_ run: RooftopRun) {
+        let key = "acct.\(AuthManager.currentStorageKey).rooftoprunner.recorded.\(GameCalendar.key(for: selectedDate))"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
+                           game: "Rooftop Runner",
+                           detail: "Run \(run.score) pts · \(run.dots) dots · \(Int(run.distanceMetres)) m",
+                           won: run.won)
+    }
+
+    private func refreshAccess() {
+        canPlay = PremiumAccess.canPlay(game: .rooftopRunner, on: selectedDate)
+        freeGamesLeft = PremiumAccess.freeGamesLeft
+    }
+}
+
+// MARK: - Live run view
+
+/// The live run. A separate view that OBSERVES the engine
+/// (@ObservedObject) so every physics tick re-renders the canvas —
+/// the Seven Skies flight-view lesson. A tap anywhere on the
+/// scene jumps (tap mid-air = double jump).
+struct RooftopRunView: View {
+    @ObservedObject var engine: RooftopRunnerEngine
+    let personalBest: Int
+
+    /// Pixels per metre in the scene.
+    private let scale: CGFloat = 16
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                hudChip("SCORE \(engine.score)")
+                hudChip("DOTS \(engine.dots)")
+                Spacer()
+                hudChip("BEST \(max(personalBest, engine.score))")
+            }
+            Canvas { context, size in
+                drawScene(&context, size: size)
+            }
+            .frame(height: 340)
+            .background(AppTheme.background)
+            .dottedSurface(cornerRadius: 14)
+            .contentShape(Rectangle())
+            .onTapGesture { engine.jump() }
+            Text("Tap to jump — tap again mid-air to double jump")
+                .font(AppTheme.mono(11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.55))
+        }
+    }
+
+    private func hudChip(_ text: String) -> some View {
+        Text(text)
+            .font(AppTheme.mono(13, weight: .bold))
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.black.opacity(0.55), in: Capsule())
+            .overlay(
+                Capsule().strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+            )
+    }
+
+    // MARK: Scene drawing (Dot Matrix: true black, mono scene, one red)
+
+    private func drawScene(_ context: inout GraphicsContext, size: CGSize) {
+        // True black ground, wall to wall inside the card.
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(AppTheme.background))
+
+        // Camera: the runner rides at 30% of the width; the
+        // vertical anchor puts a mid-height roof at 62% of the
+        // height, so higher roofs rise and gaps fall away below.
+        let cameraX = engine.runnerX - Double(size.width * 0.30) / Double(scale)
+        let groundScreenY = size.height * 0.62
+        func screenX(_ worldX: Double) -> CGFloat {
+            CGFloat(worldX - cameraX) * scale
+        }
+        func screenY(_ worldY: Double) -> CGFloat {
+            groundScreenY - CGFloat(worldY - 8.0) * scale
+        }
+
+        // Buildings: dark filled rects running off the bottom of
+        // the scene, a lighter roof edge line, deterministic lit
+        // windows, spikes as light triangles on the roof line.
+        for building in engine.course.buildings {
+            let left = screenX(building.startX)
+            let right = screenX(building.endX)
+            guard right >= -20, left <= size.width + 20 else { continue }
+            let roof = screenY(building.roofY)
+            let rect = CGRect(x: left, y: roof, width: right - left,
+                              height: size.height - roof)
+            context.fill(Path(rect), with: .color(Color(white: 0.09)))
+            var edge = Path()
+            edge.move(to: CGPoint(x: left, y: roof))
+            edge.addLine(to: CGPoint(x: right, y: roof))
+            context.stroke(edge, with: .color(.white.opacity(0.55)), lineWidth: 2)
+
+            drawWindows(&context, building: building, left: left, right: right, roof: roof)
+
+            if let range = building.spikeRange {
+                let spikeLeft = screenX(range.lowerBound)
+                let spikeRight = screenX(range.upperBound)
+                let spikeTop = roof - CGFloat(RooftopPhysics.spikeHeight) * scale
+                let teeth = max(1, Int((spikeRight - spikeLeft) / 9))
+                for t in 0..<teeth {
+                    let x0 = spikeLeft + (spikeRight - spikeLeft) * CGFloat(t) / CGFloat(teeth)
+                    let x1 = spikeLeft + (spikeRight - spikeLeft) * CGFloat(t + 1) / CGFloat(teeth)
+                    var tooth = Path()
+                    tooth.move(to: CGPoint(x: x0, y: roof))
+                    tooth.addLine(to: CGPoint(x: (x0 + x1) / 2, y: spikeTop))
+                    tooth.addLine(to: CGPoint(x: x1, y: roof))
+                    tooth.closeSubpath()
+                    context.fill(tooth, with: .color(.white.opacity(0.85)))
+                }
+            }
+        }
+
+        // Coins: red dots; bonus coins dotted gold.
+        for coin in engine.course.coins where !engine.collectedCoins.contains(coin.index) {
+            let cx = screenX(coin.x)
+            guard cx >= -20, cx <= size.width + 20 else { continue }
+            let cy = screenY(coin.y)
+            let r: CGFloat = coin.isBonus ? 6 : 5
+            let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
+            if coin.isBonus {
+                context.stroke(Path(ellipseIn: rect),
+                               with: .color(Color(red: 0.98, green: 0.75, blue: 0.30)),
+                               style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [0.01, 4.5]))
+            } else {
+                context.fill(Path(ellipseIn: rect), with: .color(AppTheme.red))
+            }
+        }
+
+        drawRunner(&context, x: screenX(engine.runnerX), feetY: screenY(engine.runnerY))
+    }
+
+    /// Deterministic lit windows: a fixed hash of (building,
+    /// column, row) — scenery only, never the course seed, so the
+    /// seeded course stays bit-identical.
+    private func drawWindows(_ context: inout GraphicsContext, building: RooftopBuilding,
+                             left: CGFloat, right: CGFloat, roof: CGFloat) {
+        let cols = max(1, Int((right - left) / 26))
+        for row in 0..<4 {
+            for col in 0..<cols {
+                var hash = UInt32(truncatingIfNeeded: building.index &* 7919 &+ row &* 131 &+ col &* 17 &+ 13)
+                hash = hash &* 1664525 &+ 1013904223
+                guard hash % 3 == 0 else { continue }
+                let wx = left + 8 + CGFloat(col) * 26
+                let wy = roof + 14 + CGFloat(row) * 30
+                let rect = CGRect(x: wx, y: wy, width: 9, height: 12)
+                context.fill(Path(rect), with: .color(Color(red: 0.98, green: 0.85, blue: 0.45).opacity(0.75)))
+            }
+        }
+    }
+
+    /// The runner, drawn in code: a little character standing ON
+    /// the roof line — red cap, white body, legs that swing with
+    /// elapsed run time on the ground and tuck in the air.
+    private func drawRunner(_ context: inout GraphicsContext, x: CGFloat, feetY: CGFloat) {
+        let swing: CGFloat = engine.grounded
+            ? CGFloat(sin(engine.elapsed * 11)) * 6
+            : 3
+        let bodyTop = feetY - 30
+
+        // Legs (two lines from the hip, swinging opposite).
+        var legA = Path()
+        legA.move(to: CGPoint(x: x, y: feetY - 13))
+        legA.addLine(to: CGPoint(x: x + swing, y: feetY))
+        context.stroke(legA, with: .color(.white), lineWidth: 3.5)
+        var legB = Path()
+        legB.move(to: CGPoint(x: x, y: feetY - 13))
+        legB.addLine(to: CGPoint(x: x - swing, y: feetY))
+        context.stroke(legB, with: .color(.white.opacity(0.65)), lineWidth: 3.5)
+
+        // Body.
+        let body = CGRect(x: x - 5, y: bodyTop, width: 10, height: 18)
+        context.fill(Path(roundedRect: body, cornerRadius: 3), with: .color(.white))
+
+        // Head + the one red cap.
+        let head = CGRect(x: x - 5.5, y: bodyTop - 11, width: 11, height: 11)
+        context.fill(Path(ellipseIn: head), with: .color(.white))
+        let cap = CGRect(x: x - 6.5, y: bodyTop - 13, width: 15, height: 5)
+        context.fill(Path(roundedRect: cap, cornerRadius: 2.5), with: .color(AppTheme.red))
+    }
+}
