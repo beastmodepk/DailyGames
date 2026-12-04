@@ -268,6 +268,53 @@ final class DailyGamesTests: XCTestCase {
         XCTAssertEqual(AuthProviderID.allCases, [.apple])
     }
 
+    /// Sign in with Apple failures SURFACE (the user's bug
+    /// report, 2026-12-04: sign-in "is not working" — it was
+    /// failing silently). Both entry points run the ONE shared
+    /// handler on AuthManager: a real failure is recorded with
+    /// its code + message for the alert, nobody is signed in.
+    func testAppleSignInFailureIsRecorded() {
+        let auth = AuthManager()
+        let error = NSError(domain: "com.apple.AuthenticationServices.AuthorizationError",
+                            code: 1000,
+                            userInfo: [NSLocalizedDescriptionKey: "The operation failed."])
+        let signedIn = auth.handleAppleSignInResult(.failure(error))
+        XCTAssertFalse(signedIn)
+        XCTAssertEqual(auth.lastAppleSignInFailure?.code, 1000)
+        XCTAssertEqual(auth.lastAppleSignInFailure?.message, "The operation failed.")
+        XCTAssertFalse(auth.isSignedIn)
+    }
+
+    /// A user cancellation (ASAuthorizationError code 1001) is
+    /// NOT a failure: it stays silent and leaves the surfaced
+    /// failure state empty — even over a stale earlier failure.
+    func testAppleSignInCancellationStaysSilent() {
+        let auth = AuthManager()
+        auth.recordAppleSignInError(NSError(domain: "test", code: 42, userInfo: nil))
+        XCTAssertNotNil(auth.lastAppleSignInFailure)
+        let cancel = NSError(domain: "com.apple.AuthenticationServices.AuthorizationError",
+                             code: 1001,
+                             userInfo: [NSLocalizedDescriptionKey: "The user canceled."])
+        let signedIn = auth.handleAppleSignInResult(.failure(cancel))
+        XCTAssertFalse(signedIn)
+        XCTAssertNil(auth.lastAppleSignInFailure)
+    }
+
+    /// A success leaves the surfaced failure state empty: the
+    /// shared handler's success branch funnels into
+    /// signInWithApple, which clears any recorded failure.
+    func testAppleSignInSuccessClearsRecordedFailure() {
+        let auth = AuthManager()
+        auth.recordAppleSignInError(NSError(domain: "test", code: 42,
+                                            userInfo: [NSLocalizedDescriptionKey: "Boom."]))
+        XCTAssertNotNil(auth.lastAppleSignInFailure)
+        auth.signInWithApple(userId: "test-user", name: "Test", email: nil)
+        XCTAssertNil(auth.lastAppleSignInFailure)
+        XCTAssertTrue(auth.isSignedIn)
+        auth.signOut()
+        XCTAssertFalse(auth.isSignedIn)
+    }
+
     /// The bottom bar's BACK mapping (the user's navigation
     /// order, 2026-12-04): every game goes up to its own
     /// universe's hub, hubs and Account go up to Home, and

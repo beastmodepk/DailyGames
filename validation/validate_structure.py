@@ -980,10 +980,11 @@ check("Onboarding screens: TWO screens in order (welcome+name, Apple sign-in), p
       and "What games are you interested in?" not in content_src
       and "private func finish()" in ob_flow_src and "onFinish()" in ob_flow_src,
       "")
-check("Onboarding: NO email field (exactly one text field — the name field); Apple button runs the existing sign-in; both benefit bullets; skip path present",
+check("Onboarding: NO email field (exactly one text field — the name field); Apple button runs the existing sign-in (via the ONE shared AuthManager handler since 2026-12-04, which performs the sign-in itself); both benefit bullets; skip path present",
       ob_src.count("TextField(") == 1 and 'TextField("Your name"' in ob_src
       and "What is your email" not in ob_src
-      and "auth.signInWithApple(" in ob_src
+      and "auth.handleAppleSignInResult(" in ob_src
+      and "signInWithApple(userId: credential.user" in auth_src
       and 'Button("Skip for now")' in ob_src
       and "Keep your history" in ob_src and "Share with other players" in ob_src,
       "")
@@ -1294,6 +1295,34 @@ check("Auth: the unconfigured Google/Email provider stubs are REMOVED outright (
       and "AuthProviders" not in auth_src
       and "isConfigured" not in auth_src
       and "func testSignInIsAppleOnly" in tests_src,
+      "")
+# Sign in with Apple failures SURFACE (the user's bug report,
+# 2026-12-04: sign-in "is not working" — both handleApple
+# implementations swallowed every failure with a silent
+# guard-else-return). ONE shared handler on AuthManager now
+# records non-cancel failures (code + message) for the alert;
+# cancellation (1001) records nothing; success clears. Both
+# entry points call the handler and attach the shared alert;
+# the silent guard pattern is gone from both views.
+glass_src_auth = open(os.path.join(ROOT, "DailyGames", "GlassStyle.swift")).read()
+check("Auth: Sign in with Apple failures SURFACE — shared AuthManager handler records non-cancel failures, cancel (1001) stays silent, success clears; BOTH entry points use it + the shared mono alert; silent guard GONE; unit tests pin all three branches",
+      "func handleAppleSignInResult" in auth_src
+      and "lastAppleSignInFailure" in auth_src
+      and "func recordAppleSignInError" in auth_src
+      and "ASAuthorizationError.Code.canceled" in auth_src
+      and "func clearAppleSignInFailure" in auth_src
+      and "struct AppleSignInFailure" in auth_src
+      and "auth.handleAppleSignInResult(result)" in acct_src_full
+      and "auth.handleAppleSignInResult(result)" in content_src
+      and "guard case .success(let authorization) = result" not in acct_src_full
+      and "guard case .success(let authorization) = result" not in content_src
+      and ".appleSignInFailureAlert(auth: auth)" in acct_src_full
+      and ".appleSignInFailureAlert(auth: auth)" in content_src
+      and "func appleSignInFailureAlert" in glass_src_auth
+      and "Sign in with Apple failed" in glass_src_auth
+      and "func testAppleSignInFailureIsRecorded" in tests_src
+      and "func testAppleSignInCancellationStaysSilent" in tests_src
+      and "func testAppleSignInSuccessClearsRecordedFailure" in tests_src,
       "")
 
 # Headings + shared date (user's order, 2026-12-02): NO game
