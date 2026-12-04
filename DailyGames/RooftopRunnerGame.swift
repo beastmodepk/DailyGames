@@ -524,8 +524,12 @@ struct RooftopRunnerView: View {
     @State private var engine: RooftopRunnerEngine? = nil
     @State private var canPlay = true
     @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
+    /// Level banks (2026-12-04): the level the NEXT run will
+    /// run, peeked from the per-account rotation (peeking never
+    /// consumes; the draw happens when a run completes).
+    @State private var dealtLevel: Int = 1
 
-    private var course: RooftopCourse { RooftopCourseGenerator.course(for: selectedDate) }
+    private var course: RooftopCourse { RooftopCourseGenerator.course(level: dealtLevel) }
     private var running: Bool { engine != nil && !(engine?.finished ?? true) }
 
     var body: some View {
@@ -558,7 +562,7 @@ struct RooftopRunnerView: View {
                     .padding(.horizontal)
                     Spacer(minLength: 0)
                 } else if let engine, !engine.finished {
-                    RooftopHUDView(engine: engine, personalBest: personalBest)
+                    RooftopHUDView(engine: engine, personalBest: personalBest, level: dealtLevel)
                 } else if let run = lastRun ?? recorded {
                     resultsView(run: run)
                 } else {
@@ -574,8 +578,8 @@ struct RooftopRunnerView: View {
     }
 
     /// The scene layer: the live run canvas (observing the
-    /// engine, tap = jump) or the still backdrop of today's
-    /// course in the non-running states.
+    /// engine, tap = jump) or the still backdrop of the dealt
+    /// level's course in the non-running states.
     @ViewBuilder
     private var sceneLayer: some View {
         if let engine, !engine.finished {
@@ -589,7 +593,7 @@ struct RooftopRunnerView: View {
         VStack(spacing: 14) {
             Spacer(minLength: 0)
             MicroLabel(text: "Rooftop_Runner")
-            Text("One tap to jump, tap again mid-air to double jump. Leap the gaps, fly through the red dots (+25 each), and never land on the spikes. Every metre is a point — how far can you run today's skyline?")
+            Text("One tap to jump, tap again mid-air to double jump. Leap the gaps, fly through the red dots (+25 each), and never land on the spikes. Every metre is a point — how far can you run this skyline?")
                 .font(.subheadline)
                 .foregroundStyle(Color.white.opacity(0.75))
                 .multilineTextAlignment(.center)
@@ -599,6 +603,9 @@ struct RooftopRunnerView: View {
                     .font(.headline)
                     .foregroundStyle(Color.white)
             }
+            Text("LEVEL \(dealtLevel) — a new course every run")
+                .font(AppTheme.mono(11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.6))
             VStack(alignment: .leading, spacing: 4) {
                 legendRow("Distance", "1 pt per metre")
                 legendRow("Red dot", "+\(RooftopScoring.coinPoints) pts")
@@ -683,6 +690,7 @@ struct RooftopRunnerView: View {
         lastRunSetBest = false
         recorded = RooftopRunnerProgress.load(date: selectedDate)
         personalBest = RooftopRunnerProgress.personalBest()
+        dealtLevel = ArcadeLevelStore.currentLevel(for: .rooftopRunner)
         refreshAccess()
     }
 
@@ -720,6 +728,12 @@ struct RooftopRunnerView: View {
         }
         lastRun = run
         lastRunWasRecorded = wasRecorded
+        // EVERY completed run draws the next level from the
+        // rotation — recorded or practice alike (the user's
+        // order: a new one every time, not the same course
+        // always).
+        ArcadeLevelStore.drawNext(for: .rooftopRunner)
+        dealtLevel = ArcadeLevelStore.currentLevel(for: .rooftopRunner)
         DailyStatusStore.refresh()
         refreshAccess()
     }
@@ -819,12 +833,16 @@ struct RooftopBackdropView: View {
 struct RooftopHUDView: View {
     @ObservedObject var engine: RooftopRunnerEngine
     let personalBest: Int
+    /// The bank level being run (level banks, 2026-12-04),
+    /// shown as a HUD chip like every other readout.
+    let level: Int
 
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 hudChip("SCORE \(engine.score)")
                 hudChip("DOTS \(engine.dots)")
+                hudChip("LEVEL \(level)")
                 Spacer()
                 hudChip("BEST \(max(personalBest, engine.score))")
             }
