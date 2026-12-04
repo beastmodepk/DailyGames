@@ -62,6 +62,15 @@ slide), the drop maths is re-verified under every level's
 starting width, and the dealing rotation deals every level
 exactly once per shuffled block of 15.
 
+SPEED SCALE (2026-12-04, the redesign): the EFFECTIVE sweep
+speed is the raw bank curve x 0.7 at every level and floor
+(StackTowerLogic.speedScale; the raw cap 3.0 is applied before
+scaling, so the effective cap is 2.1). Drop outcomes are
+position-driven — the trim / perfect / miss maths never sees
+the speed — so the completability proofs below carry over to
+the slower game unchanged; the bank section's speed mirror
+asserts the scaled curve exactly.
+
 Seeded RNG 20261204, fully reproducible. Exit code 0 only if
 every check passes. Part of the per-game stress-bed push rule:
 see README "Build & run" — every game ships its own 5,000-case
@@ -218,15 +227,25 @@ def check_dealing(fail, game_id, blocks=4):
 
 def stack_tower_level(level):
     """ArcadeLevels.stackTowerLevel: start width 1.00 -> 0.72,
-    base speed 0.90 -> 1.32, per-floor ramp 0.12 -> 0.19."""
+    base speed 0.90 -> 1.32, per-floor ramp 0.12 -> 0.19. These
+    are the RAW curve values; the effective sweep speed is the
+    raw curve x SPEED_SCALE (below)."""
     t = (level - 1) / 14.0
     return (1.0 - 0.28 * t, 0.90 + 0.42 * t, 0.12 + 0.07 * t)
 
 
+# The redesign's slower block (the user's approved order,
+# 2026-12-04): StackTowerLogic.speedScale — every effective
+# speed is the raw curve x 0.7, cap included.
+SPEED_SCALE = 0.7
+
+
 def level_speed(config, floor):
-    """StackTowerLogic.speed with a level config (cap 3.0)."""
+    """StackTowerLogic's effective speed with a level config:
+    SPEED_SCALE x the raw curve, the raw 3.0 cap applied BEFORE
+    scaling (so the effective cap is 2.1)."""
     _w, base, per_floor = config
-    return min(base + per_floor * max(floor, 0), 3.0)
+    return SPEED_SCALE * min(base + per_floor * max(floor, 0), 3.0)
 
 
 def main():
@@ -361,8 +380,10 @@ def main():
                                    f"from {prev_cfg}")
                 break
         prev_cfg = cfg
-        if level_speed(cfg, 0) != base_speed or level_speed(cfg, 10000) != 3.0:
-            fail("level speed", f"level {level}: speed formula / cap broken")
+        if level_speed(cfg, 0) != SPEED_SCALE * base_speed \
+                or level_speed(cfg, 10000) != SPEED_SCALE * 3.0:
+            fail("level speed", f"level {level}: scaled speed formula / "
+                                f"cap broken (effective = raw x {SPEED_SCALE})")
             break
         half = start_width / 2
         lrng = random.Random(SEED + level)

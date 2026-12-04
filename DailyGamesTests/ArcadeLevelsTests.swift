@@ -94,6 +94,37 @@ final class ArcadeLevelsTests: XCTestCase {
         XCTAssertEqual(ArcadeLevels.stackTowerLevel(15).startWidth, 0.72, accuracy: 1e-12)
     }
 
+    /// The redesign's slower block (the user's approved order,
+    /// 2026-12-04): the EFFECTIVE sweep speed at every level
+    /// and floor is exactly the old curve × 0.7 — bank base +
+    /// per-floor ramp, raw cap 3.0, all scaled by the one
+    /// factor (StackTowerLogic.speedScale). The bank itself
+    /// still deals the raw curve (testStackTowerLevelOneIsThe
+    /// OriginalConfig); the scaling lives in the logic's speed
+    /// computation, so the standard config scales identically.
+    func testStackTowerSpeedsAreScaledByTheRedesignFactor() {
+        XCTAssertEqual(StackTowerLogic.speedScale, 0.7)
+        for level in [1, 8, 15] {
+            let spec = ArcadeLevels.stackTowerLevel(level)
+            let config = StackTowerLogic.Config(
+                startWidth: spec.startWidth, baseSpeed: spec.baseSpeed,
+                speedPerFloor: spec.speedPerFloor,
+                maxSpeed: StackTowerLogic.maxSpeed)
+            for floor in [0, 3, 10, 40] {
+                let oldCurve = min(spec.baseSpeed
+                                       + spec.speedPerFloor * Double(floor), 3.0)
+                XCTAssertEqual(config.speed(forFloor: floor), 0.7 * oldCurve,
+                               accuracy: 1e-12,
+                               "level \(level) floor \(floor): effective speed "
+                                   + "must be the old curve × 0.7")
+            }
+        }
+        // Level 1, floor 0: the original 0.90 u/s is now 0.63.
+        XCTAssertEqual(StackTowerLogic.speed(forFloor: 0), 0.63, accuracy: 1e-12)
+        XCTAssertEqual(ArcadeLevels.stackTowerLevel(1).baseSpeed, 0.90,
+                       accuracy: 1e-12)
+    }
+
     // MARK: - Generation: determinism + distinctness
 
     func testSevenSkiesLevelSchedulesDeterministicAndDistinct() {
@@ -245,9 +276,12 @@ final class ArcadeLevelsTests: XCTestCase {
         XCTAssertEqual(logic.drop(atPosition: 0), .perfect)
         XCTAssertEqual(logic.topBlock.width, spec.startWidth, accuracy: 1e-12)
         XCTAssertEqual(logic.floors, 1)
-        // The speed curve follows the level's ramp, capped.
+        // The speed curve follows the level's ramp, capped —
+        // and scaled by the redesign's speedScale (× 0.7).
         XCTAssertEqual(logic.currentSpeed,
-                       min(spec.baseSpeed + spec.speedPerFloor, 3.0), accuracy: 1e-12)
+                       StackTowerLogic.speedScale
+                           * min(spec.baseSpeed + spec.speedPerFloor, 3.0),
+                       accuracy: 1e-12)
         // A drop a full width away misses and ends the run.
         XCTAssertEqual(logic.drop(atPosition: 1.1), .missed)
         XCTAssertTrue(logic.isOver)

@@ -393,6 +393,10 @@ final class NewGamesTests: XCTestCase {
         }
         XCTAssertLessThan(StackTowerLogic.speed(forFloor: 0),
                           StackTowerLogic.speed(forFloor: 5))
-        XCTAssertEqual(StackTowerLogic.speed(forFloor: 100), StackTowerLogic.maxSpeed)
+        // The cap is scaled too (the redesign's slower block):
+        // the effective top speed is the raw cap × speedScale.
+        XCTAssertEqual(StackTowerLogic.speed(forFloor: 100),
+                       StackTowerLogic.maxSpeed * StackTowerLogic.speedScale,
+                       accuracy: 1e-12)
     }
 }

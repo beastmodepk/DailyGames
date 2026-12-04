@@ -63,6 +63,18 @@ import SwiftUI
 // STACKING button (or Play Again on the game-over state)
 // starts a run; leaving the tab mid-run abandons the run back
 // to the briefing.
+//
+// REDESIGN (2026-12-04, the user's approved preview): the
+// block sweeps 30% slower at every level (StackTowerLogic
+// .speedScale — the raw speed curve is unchanged, the
+// effective speed is the curve × 0.7); the in-game HUD is a
+// big centred floor count with a PERFECT streak pill and a
+// transient feedback word, dotted guide lines mark the stack
+// zone's edges, and a WIDTH readout tracks the moving block's
+// width; the briefing's best / level / play lines are a row
+// of dotted stat chips. Everything else — briefing first, tap
+// anywhere to drop, the hard cap, the level rotation — is as
+// it was.
 
 // MARK: - Pure logic
 
@@ -103,15 +115,26 @@ struct StackTowerLogic: Equatable {
     static let slideAmplitude = 1.1
 
     /// Slide speed in normalized units per second, and its
-    /// per-floor increase: floor 0 slides at 0.90 u/s (crossing
-    /// the tower in ~1.1 s), each stacked floor adds 0.12 u/s,
-    /// capped at 3.0 u/s.
+    /// per-floor increase — the RAW curve: floor 0 slides at
+    /// 0.90 u/s (crossing the tower in ~1.1 s), each stacked
+    /// floor adds 0.12 u/s, capped at 3.0 u/s. The EFFECTIVE
+    /// speed is always this curve × `speedScale` (below).
     static let baseSpeed = 0.90
     static let speedPerFloor = 0.12
     static let maxSpeed = 3.0
 
+    /// The redesign's slower block (the user's approved order,
+    /// 2026-12-04): the moving block sweeps 30% slower than the
+    /// original build at EVERY level and floor — the whole raw
+    /// curve (bank base, per-floor ramp and the cap alike) is
+    /// scaled by this one factor where speeds are computed, so
+    /// the effective speed is exactly the old curve × 0.7
+    /// everywhere. Difficulty still rises the way it always
+    /// did: the bank's narrower starting widths as levels rise.
+    static let speedScale = 0.7
+
     static func speed(forFloor floor: Int) -> Double {
-        min(baseSpeed + speedPerFloor * Double(max(floor, 0)), maxSpeed)
+        speedScale * min(baseSpeed + speedPerFloor * Double(max(floor, 0)), maxSpeed)
     }
 
     /// A run configuration (level banks, 2026-12-04): the base
@@ -131,8 +154,12 @@ struct StackTowerLogic: Equatable {
         static let standard = Config(startWidth: 1.0, baseSpeed: 0.90,
                                      speedPerFloor: 0.12, maxSpeed: 3.0)
 
+        /// The effective sweep speed: the config's raw curve
+        /// (capped at maxSpeed) × the redesign's speedScale —
+        /// 30% slower than the original build at every floor.
         func speed(forFloor floor: Int) -> Double {
-            min(baseSpeed + speedPerFloor * Double(max(floor, 0)), maxSpeed)
+            StackTowerLogic.speedScale
+                * min(baseSpeed + speedPerFloor * Double(max(floor, 0)), maxSpeed)
         }
     }
 
