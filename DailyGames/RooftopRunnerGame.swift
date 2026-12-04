@@ -58,12 +58,14 @@ import SwiftUI
 //
 // SCORING & RECORDING: score = distance in whole metres (1 pt
 // per metre) + 25 per dot collected. Mirroring Seven Skies
-// EXACTLY: the FIRST completed run of a date is the recorded
-// one — it counts the game+date once in the shared 20-free-games
-// pool via PremiumAccess, replays never overwrite it, the
-// personal best is the best RECORDED score, and a new best earns
-// its own history row. A run is a "win" for history when it
-// reaches RooftopScoring.winThreshold (500 pts).
+// EXACTLY: up to 3 recorded runs a day (the shared
+// ArcadeAttemptStore rule, 2026-12-04) and the day's BEST
+// recorded run is the stored one — the game+date counts once
+// in the shared 20-free-games pool via PremiumAccess however
+// many of the 3 slots are used, plays past the third are
+// practice, the personal best is the best RECORDED score, and
+// a new best earns its own history row. A run is a "win" for
+// history when it reaches RooftopScoring.winThreshold (500 pts).
 //
 // INTEGRATION NOTE: this file references two cases the
 // integrator adds alongside it — PlayedGame.rooftopRunner
@@ -323,8 +325,10 @@ struct RooftopRun: Codable, Equatable {
 
 /// Per-date Rooftop Runner recordings, keyed
 /// "rooftoprunner.<yyyy-MM-dd>" inside the per-account namespace
-/// (same pattern as Seven Skies). Only the FIRST completed run of
-/// a date is stored.
+/// (same pattern as Seven Skies). The stored run is the day's
+/// BEST recorded run: up to 3 recorded runs a day
+/// (ArcadeAttemptStore), and a recorded run replaces the stored
+/// one only when it scores higher (the user's order, 2026-12-04).
 enum RooftopRunnerProgress {
     private static func key(date: Date) -> String {
         "acct.\(AuthManager.currentStorageKey).rooftoprunner.\(GameCalendar.key(for: date))"
@@ -339,19 +343,30 @@ enum RooftopRunnerProgress {
 
     static func hasRecordedRun(date: Date) -> Bool { load(date: date) != nil }
 
-    /// Stores the run ONLY if none is recorded for the date.
-    /// Returns true when this run became the recorded one.
-    @discardableResult
-    static func record(_ run: RooftopRun, date: Date) -> Bool {
-        guard load(date: date) == nil else { return false }
+    private static func save(_ run: RooftopRun, date: Date) {
         if let data = try? JSONEncoder().encode(run) {
             UserDefaults.standard.set(data, forKey: key(date: date))
         }
-        return true
+    }
+
+    /// Offers a completed run to the day's record. Claims one
+    /// of the day's 3 recorded slots (ArcadeAttemptStore); the
+    /// run is stored when it is the day's first recorded run or
+    /// it beats the stored best. Beyond the third recorded run
+    /// the day is practice and nothing changes.
+    @discardableResult
+    static func record(_ run: RooftopRun, date: Date) -> ArcadeRecordOutcome {
+        let existing = load(date: date)
+        guard let attempt = ArcadeAttemptStore.claimAttempt(
+            game: .rooftopRunner, date: date, hasRecord: existing != nil)
+        else { return .practice }
+        let setBest = existing.map { run.score > $0.score } ?? false
+        if existing == nil || setBest { save(run, date: date) }
+        return .recorded(attempt: attempt, setDailyBest: setBest)
     }
 
     /// The personal best: the highest score among ALL recorded
-    /// (first-of-date) runs in this account's store. Recomputed
+    /// (best-of-date) runs in this account's store. Recomputed
     /// from the stored runs, so it can never drift from the
     /// recordings it summarises. The per-date keys end in the
     /// date itself; the "….recorded.<date>" once-only history
@@ -520,6 +535,14 @@ struct RooftopRunnerView: View {
     @State private var lastRun: RooftopRun? = nil
     @State private var lastRunWasRecorded = false
     @State private var lastRunSetBest = false
+    /// The 3-recorded-plays-a-day rule (2026-12-04): the slot
+    /// the last run took (nil = it was practice), whether it
+    /// set a new daily best, and how many of the shown date's
+    /// slots are used — the briefing and results status lines
+    /// read from these.
+    @State private var lastRunAttempt: Int? = nil
+    @State private var lastRunSetDailyBest = false
+    @State private var attemptsUsedToday = 0
     @State private var personalBest = 0
     @State private var engine: RooftopRunnerEngine? = nil
     @State private var canPlay = true
@@ -531,6 +554,17 @@ struct RooftopRunnerView: View {
 
     private var course: RooftopCourse { RooftopCourseGenerator.course(level: dealtLevel) }
     private var running: Bool { engine != nil && !(engine?.finished ?? true) }
+
+    /// The recorded-play status for the shown date (3 recorded
+    /// plays a day, the day's best is the score — the user's
+    /// order, 2026-12-04): which recorded play comes next, or
+    /// that the day's slots are used and replays are practice.
+    private var attemptsStatusText: String {
+        if attemptsUsedToday >= ArcadeAttemptStore.maxRecordedPerDay {
+            return "ALL \(ArcadeAttemptStore.maxRecordedPerDay) RECORDED PLAYS USED — REPLAYS ARE PRACTICE"
+        }
+        return "PLAY \(attemptsUsedToday + 1) OF \(ArcadeAttemptStore.maxRecordedPerDay) COUNTS — BEST OF THE DAY IS YOUR SCORE"
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -606,6 +640,10 @@ struct RooftopRunnerView: View {
             Text("LEVEL \(dealtLevel) — a new course every run")
                 .font(AppTheme.mono(11, weight: .bold))
                 .foregroundStyle(Color.white.opacity(0.6))
+            Text(attemptsStatusText)
+                .font(AppTheme.mono(11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.6))
+                .multilineTextAlignment(.center)
             VStack(alignment: .leading, spacing: 4) {
                 legendRow("Distance", "1 pt per metre")
                 legendRow("Red dot", "+\(RooftopScoring.coinPoints) pts")
@@ -622,12 +660,6 @@ struct RooftopRunnerView: View {
                     .padding(.vertical, 6)
             }
             .buttonStyle(RedButtonStyle())
-            if recorded != nil {
-                Text("You've already run this date — replays are for fun and never change your recorded run.")
-                    .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal)
@@ -661,11 +693,22 @@ struct RooftopRunnerView: View {
             Text("Best: \(best) pts" + (lastRun != nil && lastRunSetBest ? " — new personal best! 🎉" : ""))
                 .font(.headline)
                 .foregroundStyle(Color.white)
-            if lastRun != nil && !lastRunWasRecorded {
-                Text("Practice run — your recorded run for this date stands.")
-                    .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
+            if lastRun != nil {
+                if let attempt = lastRunAttempt {
+                    Text("PLAY \(attempt) OF \(ArcadeAttemptStore.maxRecordedPerDay) — RECORDED")
+                        .font(AppTheme.mono(12, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.75))
+                    if lastRunSetDailyBest {
+                        Text("NEW DAILY BEST")
+                            .font(AppTheme.mono(12, weight: .bold))
+                            .foregroundStyle(AppTheme.red)
+                    }
+                } else {
+                    Text("Practice run — your recorded best for this date stands.")
+                        .font(.caption)
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                }
             }
             Button {
                 startRun()
@@ -688,7 +731,11 @@ struct RooftopRunnerView: View {
         engine = nil
         lastRun = nil
         lastRunSetBest = false
+        lastRunAttempt = nil
+        lastRunSetDailyBest = false
         recorded = RooftopRunnerProgress.load(date: selectedDate)
+        attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+            game: .rooftopRunner, date: selectedDate, hasRecord: recorded != nil)
         personalBest = RooftopRunnerProgress.personalBest()
         dealtLevel = ArcadeLevelStore.currentLevel(for: .rooftopRunner)
         refreshAccess()
@@ -705,15 +752,27 @@ struct RooftopRunnerView: View {
 
     private func finishRun(_ run: RooftopRun) {
         let previousBest = personalBest
-        let wasRecorded = RooftopRunnerProgress.record(run, date: selectedDate)
+        let outcome = RooftopRunnerProgress.record(run, date: selectedDate)
         lastRunSetBest = false
-        if wasRecorded {
-            // A completed first run is real play: it counts this
-            // game+date toward the shared 20 free games
-            // (idempotent per game+date).
+        lastRunSetDailyBest = false
+        switch outcome {
+        case .recorded(let attempt, let setDailyBest):
+            lastRunWasRecorded = true
+            lastRunAttempt = attempt
+            lastRunSetDailyBest = setDailyBest
+            // A recorded run is real play: it counts this
+            // game+date toward the shared 20 free games — ONCE:
+            // recordPlayed is idempotent per game+date, so
+            // recorded runs 2 and 3 never recount.
             PremiumAccess.recordPlayed(game: .rooftopRunner, date: selectedDate)
-            recorded = run
-            recordHistoryIfNeeded(run)
+            recorded = RooftopRunnerProgress.load(date: selectedDate)
+            // History carries ONE row per game per day, holding
+            // the day's best: written for the first recorded
+            // run, rewritten whenever a recorded run sets a new
+            // daily best (the run passed IS that best).
+            if attempt == 1 || setDailyBest {
+                recordHistory(run)
+            }
             // Personal best: refresh from the store (this run
             // included); a new best earns its own history row.
             personalBest = RooftopRunnerProgress.personalBest()
@@ -725,9 +784,13 @@ struct RooftopRunnerView: View {
                                    won: true)
             }
             ReminderScheduler.cancelRemainingToday(for: .rooftopRunner)
+        case .practice:
+            lastRunWasRecorded = false
+            lastRunAttempt = nil
         }
         lastRun = run
-        lastRunWasRecorded = wasRecorded
+        attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+            game: .rooftopRunner, date: selectedDate, hasRecord: recorded != nil)
         // EVERY completed run draws the next level from the
         // rotation — recorded or practice alike (the user's
         // order: a new one every time, not the same course
@@ -738,10 +801,19 @@ struct RooftopRunnerView: View {
         refreshAccess()
     }
 
-    private func recordHistoryIfNeeded(_ run: RooftopRun) {
+    /// The day's history row: ONE entry per game per day,
+    /// carrying the day's best run. Called for the first
+    /// recorded run and again whenever a recorded run sets a
+    /// new daily best — GameHistory.record replaces the same
+    /// (date, game) entry, so the row always shows the best.
+    /// The "rooftoprunner.recorded.<date>" flag is set on the
+    /// way through (the free-games migration reads those flags
+    /// as proof of play).
+    private func recordHistory(_ run: RooftopRun) {
         let key = "acct.\(AuthManager.currentStorageKey).rooftoprunner.recorded.\(GameCalendar.key(for: selectedDate))"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
+        if !UserDefaults.standard.bool(forKey: key) {
+            UserDefaults.standard.set(true, forKey: key)
+        }
         GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
                            game: "Rooftop Runner",
                            detail: "Run \(run.score) pts · \(run.dots) dots · \(Int(run.distanceMetres)) m",
