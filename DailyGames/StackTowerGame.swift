@@ -21,14 +21,17 @@ import SwiftUI
 // validation/stress_stack_tower.py mirrors the trim / perfect /
 // miss maths exactly over 5,000 random drop sequences.
 //
-// SCORING & RECORDING (mirrors Seven Skies exactly): the FIRST
-// completed run of a date is the recorded one — it counts the
-// game+date once in the shared 20-free-games pool via
-// PremiumAccess, and later runs the same day are practice: they
-// never overwrite the recorded run or the personal best. The
-// personal best is the best RECORDED score, recomputed from the
-// per-date records in the per-account store. A run "wins" its
-// history row at 10+ floors (StackTowerProgress.wonBar).
+// SCORING & RECORDING (mirrors Seven Skies exactly): up to 3
+// completed runs of a date are recorded (the shared
+// ArcadeAttemptStore rule, 2026-12-04) and the day's BEST
+// recorded run is the stored one — it counts the game+date
+// once in the shared 20-free-games pool via PremiumAccess
+// however many of the 3 slots are used, and runs past the
+// third are practice: they never overwrite the recorded run
+// or the personal best. The personal best is the best
+// RECORDED score, recomputed from the per-date records in
+// the per-account store. A run "wins" its history row at 10+
+// floors (StackTowerProgress.wonBar).
 //
 // LEVEL BANKS (2026-12-04, the user's order): a run no longer
 // always plays the one fixed configuration — it plays a BANK
@@ -209,8 +212,11 @@ struct StackTowerRun: Codable, Equatable {
 
 /// Per-date Stack Tower recordings, keyed
 /// "stacktower.<yyyy-MM-dd>" inside the per-account namespace
-/// (same pattern as SevenSkiesProgress). Only the FIRST
-/// completed run of a date is stored.
+/// (same pattern as SevenSkiesProgress). The stored run is the
+/// day's BEST recorded run: up to 3 recorded runs a day
+/// (ArcadeAttemptStore), and a recorded run replaces the stored
+/// one only when it stacks more floors (the user's order,
+/// 2026-12-04).
 enum StackTowerProgress {
     /// The history "won" bar: a recorded run at or above this
     /// many floors records a win.
@@ -229,19 +235,31 @@ enum StackTowerProgress {
 
     static func hasRecordedRun(date: Date) -> Bool { load(date: date) != nil }
 
-    /// Stores the run ONLY if none is recorded for the date.
-    /// Returns true when this run became the recorded one.
-    @discardableResult
-    static func record(_ run: StackTowerRun, date: Date) -> Bool {
-        guard load(date: date) == nil else { return false }
+    private static func save(_ run: StackTowerRun, date: Date) {
         if let data = try? JSONEncoder().encode(run) {
             UserDefaults.standard.set(data, forKey: key(date: date))
         }
-        return true
+    }
+
+    /// Offers a completed run to the day's record. Claims one
+    /// of the day's 3 recorded slots (ArcadeAttemptStore); the
+    /// run is stored when it is the day's first recorded run or
+    /// it beats the stored best (more floors — the game's
+    /// score). Beyond the third recorded run the day is
+    /// practice and nothing changes.
+    @discardableResult
+    static func record(_ run: StackTowerRun, date: Date) -> ArcadeRecordOutcome {
+        let existing = load(date: date)
+        guard let attempt = ArcadeAttemptStore.claimAttempt(
+            game: .stackTower, date: date, hasRecord: existing != nil)
+        else { return .practice }
+        let setBest = existing.map { run.floors > $0.floors } ?? false
+        if existing == nil || setBest { save(run, date: date) }
+        return .recorded(attempt: attempt, setDailyBest: setBest)
     }
 
     /// The personal best: the highest floors among ALL recorded
-    /// (first-of-date) runs in this account's store, across every
+    /// (best-of-date) runs in this account's store, across every
     /// date. Recomputed from the stored runs, so it can never
     /// drift from the recordings it summarises (the Seven Skies
     /// pattern). The per-date keys end in the date itself; the
@@ -272,12 +290,31 @@ struct StackTowerView: View {
 
     private enum Phase { case ready, playing, gameOver }
 
+    /// The recorded-play status for the shown date (3 recorded
+    /// plays a day, the day's best is the score — the user's
+    /// order, 2026-12-04): which recorded play comes next, or
+    /// that the day's slots are used and replays are practice.
+    private var attemptsStatusText: String {
+        if attemptsUsedToday >= ArcadeAttemptStore.maxRecordedPerDay {
+            return "ALL \(ArcadeAttemptStore.maxRecordedPerDay) RECORDED PLAYS USED — REPLAYS ARE PRACTICE"
+        }
+        return "PLAY \(attemptsUsedToday + 1) OF \(ArcadeAttemptStore.maxRecordedPerDay) COUNTS — BEST OF THE DAY IS YOUR SCORE"
+    }
+
     @State private var phase: Phase = .ready
     @State private var logic = StackTowerLogic()
     @State private var recorded: StackTowerRun? = nil
     @State private var lastRun: StackTowerRun? = nil
     @State private var lastRunWasRecorded = false
     @State private var lastRunSetBest = false
+    /// The 3-recorded-plays-a-day rule (2026-12-04): the slot
+    /// the last run took (nil = it was practice), whether it
+    /// set a new daily best, and how many of the shown date's
+    /// slots are used — the ready and game-over status lines
+    /// read from these.
+    @State private var lastRunAttempt: Int? = nil
+    @State private var lastRunSetDailyBest = false
+    @State private var attemptsUsedToday = 0
     @State private var personalBest = 0
     /// The wall-clock start of the current floor: the moving
     /// block's position is a pure function of the time since
@@ -364,6 +401,10 @@ struct StackTowerView: View {
             Text("LEVEL \(dealtLevel) — a new tower every game")
                 .font(AppTheme.mono(11, weight: .bold))
                 .foregroundStyle(Color.white.opacity(0.6))
+            Text(attemptsStatusText)
+                .font(AppTheme.mono(11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.6))
+                .multilineTextAlignment(.center)
             miniTowerPreview
             Button {
                 startRun()
@@ -374,12 +415,6 @@ struct StackTowerView: View {
                     .padding(.vertical, 6)
             }
             .buttonStyle(RedButtonStyle())
-            if recorded != nil {
-                Text("You've already stacked this date — replays are for fun and never change your recorded run.")
-                    .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-            }
             Spacer(minLength: 0)
         }
     }
@@ -549,11 +584,22 @@ struct StackTowerView: View {
                     + (lastRunSetBest ? " — new personal best! 🎉" : ""))
                 .font(.headline)
                 .foregroundStyle(Color.white)
-            if lastRun != nil && !lastRunWasRecorded {
-                Text("Practice run — this date's recorded tower stands.")
-                    .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
+            if lastRun != nil {
+                if let attempt = lastRunAttempt {
+                    Text("PLAY \(attempt) OF \(ArcadeAttemptStore.maxRecordedPerDay) — RECORDED")
+                        .font(AppTheme.mono(12, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.75))
+                    if lastRunSetDailyBest {
+                        Text("NEW DAILY BEST")
+                            .font(AppTheme.mono(12, weight: .bold))
+                            .foregroundStyle(AppTheme.red)
+                    }
+                } else {
+                    Text("Practice run — this date's recorded best stands.")
+                        .font(.caption)
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                }
             }
             Button {
                 startRun()
@@ -576,7 +622,11 @@ struct StackTowerView: View {
         lastRun = nil
         lastRunWasRecorded = false
         lastRunSetBest = false
+        lastRunAttempt = nil
+        lastRunSetDailyBest = false
         recorded = StackTowerProgress.load(date: selectedDate)
+        attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+            game: .stackTower, date: selectedDate, hasRecord: recorded != nil)
         personalBest = StackTowerProgress.personalBest()
         dealtLevel = ArcadeLevelStore.currentLevel(for: .stackTower)
         refreshAccess()
@@ -597,6 +647,8 @@ struct StackTowerView: View {
         lastRun = nil
         lastRunWasRecorded = false
         lastRunSetBest = false
+        lastRunAttempt = nil
+        lastRunSetDailyBest = false
         floorStartedAt = Date()
         perfectFlashUntil = Date.distantPast
         phase = .playing
@@ -621,23 +673,38 @@ struct StackTowerView: View {
     }
 
     /// Game over — the Seven Skies recording flow, step for
-    /// step: the first completed run of the date is recorded
-    /// (free-games pool, once-per-date history row, personal
-    /// best refresh + its own history row when beaten, today's
-    /// remaining reminders cancelled, widget status refreshed);
-    /// later runs the same day are practice and touch nothing.
+    /// step: a completed run that claims one of the day's 3
+    /// recorded slots is recorded (free-games pool — counted
+    /// once per game+date however many slots are used, the
+    /// once-per-day history row carrying the day's best,
+    /// personal best refresh + its own history row when beaten,
+    /// today's remaining reminders cancelled, widget status
+    /// refreshed); runs past the third slot are practice and
+    /// touch nothing.
     private func finishRun() {
         let run = StackTowerRun(floors: logic.floors, perfects: logic.perfects)
         let previousBest = personalBest
-        let wasRecorded = StackTowerProgress.record(run, date: selectedDate)
+        let outcome = StackTowerProgress.record(run, date: selectedDate)
         lastRunSetBest = false
-        if wasRecorded {
-            // A completed first run is real play: it counts this
-            // game+date toward the shared 20 free games
-            // (idempotent per game+date).
+        lastRunSetDailyBest = false
+        switch outcome {
+        case .recorded(let attempt, let setDailyBest):
+            lastRunWasRecorded = true
+            lastRunAttempt = attempt
+            lastRunSetDailyBest = setDailyBest
+            // A recorded run is real play: it counts this
+            // game+date toward the shared 20 free games — ONCE:
+            // recordPlayed is idempotent per game+date, so
+            // recorded runs 2 and 3 never recount.
             PremiumAccess.recordPlayed(game: .stackTower, date: selectedDate)
-            recorded = run
-            recordHistoryIfNeeded(run)
+            recorded = StackTowerProgress.load(date: selectedDate)
+            // History carries ONE row per game per day, holding
+            // the day's best: written for the first recorded
+            // run, rewritten whenever a recorded run sets a new
+            // daily best (the run passed IS that best).
+            if attempt == 1 || setDailyBest {
+                recordHistory(run)
+            }
             // Personal best: refresh from the store (this run
             // included); a new best earns its own history row.
             personalBest = StackTowerProgress.personalBest()
@@ -649,9 +716,13 @@ struct StackTowerView: View {
                                    won: true)
             }
             ReminderScheduler.cancelRemainingToday(for: .stackTower)
+        case .practice:
+            lastRunWasRecorded = false
+            lastRunAttempt = nil
         }
         lastRun = run
-        lastRunWasRecorded = wasRecorded
+        attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+            game: .stackTower, date: selectedDate, hasRecord: recorded != nil)
         phase = .gameOver
         // EVERY completed game draws the next level from the
         // rotation — recorded or practice alike (the user's
@@ -662,10 +733,19 @@ struct StackTowerView: View {
         refreshAccess()
     }
 
-    private func recordHistoryIfNeeded(_ run: StackTowerRun) {
+    /// The day's history row: ONE entry per game per day,
+    /// carrying the day's best run. Called for the first
+    /// recorded run and again whenever a recorded run sets a
+    /// new daily best — GameHistory.record replaces the same
+    /// (date, game) entry, so the row always shows the best.
+    /// The "stacktower.recorded.<date>" flag is set on the way
+    /// through (the free-games migration reads those flags as
+    /// proof of play).
+    private func recordHistory(_ run: StackTowerRun) {
         let key = "acct.\(AuthManager.currentStorageKey).stacktower.recorded.\(GameCalendar.key(for: selectedDate))"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
+        if !UserDefaults.standard.bool(forKey: key) {
+            UserDefaults.standard.set(true, forKey: key)
+        }
         GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
                            game: "Stack Tower",
                            detail: "\(run.floors) floors · \(run.perfects) perfect",
