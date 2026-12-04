@@ -1712,21 +1712,26 @@ check("Universes renames (display only): Daily Word / In Common in the tab title
       and 'id: "wordTrio", title: "Word Trio"' in daily_src
       and 'id: "groupFour", title: "Group Four"' in daily_src,
       "")
-check("Rooftop Runner: seeded course (LCG like Seven Skies, 40 buildings, safe start, per-segment gap/rise invariants), generator v2 variety (building kinds as scenery, short/classic/long roof bands, STAIR runs of 2-3 contiguous treads with 0.4-0.8 m chained rises, the engine running on landable surfaces), double-jump physics, score = metres + 25/dot, recorded runs (3 a day, best counts — see the Arcade daily attempts check) via the shared pool, own progress store + stress bed",
-      "enum RooftopCourseGenerator" in runner_src
-      and "static let buildingCount = 40" in runner_src
-      and "1664525" in runner_src
-      and "static let jumpVelocity: Double = 11.0" in runner_src
-      and "static let doubleJumpVelocity: Double = 10.0" in runner_src
-      and "static func score(distanceMetres: Double, dots: Int) -> Int" in runner_src
-      and "enum RooftopBuildingKind" in runner_src
-      and "case waterTower" in runner_src and "case billboard" in runner_src
-      and "struct RooftopStep" in runner_src
-      and "static let maxStairRise: Double = 0.8" in runner_src
-      and "static let classicStairThreshold = 3" in runner_src
-      and "func surface(atX x: Double) -> RooftopSurface?" in runner_src
-      and "course.surface(atX: runnerX)" in runner_src
-      and "drawRooftopFurniture" in runner_src
+check("Rooftop Runner: SMB-style PLATFORMER (the 2026-12-04 rebuild — the seeded leap-between-roofs course generator is RETIRED, honestly: stages are authored TILE DATA in RooftopLevels interpreted by RooftopTileMap + RooftopPlatformerEngine, rendered by a SpriteKit scene with a camera): momentum movement + sprint, variable-height jump (tap hop / hold arc, jump cut) with coyote + buffer windows, power states Small -> Super -> Bolt (bricks break only in Super+, Bolt throws bouncing projectiles on FIRE), supply crates (? coin / * power-up), loose-tile bricks, pigeons + drones (stomp or side-hit damage), spikes, coin counter (100 = 1 extra life), 3 lives, countdown (expiry costs a life), flagpole goal banking 10 pts/second left; score = run score (the old distance metric is retired — RooftopRun carries score/coins/goalReached); LANDSCAPE only while the game is on screen (OrientationLock + geometry-update request + the app delegate's supportedInterfaceOrientationsFor hook; no global plist change); touch D-pad + JUMP/SPRINT-FIRE buttons, haptics on jump/stomp/block hits, MFi controller via GameController; recorded runs (3 a day, best counts — see the Arcade daily attempts check) via the shared pool, own progress store + stress bed (the bed reads the shipped tile strings out of this very source and bots every stage through the mirrored physics)",
+      "enum RooftopLevels" in runner_src
+      and "static let all: [[String]]" in runner_src
+      and "struct RooftopTileMap" in runner_src
+      and "final class RooftopPlatformerEngine" in runner_src
+      and "final class RooftopScene: SKScene" in runner_src
+      and "SKCameraNode" in runner_src
+      and "enum RooftopPowerState" in runner_src
+      and "case superForm" in runner_src and "case bolt" in runner_src
+      and "static let jumpVelocity: Double = 20.5" in runner_src
+      and "static let coyoteTime: Double = 0.10" in runner_src
+      and "static let jumpBufferTime: Double = 0.10" in runner_src
+      and "sprintSpeed: Double" in runner_src
+      and "enum RooftopScoring" in runner_src
+      and "struct RooftopRun" in runner_src and "var goalReached: Bool" in runner_src
+      and "GCController" in runner_src
+      and "UIImpactFeedbackGenerator" in runner_src
+      and "OrientationLock" in runner_src
+      and "requestGeometryUpdate" in runner_src
+      and "supportedInterfaceOrientationsFor" in app_src
       and "PremiumAccess.recordPlayed(game: .rooftopRunner, date: selectedDate)" in runner_src
       and "RooftopRunnerProgress" in runner_src
       and "hasRecordedRun" in runner_src
@@ -1749,7 +1754,7 @@ check("New games wiring: opt-in cases default OFF, tabs gated on enablement, dee
       and 'case "rooftopRunner":' in content_src and 'case "stackTower":' in content_src
       and "RooftopRunnerView(selectedDate: $selectedDate)" in content_src
       and "StackTowerView(selectedDate: $selectedDate)" in content_src
-      and "func testRooftopCourseDeterministicPerDay" in newtests_src
+      and "func testRooftopLevelsAreValidData" in newtests_src
       and "func testStackTrimTakesTheOverlap" in newtests_src
       and "func testPlayedGameRawValuesStable" in newtests_src,
       "")
@@ -1760,16 +1765,18 @@ check("New games wiring: opt-in cases default OFF, tabs gated on enablement, dee
 # shuffled-block rotation (no repeat until all 15 are dealt,
 # fresh shuffle on exhaustion); each game sources its layout
 # from the dealt level, draws the next on EVERY completed play,
-# and shows LEVEL n in its HUD. The Rooftop generator is
-# parameterized (seed + ranges) and carries the ULP CLAMP — the
-# derived gap/step hold EXACTLY (the strict-invariant unit
-# tests are its regression); Stack Tower's logic takes a level
-# Config (level 1 == the standard config).
+# and shows LEVEL n in its HUD. Rooftop's stages are authored
+# tile data on this same rotation (the platformer rebuild
+# retired its seeded generator and the ULP clamp with it — the
+# data-invariant unit tests + the stress bed's bot are the
+# regression now; a Rooftop spec is just theme band +
+# countdown); Stack Tower's logic takes a level Config
+# (level 1 == the standard config).
 arcade_src = open(os.path.join(ROOT, "DailyGames", "ArcadeLevels.swift")).read() \
     if os.path.exists(os.path.join(ROOT, "DailyGames", "ArcadeLevels.swift")) else ""
 arcade_tests_src = open(os.path.join(ROOT, "DailyGamesTests", "ArcadeLevelsTests.swift")).read() \
     if os.path.exists(os.path.join(ROOT, "DailyGamesTests", "ArcadeLevelsTests.swift")) else ""
-check("Arcade level banks: 15 ramped levels per game + per-account shuffled-block rotation in ArcadeLevels.swift; all three games deal per play and show LEVEL in the HUD; Rooftop generator parameterized with the ULP clamp; Stack Tower logic takes a level Config",
+check("Arcade level banks: 15 ramped levels per game + per-account shuffled-block rotation in ArcadeLevels.swift; all three games deal per play and show LEVEL in the HUD; Rooftop stages are authored tile data on the same rotation (its spec is theme band + countdown formula; the retired generator's ULP-clamp pins are gone with the generator); Stack Tower logic takes a level Config",
       "static let levelCount = 15" in arcade_src
       and "struct ArcadeLevelRotation" in arcade_src
       and "enum ArcadeLevelStore" in arcade_src
@@ -1778,18 +1785,17 @@ check("Arcade level banks: 15 ramped levels per game + per-account shuffled-bloc
       and "var level: Int?" in skies_src
       and 'hudChip("LEVEL \\(level)")' in skies_src
       and "ArcadeLevelStore.drawNext(for: .sevenSkies)" in skies_src
-      and "course(level:" in runner_src
-      and "nextUp" in runner_src and "nextDown" in runner_src
-      and "stairThreshold" in arcade_src
+      and "enum RooftopLevels" in runner_src
+      and "timeLimit: 150 + 6 * l" in arcade_src
       and "ArcadeLevelStore.drawNext(for: .rooftopRunner)" in runner_src
       and 'hudChip("LEVEL \\(level)")' in runner_src
       and "struct Config: Equatable" in tower_src
       and "ArcadeLevelStore.drawNext(for: .stackTower)" in tower_src
       and 'hudChip("LEVEL \\(activeLevel)")' in tower_src
       and "func testRotationDealsEveryLevelOncePerBlock" in arcade_tests_src
-      and "func testRooftopLevelCoursesSatisfyStrictInvariants" in arcade_tests_src
-      and "func testRooftopBuildingKindsDeterministicAndVaried" in newtests_src
-      and "func testRooftopStairsChainBeyondTheSingleStepCap" in newtests_src,
+      and "func testRooftopLevelsSatisfyDataInvariants" in arcade_tests_src
+      and "func testRooftopLevelDataDeterministicAndDistinct" in arcade_tests_src
+      and "func testRooftopPowerStateMachine" in newtests_src,
       "")
 check("Arcade daily attempts — HARD CAP (the user's orders, 2026-12-04: 3 plays a day per Arcade game, the day's high score counts; 'When we allow users to play just 3 games, that is it. Do not let them play but not count the score'): ONE shared rule — ArcadeAttemptStore + ArcadeRecordOutcome in ArcadeLevels.swift (maxRecordedPerDay = 3; a pre-store first-play recording counts as slot 1 via the hasRecord derivation; the outcome has ONE case, .recorded — there is no unrecorded outcome); a play may only BEGIN by claiming a slot: all three views' start functions guard on ArcadeAttemptStore.claimAttempt BEFORE any engine/phase exists, and each progress store's record takes the claimed attempt, storing the play only when it beats the day's best; briefings hide the start button when playsExhausted and the status reads 3 OF 3 PLAYS USED — COME BACK TOMORROW; end screens swap Play Again for the used-up block (playsUsedUpView) after the 3rd play; the word practice appears NOWHERE in the four sources; the shared free-games pool still counts the game+date ONCE (PremiumAccess.recordPlayed is idempotent per game+date, so recorded plays 2 and 3 never recount — pinned by the existing PremiumAccess unit test and the free-games bed); unit tests pin the cap for EVERY game (claims 1-2-3 then refused, a refusal changes nothing, attemptsLeft 0 = the views' used-up condition), the legacy derivation, claim-then-record best-of-3 for Rooftop + Stack Tower, and the Seven Skies recording-rule test pins claim-at-takeoff slots + daily best + the refused fourth claim",
       "enum ArcadeAttemptStore" in arcade_src
