@@ -1666,7 +1666,7 @@ check("Universes renames (display only): Daily Word / In Common in the tab title
       and 'id: "wordTrio", title: "Word Trio"' in daily_src
       and 'id: "groupFour", title: "Group Four"' in daily_src,
       "")
-check("Rooftop Runner: seeded course (LCG like Seven Skies, 40 buildings, safe start, gap/step invariants), double-jump physics, score = metres + 25/dot, first run of the day records via the shared pool, own progress store + stress bed",
+check("Rooftop Runner: seeded course (LCG like Seven Skies, 40 buildings, safe start, gap/step invariants), double-jump physics, score = metres + 25/dot, recorded runs (3 a day, best counts — see the Arcade daily attempts check) via the shared pool, own progress store + stress bed",
       "enum RooftopCourseGenerator" in runner_src
       and "static let buildingCount = 40" in runner_src
       and "1664525" in runner_src
@@ -1679,7 +1679,7 @@ check("Rooftop Runner: seeded course (LCG like Seven Skies, 40 buildings, safe s
       and 'game: "Rooftop Runner"' in runner_src
       and os.path.exists(os.path.join(ROOT, "validation", "stress_rooftop_runner.py")),
       "")
-check("Stack Tower: pure trim logic (overlap interval, perfect epsilon, miss ends the run), score = floors, first game of the day records via the shared pool, own progress store + stress bed",
+check("Stack Tower: pure trim logic (overlap interval, perfect epsilon, miss ends the run), score = floors, recorded runs (3 a day, best counts — see the Arcade daily attempts check) via the shared pool, own progress store + stress bed",
       "struct StackTowerLogic" in tower_src
       and "static let perfectEpsilon = 0.04" in tower_src
       and "enum DropOutcome" in tower_src
@@ -1733,6 +1733,29 @@ check("Arcade level banks: 15 ramped levels per game + per-account shuffled-bloc
       and 'hudChip("LEVEL \\(activeLevel)")' in tower_src
       and "func testRotationDealsEveryLevelOncePerBlock" in arcade_tests_src
       and "func testRooftopLevelCoursesSatisfyStrictInvariants" in arcade_tests_src,
+      "")
+check("Arcade daily attempts (the user's order, 2026-12-04: 3 recorded plays a day per Arcade game, the day's high score counts): ONE shared rule — ArcadeAttemptStore + ArcadeRecordOutcome in ArcadeLevels.swift (maxRecordedPerDay = 3; a pre-store first-play recording counts as slot 1 via the hasRecord derivation); all three progress stores claim a slot through it and return the outcome, storing only a claiming play that beats the day's best; all three views surface PLAY n OF 3 on the start state and PLAY n OF 3 — RECORDED / NEW DAILY BEST on the end screen; the shared free-games pool still counts the game+date ONCE (PremiumAccess.recordPlayed is idempotent per game+date, so recorded plays 2 and 3 never recount — pinned by the existing PremiumAccess unit test and the free-games bed); unit tests pin the cap, the legacy derivation, best-of-3 for Rooftop + Stack Tower, and the rewritten Seven Skies recording-rule test pins slots + daily best + practice 4th for flights",
+      "enum ArcadeAttemptStore" in arcade_src
+      and "static let maxRecordedPerDay = 3" in arcade_src
+      and "enum ArcadeRecordOutcome" in arcade_src
+      and "ArcadeAttemptStore.claimAttempt" in skies_src
+      and "ArcadeAttemptStore.claimAttempt" in runner_src
+      and "ArcadeAttemptStore.claimAttempt" in tower_src
+      and "-> ArcadeRecordOutcome" in skies_src
+      and "-> ArcadeRecordOutcome" in runner_src
+      and "-> ArcadeRecordOutcome" in tower_src
+      and "NEW DAILY BEST" in skies_src
+      and "NEW DAILY BEST" in runner_src
+      and "NEW DAILY BEST" in tower_src
+      and "attemptsStatusText" in skies_src
+      and "attemptsStatusText" in runner_src
+      and "attemptsStatusText" in tower_src
+      and "PremiumAccess.recordPlayed(game: .rareSeven, date: selectedDate)" in skies_src
+      and "func testArcadeAttemptsCapAtThreePerDay" in arcade_tests_src
+      and "func testArcadeAttemptsLegacyRecordCountsAsFirst" in arcade_tests_src
+      and "func testRooftopDailyBestOfThreeAttempts" in arcade_tests_src
+      and "func testStackTowerDailyBestOfThreeAttempts" in arcade_tests_src
+      and "func testSevenSkiesRecordingRule" in tests_src,
       "")
 check("Sleek finish (v3): AppTheme gains the panel/hairline tokens + sleekSurface; the shell surfaces use it (Home doors, hub rows, menu-adjacent cards, Account cards, onboarding rows, lock card) while the dotted stroke survives as the accent (pager pill + rules)",
       "static let panel = Color(red: 0.075, green: 0.075, blue: 0.086)" in glass_src
