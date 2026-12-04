@@ -2,39 +2,17 @@ import Foundation
 
 // MARK: - Auth providers
 
-enum AuthProviderID: String {
-    case apple, google, email
-}
-
-/// Sign-in providers behind one protocol. Apple is live; Google (Gmail) and
-/// Email are present in the UI but NOT configured yet — Google needs a
-/// Google Cloud OAuth client ID for this app, which does not exist yet, so
-/// no SDK is linked and no credentials are invented.
-protocol AuthProvider {
-    var id: AuthProviderID { get }
-    var isConfigured: Bool { get }
-}
-
-struct AppleAuthProvider: AuthProvider {
-    let id: AuthProviderID = .apple
-    let isConfigured = true
-}
-
-struct GoogleAuthProvider: AuthProvider {
-    let id: AuthProviderID = .google
-    let isConfigured = false // Gate: Google Cloud OAuth client ID not created yet.
-}
-
-struct EmailAuthProvider: AuthProvider {
-    let id: AuthProviderID = .email
-    let isConfigured = false // Gate: no email auth backend configured yet.
-}
-
-enum AuthProviders {
-    static let all: [AuthProvider] = [AppleAuthProvider(), GoogleAuthProvider(), EmailAuthProvider()]
-    static func isConfigured(_ id: AuthProviderID) -> Bool {
-        all.first { $0.id == id }?.isConfigured ?? false
-    }
+/// The sign-in providers that exist. Sign in with Apple is the
+/// ONLY one (the user's standing decision, 2026-12-02): the
+/// Google and Email options were never configured — no OAuth
+/// client, no email backend — and their stub providers were
+/// removed outright in the App Store readiness round
+/// (2026-12-04) so nothing unconfigured can reach the UI or a
+/// reviewer's tap. If a second provider is ever genuinely
+/// configured, it comes back as a real case here, with its
+/// flow, not as a stub.
+enum AuthProviderID: String, CaseIterable {
+    case apple
 }
 
 // MARK: - Auth manager
