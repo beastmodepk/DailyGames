@@ -242,7 +242,7 @@ enum ReminderPlanner {
 /// ones, then — only if the user has authorized notifications —
 /// schedules the rolling 7-day plan for the ENABLED games.
 /// Permission is requested ONLY from the game-toggle flow (turning a
-/// game on, or the onboarding picker Continue), never here.
+/// game on, or Home's first-open setup ALL SET), never here.
 enum ReminderScheduler {
     static let identifierPrefix = "reminder."
 
@@ -303,7 +303,7 @@ enum ReminderScheduler {
     }
 
     /// Asks for authorization (only ever called when the user turns
-    /// a game ON — in Profile or the onboarding picker), then syncs
+    /// a game ON — in Profile or Home's first-open setup), then syncs
     /// whatever the user decided.
     static func requestPermissionThenSync() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in

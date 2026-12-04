@@ -1095,7 +1095,59 @@ enum OnboardingGate {
     }
 }
 
-/// First-run onboarding — four screens, one question at a time,
+/// The first-open GAME SETUP gate for Home (the user's order,
+/// 2026-12-04: Home is where a first-open user is asked to
+/// enable the games they want to play; the separate onboarding
+/// games-picker screen is gone). Per-account flag:
+/// "acct.<account>.games.setupCompleted.v1".
+///
+/// CARRY-OVER (upgraders land on the doors, never in setup):
+/// the flag is DERIVED for any account that pre-dates it —
+/// an account whose enable flags were already written (the old
+/// onboarding picker wrote one for every game it listed, and
+/// the Account toggles write the same keys) or that already
+/// holds recorded played dates is an existing player: the
+/// derivation sets the flag silently and setup never shows.
+/// Only an account with neither — a genuinely new player —
+/// gets Home's setup mode, exactly once, until ALL SET.
+enum GameSetupGate {
+    private static func flagKey() -> String {
+        "acct.\(AuthManager.currentStorageKey).games.setupCompleted.v1"
+    }
+
+    private static func enableKeyPrefix() -> String {
+        "acct.\(AuthManager.currentStorageKey).games.enabled."
+    }
+
+    /// True when Home should render its SETUP mode for the
+    /// current account. Deriving completion for an existing
+    /// player sets the flag as a side effect (the same silent
+    /// carry-over OnboardingGate performs for upgraders).
+    static func shouldShowSetup() -> Bool {
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: flagKey()) { return false }
+        if hasStoredEnableFlags() || !PremiumAccess.playedDateKeys().isEmpty {
+            markCompleted()
+            return false
+        }
+        return true
+    }
+
+    static func markCompleted() {
+        UserDefaults.standard.set(true, forKey: flagKey())
+    }
+
+    /// Any stored enable flag for THIS account (the old picker
+    /// and the Account toggles both write through GameAccess,
+    /// whose keys share this prefix).
+    private static func hasStoredEnableFlags() -> Bool {
+        let prefix = enableKeyPrefix()
+        return UserDefaults.standard.dictionaryRepresentation().keys
+            .contains { $0.hasPrefix(prefix) }
+    }
+}
+
+/// First-run onboarding — TWO screens, one question at a time,
 /// in the suite's calm palette + glass, exactly as approved in
 /// the wireframe (2026-12-02):
 ///   1. Welcome + name (empty name allowed).
@@ -1103,26 +1155,18 @@ enum OnboardingGate {
 ///      bullets, or "Skip for now" to continue as guest. There is
 ///      NO email field anywhere in this flow — email login was
 ///      removed from the design.
-///   3. Games picker — all the games, in the approved order
-///      (Odd One at the TOP, then Word Trio
-///      pre-ticked, Group Four, Draft Five, Rare Six, Seven
-///      Skies); picks write into the same per-account enable
-///      settings the Profile toggles use.
-///   4. All set — the chosen lineup, then Start playing.
-/// Finishing (applying picks, saving the name, setting the gate)
-/// happens on the way INTO screen 4, so the choices are durable
-/// even if the app is closed on the last screen.
+/// There is NO games picker here any more (the user's order,
+/// 2026-12-04): finishing this flow hands straight over to
+/// Home, which renders its first-open SETUP mode — the game
+/// switches live there now (see GameSetupGate / HomeView).
+/// Finishing saves the name and sets the gate, so the flow is
+/// durable even if the app is closed right after.
 struct OnboardingView: View {
     @EnvironmentObject private var auth: AuthManager
     let onFinish: () -> Void
 
     @State private var step = 0
     @State private var name = ""
-    @State private var wordTrioPicked = true
-    @State private var picks: [OptionalGame: Bool] = [
-        .groupFour: false, .draftFive: false, .rareSix: false, .rareSeven: false,
-        .oddOne: false, .rooftopRunner: false, .stackTower: false,
-    ]
 
     /// The Dot Matrix accent: the one red, shared with the app
     /// it leads into.
@@ -1136,9 +1180,7 @@ struct OnboardingView: View {
 
             switch step {
             case 0: welcomeScreen
-            case 1: appleScreen
-            case 2: gamesScreen
-            default: allSetScreen
+            default: appleScreen
             }
         }
         .padding(.horizontal, 24)
@@ -1153,7 +1195,7 @@ struct OnboardingView: View {
 
     private var dots: some View {
         HStack(spacing: 6) {
-            ForEach(0..<4, id: \.self) { i in
+            ForEach(0..<2, id: \.self) { i in
                 Capsule()
                     .fill(i == step ? accent : (i < step ? accent.opacity(0.45) : Color.secondary.opacity(0.3)))
                     .frame(width: i == step ? 20 : 7, height: 7)
@@ -1247,7 +1289,7 @@ struct OnboardingView: View {
                     .foregroundStyle(Color(red: 0.45, green: 0.62, blue: 0.47))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 16)
-                primaryButton("Continue") { step = 2 }
+                primaryButton("Continue") { finish() }
             } else {
                 SignInWithAppleButton(.signIn) { request in
                     request.requestedScopes = [.fullName, .email]
@@ -1271,7 +1313,7 @@ struct OnboardingView: View {
             Spacer(minLength: 20)
 
             if !auth.isSignedIn {
-                Button("Skip for now") { step = 2 }
+                Button("Skip for now") { finish() }
                     .font(.headline)
                     .foregroundStyle(accent)
             }
@@ -1296,9 +1338,9 @@ struct OnboardingView: View {
     }
 
     /// The existing live Apple flow (same credential handling as
-    /// the Account tab): success signs in and advances to the
-    /// games picker; failure or cancellation stays on this screen,
-    /// where the skip path remains available.
+    /// the Account tab): success signs in and finishes the flow
+    /// (Home's setup mode is next); failure or cancellation stays
+    /// on this screen, where the skip path remains available.
     private func handleApple(_ result: Result<ASAuthorization, Error>) {
         guard case .success(let authorization) = result,
               let credential = authorization.credential as? ASAuthorizationAppleIDCredential
@@ -1309,222 +1351,23 @@ struct OnboardingView: View {
             if !formatted.isEmpty { appleName = formatted }
         }
         auth.signInWithApple(userId: credential.user, name: appleName, email: credential.email)
-        step = 2
-    }
-
-    // MARK: Screen 3 — games picker
-
-    private struct GameRow: Identifiable {
-        let id: String
-        let emoji: String
-        let title: String
-        let blurb: String
-        let game: OptionalGame?   // nil = Word Trio (always on underneath)
-    }
-
-    /// The WORD GAMES universe, in the approved order: Odd One
-    /// at the top, then Daily Word (pre-ticked),
-    /// In Common, Draft Five, Rare Six. (Renamed 2026-12-04:
-    /// Word Trio → Daily Word, Group Four → In Common — display
-    /// names only.)
-    private let wordGameRows: [GameRow] = [
-        GameRow(id: "oddOne", emoji: "🕵️", title: "Odd One",
-                blurb: "5 words — four belong, one is an impostor.",
-                game: .oddOne),
-        GameRow(id: "wordTrio", emoji: "🔤", title: "Daily Word",
-                blurb: "Three words a day — Easy, Medium and Hard. Six guesses for each.",
-                game: nil),
-        GameRow(id: "groupFour", emoji: "🧩", title: "In Common",
-                blurb: "Sixteen words hide four secret groups of four. Sort them out.",
-                game: .groupFour),
-        GameRow(id: "draftFive", emoji: "🏆", title: "Draft Five",
-                blurb: "Go pick-for-pick against the House and draft the rarest lineup of five.",
-                game: .draftFive),
-        GameRow(id: "rareSix", emoji: "💎", title: "Rare Six",
-                blurb: "Six prompts, 25 seconds each. The rarer your answer, the bigger the score.",
-                game: .rareSix),
-    ]
-
-    /// The ARCADE universe: Seven Skies, then the two new games
-    /// (Universes build, 2026-12-04).
-    private let arcadeGameRows: [GameRow] = [
-        GameRow(id: "rareSeven", emoji: "✈️", title: "Seven Skies",
-                blurb: "A calm 60-second flight. Steer the plane and catch the rarest skies.",
-                game: .rareSeven),
-        GameRow(id: "rooftopRunner", emoji: "🏃", title: "Rooftop Runner",
-                blurb: "Run the rooftops — jump the gaps, grab the red dots, dodge the spikes.",
-                game: .rooftopRunner),
-        GameRow(id: "stackTower", emoji: "🧱", title: "Stack Tower",
-                blurb: "Drop the sliding block. Stack it high — and keep it wide.",
-                game: .stackTower),
-    ]
-
-    /// Every picker row, word universe first (the finish flow
-    /// and the lineup read this flat list).
-    private var gameRows: [GameRow] { wordGameRows + arcadeGameRows }
-
-    private func isPicked(_ row: GameRow) -> Bool {
-        if let game = row.game { return picks[game] ?? false }
-        return wordTrioPicked
-    }
-
-    private func toggle(_ row: GameRow) {
-        if let game = row.game {
-            picks[game] = !(picks[game] ?? false)
-        } else {
-            wordTrioPicked.toggle()
-        }
-    }
-
-    private var gamesScreen: some View {
-        VStack(spacing: 0) {
-            backButton()
-
-            Text("What games are you interested in?")
-                .font(.title2.bold())
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Opt into as many as you like — a game that's on also gets its daily reminders (9 AM · 1 PM · 7 PM). Change them anytime in Profile.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 6)
-                .padding(.bottom, 16)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    MicroLabel(text: "Word Games //")
-                        .padding(.top, 2)
-                    ForEach(wordGameRows) { row in
-                        gameRowButton(row)
-                    }
-                    MicroLabel(text: "Arcade //")
-                        .padding(.top, 10)
-                    ForEach(arcadeGameRows) { row in
-                        gameRowButton(row)
-                    }
-                }
-            }
-
-            primaryButton("Continue") { finishFlow() }
-                .padding(.top, 12)
-        }
-    }
-
-    private func gameRowButton(_ row: GameRow) -> some View {
-        let picked = isPicked(row)
-        return Button { toggle(row) } label: {
-            HStack(alignment: .top, spacing: 11) {
-                Text(row.emoji).font(.title3)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.title).font(.subheadline.bold())
-                    Text(row.blurb)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-                ZStack {
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(picked ? accent : Color.clear)
-                        .frame(width: 22, height: 22)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 7)
-                                .strokeBorder(Color.secondary.opacity(0.5), lineWidth: picked ? 0 : 1.5)
-                        }
-                    if picked {
-                        Text("✓")
-                            .font(.caption.bold())
-                            .foregroundStyle(Color.white)
-                    }
-                }
-                .padding(.top, 2)
-            }
-            .padding(12)
-            .sleekSurface(cornerRadius: 14)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(Color.primary)
-    }
-
-    // MARK: Screen 4 — all set
-
-    /// The lineup as displayed: picked games in picker order.
-    /// Word Trio is always enabled underneath, so it is listed
-    /// whenever it was picked — and stands in alone if nothing at
-    /// all was picked, because it genuinely is on.
-    private var lineupTitles: [String] {
-        var titles: [String] = []
-        for row in gameRows where isPicked(row) {
-            titles.append("\(row.emoji) \(row.title)")
-        }
-        if titles.isEmpty { titles.append("🔤 Daily Word") }
-        return titles
-    }
-
-    private var allSetScreen: some View {
-        VStack(spacing: 0) {
-            Text("🎉")
-                .font(.system(size: 52))
-                .padding(.top, 18)
-                .padding(.bottom, 8)
-            Text(allSetTitle)
-                .font(.title.bold())
-                .multilineTextAlignment(.center)
-            Text("Here's your starting lineup:")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(.top, 6)
-                .padding(.bottom, 16)
-
-            VStack(alignment: .leading, spacing: 9) {
-                ForEach(lineupTitles, id: \.self) { title in
-                    Text(title).font(.body)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .dottedSurface(cornerRadius: 12)
-
-            Spacer(minLength: 20)
-            primaryButton("Start playing") { onFinish() }
-        }
-    }
-
-    private var allSetTitle: String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "You're all set!" : "You're all set, \(trimmed)!"
+        finish()
     }
 
     // MARK: Finish
 
-    /// Applies the flow: the picker choices become the account's
-    /// game-enable settings (the same store the Profile toggles
-    /// write), the typed name becomes the active account's display
-    /// name, and the once-only gate is set. ContentView is created
-    /// fresh after this (the app root swaps to it), so its
-    /// GamePreferences reads these flags on first load.
-    ///
-    /// Picking a game opts into the game AND its daily reminders
-    /// together (the reminders merge — there is no separate
-    /// reminders switch anywhere), so tapping Continue with at
-    /// least one game on is a permission-prime moment: permission
-    /// is requested here, and the scheduler syncs with the final
-    /// picks once the user answers. With nothing picked, no
-    /// request happens — it waits for the first in-app toggle-on.
-    private func finishFlow() {
-        for row in gameRows {
-            if let game = row.game {
-                GameAccess.setEnabled(game, picks[game] ?? false)
-            }
-        }
+    /// Saves the typed name as the active account's display
+    /// name, sets the once-only gate, and hands over to the app.
+    /// The game picks are NOT made here any more: ContentView is
+    /// created fresh after this (the app root swaps to it), and
+    /// Home renders its first-open SETUP mode for the account —
+    /// that is where the enable choices (and the reminders
+    /// permission prime that rides on them) now live.
+    private func finish() {
         auth.setDisplayName(name)
         OnboardingGate.markCompleted()
-        if wordTrioPicked || picks.values.contains(true) {
-            ReminderScheduler.requestPermissionThenSync()
-        } else {
-            ReminderScheduler.sync()
-        }
-        step = 3
+        ReminderScheduler.sync()
+        onFinish()
     }
 }
 
@@ -1622,10 +1465,41 @@ private struct HubGameRow: View {
 /// doors with their live status — WORD GAMES (with "N of M
 /// done today") and ARCADE (with its live games count) — each
 /// with its ENTER. The bottom bar names this tab HOME.
+///
+/// FIRST-OPEN SETUP MODE (the user's order, 2026-12-04): for
+/// an account that has never made its game-enable choices,
+/// Home renders SETUP instead of the doors — "ENABLE THE
+/// GAMES YOU WANT TO PLAY", the switches grouped by universe
+/// (built from the OptionalGame registry, never a hardcoded
+/// list), and ALL SET, which writes the picks to the same
+/// GameAccess store the Account toggles use and flips Home
+/// to the doors for good. GameSetupGate decides who sees it;
+/// existing players are carried over silently and never do.
 struct HomeView: View {
     @Binding var selectedDate: Date
     @ObservedObject var gamePrefs: GamePreferences
     let go: (ContentView.Tab) -> Void
+
+    /// Setup-mode state: `needsSetup` is evaluated once per
+    /// Home lifetime (Home is re-created per account via the
+    /// scaffold's .id, so a new account re-evaluates), and the
+    /// picks are LOCAL until ALL SET — the same contract the
+    /// old onboarding picker had (Continue wrote the store).
+    @State private var needsSetup: Bool
+    @State private var picks: [OptionalGame: Bool]
+
+    init(selectedDate: Binding<Date>, gamePrefs: GamePreferences,
+         go: @escaping (ContentView.Tab) -> Void) {
+        _selectedDate = selectedDate
+        _gamePrefs = ObservedObject(wrappedValue: gamePrefs)
+        self.go = go
+        _needsSetup = State(initialValue: GameSetupGate.shouldShowSetup())
+        var initialPicks: [OptionalGame: Bool] = [:]
+        for game in OptionalGame.allCases where game.appearsOnEnableSurfaces {
+            initialPicks[game] = GameAccess.isEnabled(game)
+        }
+        _picks = State(initialValue: initialPicks)
+    }
 
     private var wordTabs: [ContentView.Tab] {
         var tabs: [ContentView.Tab] = []
@@ -1646,6 +1520,14 @@ struct HomeView: View {
     }
 
     var body: some View {
+        if needsSetup {
+            setupBody
+        } else {
+            doorsBody
+        }
+    }
+
+    private var doorsBody: some View {
         VStack(spacing: 0) {
             DatePagerView(selectedDate: $selectedDate)
 
@@ -1670,6 +1552,202 @@ struct HomeView: View {
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    // MARK: Setup mode (first open)
+
+    /// One setup row: an optional game from the registry, or
+    /// Daily Word — the always-on core game, which is not an
+    /// OptionalGame and is slotted in by hand at its canonical
+    /// position (see wordSetupRows).
+    private enum SetupRow: Identifiable {
+        case dailyWord
+        case game(OptionalGame)
+
+        var id: String {
+            switch self {
+            case .dailyWord: return "dailyWord"
+            case .game(let game): return game.rawValue
+            }
+        }
+    }
+
+    /// The WORD GAMES group, built from the registry: every
+    /// listed word game in registry order, with Daily Word
+    /// (canonical #3) inserted immediately before the first
+    /// post-Trio game — i.e. after Odd One (#1), before In
+    /// Common (#4) — exactly where Account's Games card and
+    /// the old picker both put it.
+    private var wordSetupRows: [SetupRow] {
+        var rows: [SetupRow] = []
+        var dailyWordPlaced = false
+        for game in OptionalGame.allCases
+        where game.universe == .word && game.appearsOnEnableSurfaces {
+            if !dailyWordPlaced && game != .oddOne {
+                rows.append(.dailyWord)
+                dailyWordPlaced = true
+            }
+            rows.append(.game(game))
+        }
+        if !dailyWordPlaced { rows.append(.dailyWord) }
+        return rows
+    }
+
+    /// The ARCADE group, straight from the registry.
+    private var arcadeSetupRows: [SetupRow] {
+        OptionalGame.allCases
+            .filter { $0.universe == .arcade && $0.appearsOnEnableSurfaces }
+            .map { .game($0) }
+    }
+
+    private var setupBody: some View {
+        VStack(spacing: 0) {
+            DatePagerView(selectedDate: $selectedDate)
+
+            DotMatrixMark(size: 44)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 16)
+            Text("DAILY\(Text("_").foregroundColor(AppTheme.red))GAMES")
+                .font(AppTheme.mono(15, weight: .bold))
+                .tracking(3)
+                .padding(.top, 8)
+            Text("ENABLE THE GAMES YOU WANT TO PLAY")
+                .font(AppTheme.mono(10))
+                .tracking(2.5)
+                .foregroundStyle(AppTheme.dimText)
+                .padding(.top, 4)
+            Text("A game that's on also gets its daily reminders (9 AM · 1 PM · 7 PM). Change them anytime in Account.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.top, 8)
+                .padding(.bottom, 14)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    MicroLabel(text: "Word Games //")
+                        .padding(.top, 2)
+                    ForEach(wordSetupRows) { row in
+                        setupRowView(row)
+                    }
+                    MicroLabel(text: "Arcade //")
+                        .padding(.top, 10)
+                    ForEach(arcadeSetupRows) { row in
+                        setupRowView(row)
+                    }
+                }
+            }
+
+            Button { finishSetup() } label: {
+                Text("ALL SET")
+                    .font(AppTheme.mono(11, weight: .bold))
+                    .tracking(3)
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(AppTheme.red, in: Capsule())
+                    .shadow(color: AppTheme.redGlow, radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
+            .accessibilityLabel("All set")
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onAppear {
+            // Re-derive on every appearance while in setup: if
+            // the account made its choices another way in the
+            // meantime (an Account toggle, a first recorded
+            // game), the gate now reads completed and the doors
+            // take over — setup never traps a decided account.
+            if needsSetup {
+                needsSetup = GameSetupGate.shouldShowSetup()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func setupRowView(_ row: SetupRow) -> some View {
+        switch row {
+        case .dailyWord:
+            setupRow(title: "Daily Word",
+                     summary: "Always playable — reminders included.",
+                     on: true, locked: true) { }
+        case .game(let game):
+            let on = picks[game] ?? game.defaultEnabled
+            setupRow(title: game.title, summary: game.summary,
+                     on: on, locked: false) {
+                picks[game] = !on
+            }
+        }
+    }
+
+    /// One setup switch row — the Account switch's face and
+    /// semantics (filled green circle with a tick when ON,
+    /// hollow when OFF; on also means its reminders are on),
+    /// with the whole row as the tap target. Daily Word's is
+    /// locked on: it can never be turned off.
+    private func setupRow(title: String, summary: String, on: Bool,
+                          locked: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline)
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                ZStack {
+                    Circle()
+                        .fill(on ? AppTheme.green : Color.clear)
+                        .frame(width: 28, height: 28)
+                        .overlay(
+                            Circle().stroke(on ? AppTheme.green : Color.secondary, lineWidth: 2)
+                        )
+                    if on {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Color.white)
+                    }
+                }
+            }
+            .padding(12)
+            .sleekSurface(cornerRadius: 14)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.primary)
+        .disabled(locked)
+        .accessibilityLabel(title)
+        .accessibilityValue(on ? "On" : "Off")
+    }
+
+    /// ALL SET: the picks become the account's game-enable
+    /// settings (the same GameAccess store the Account toggles
+    /// write), the scaffold's preferences reload, and the
+    /// setup gate is set — Home shows the doors from now on.
+    ///
+    /// Enabling a game opts into the game AND its daily
+    /// reminders together (the reminders merge — there is no
+    /// separate reminders switch anywhere), so ALL SET with at
+    /// least one optional game on is a permission-prime
+    /// moment: permission is requested here, and the scheduler
+    /// syncs with the final picks once the user answers. With
+    /// every optional game off, no request happens — it waits
+    /// for the first in-app toggle-on, as before.
+    private func finishSetup() {
+        for game in OptionalGame.allCases where game.appearsOnEnableSurfaces {
+            GameAccess.setEnabled(game, picks[game] ?? game.defaultEnabled)
+        }
+        gamePrefs.reload()
+        GameSetupGate.markCompleted()
+        if picks.values.contains(true) {
+            ReminderScheduler.requestPermissionThenSync()
+        } else {
+            ReminderScheduler.sync()
+        }
+        needsSetup = false
     }
 
     private var wordDoor: some View {
