@@ -105,7 +105,7 @@ struct AccountView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 4)
-            .dottedSurface(cornerRadius: 14)
+            .sleekSurface(cornerRadius: 16)
         }
     }
 
@@ -139,20 +139,41 @@ struct AccountView: View {
             }
 
             if gamesExpanded {
+                // UNIVERSES grouping (2026-12-04): the toggles
+                // are grouped by universe — WORD GAMES // (Odd
+                // One, Twin Two, Daily Word locked-on, In Common,
+                // Draft Five, Rare Six), then ARCADE // (Seven
+                // Skies, Rooftop Runner, Stack Tower). One Pro
+                // still covers both universes (the Pro section
+                // above is stated once).
                 VStack(spacing: 0) {
-                    ForEach(OptionalGame.allCases) { game in
-                        optionalGameRow(game)
-                        if game == .twinTwo {
-                            Divider()
-                            wordTrioRow
-                        }
-                        if game != OptionalGame.allCases.last {
-                            Divider()
-                        }
-                    }
+                    MicroLabel(text: "Word Games //")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 10)
+                        .padding(.bottom, 2)
+                    optionalGameRow(.oddOne)
+                    Divider()
+                    optionalGameRow(.twinTwo)
+                    Divider()
+                    wordTrioRow
+                    Divider()
+                    optionalGameRow(.groupFour)
+                    Divider()
+                    optionalGameRow(.draftFive)
+                    Divider()
+                    optionalGameRow(.rareSix)
+                    MicroLabel(text: "Arcade //")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 12)
+                        .padding(.bottom, 2)
+                    optionalGameRow(.rareSeven)
+                    Divider()
+                    optionalGameRow(.rooftopRunner)
+                    Divider()
+                    optionalGameRow(.stackTower)
                 }
                 .padding(.horizontal, 12)
-                .dottedSurface(cornerRadius: 14)
+                .sleekSurface(cornerRadius: 16)
             }
         }
     }
@@ -163,7 +184,7 @@ struct AccountView: View {
     private var wordTrioRow: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Word Trio").font(.headline)
+                Text("Daily Word").font(.headline)
                 Text("Always playable — reminders included.")
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
@@ -262,7 +283,7 @@ struct AccountView: View {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .dottedSurface(cornerRadius: 14)
+                    .sleekSurface(cornerRadius: 16)
                 }
 
                 // Clear history (user's self-serve button,

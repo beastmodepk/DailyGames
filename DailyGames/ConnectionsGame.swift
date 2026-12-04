@@ -156,7 +156,7 @@ struct ConnectionsView: View {
                 gameGroup
                     .padding(.horizontal)
             } else {
-                ProLockView(gameTitle: "Group Four") {
+                ProLockView(gameTitle: "In Common") {
                     PremiumAccess.buyProTestPurchase()
                     refreshAccess()
                 }

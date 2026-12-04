@@ -54,7 +54,7 @@ struct WordleView: View {
                 // takes the board's place, centred in the space left
                 // under the header.
                 Spacer(minLength: 0)
-                ProLockView(gameTitle: "Word Trio") {
+                ProLockView(gameTitle: "Daily Word") {
                     PremiumAccess.buyProTestPurchase()
                     refreshAccess()
                 }
