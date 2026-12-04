@@ -26,6 +26,12 @@ import SwiftUI
 /// The app renders in the DARK scheme throughout (the design
 /// is a dark design): ContentView and the onboarding root pin
 /// .preferredColorScheme(.dark).
+///
+/// UNIVERSES + SLEEK (2026-12-04): the shell surfaces (Home,
+/// the two universe hubs, the menu, Account/onboarding cards)
+/// take the v3 sleek finish — filled panels + hairlines via
+/// `sleekSurface`; the games themselves keep the Dot Matrix
+/// language above, untouched.
 enum AppTheme {
     /// #0B0B0B — the ground, true black.
     static let background = Color(red: 0.043, green: 0.043, blue: 0.043)
@@ -42,6 +48,20 @@ enum AppTheme {
 
     /// The dotted border ink: white at ~40%.
     static let dotted = Color.white.opacity(0.40)
+
+    /// SLEEK FINISH (Universes build, user-approved v3 preview,
+    /// 2026-12-04): the modern polish layered on the Dot Matrix
+    /// identity — cards become CLEAN FILLED PANELS (#131316)
+    /// with a HAIRLINE solid border (white 10%) and softer
+    /// corners (18); the dotted line survives as an ACCENT only
+    /// (the date pill, rules/dividers, storm outlines, the
+    /// off-state toggles). In-game tiles, boards and the shared
+    /// keyboard keep their flat Dot Matrix fills untouched.
+    static let panel = Color(red: 0.075, green: 0.075, blue: 0.086)
+    static let hairline = Color.white.opacity(0.10)
+    /// A whisper of red glow under the primary actions (the v3
+    /// preview's one flourish) — shadows only, never a fill.
+    static let redGlow = Color(red: 0.898, green: 0.196, blue: 0.176).opacity(0.35)
     /// Quiet chrome text (the pager's TODAY, secondary labels).
     static let dimText = Color.white.opacity(0.55)
 
@@ -81,6 +101,29 @@ extension View {
     /// Applies a dotted surface — the Dot Matrix card.
     func dottedSurface(cornerRadius: CGFloat = 14, fill: Color = .clear) -> some View {
         modifier(DottedSurface(cornerRadius: cornerRadius, fill: fill))
+    }
+
+    /// Applies a sleek surface — the v3 finish: a filled #131316
+    /// panel with a hairline border and soft corners. Used by the
+    /// shell surfaces (Home doors, hub rows, menu rows, Account
+    /// and onboarding cards); in-game surfaces stay dotted/flat.
+    func sleekSurface(cornerRadius: CGFloat = 18) -> some View {
+        modifier(SleekSurface(cornerRadius: cornerRadius))
+    }
+}
+
+/// A sleek surface (the v3 finish, 2026-12-04): flat #131316
+/// fill inside a 1pt hairline border, corner radius 18.
+struct SleekSurface: ViewModifier {
+    var cornerRadius: CGFloat = 18
+
+    func body(content: Content) -> some View {
+        content
+            .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: cornerRadius))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(AppTheme.hairline, lineWidth: 1)
+            )
     }
 }
 
