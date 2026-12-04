@@ -305,7 +305,6 @@ struct StackTowerView: View {
     @State private var logic = StackTowerLogic()
     @State private var recorded: StackTowerRun? = nil
     @State private var lastRun: StackTowerRun? = nil
-    @State private var lastRunWasRecorded = false
     @State private var lastRunSetBest = false
     /// The 3-recorded-plays-a-day rule (2026-12-04): the slot
     /// the last run took (nil = it was practice), whether it
@@ -620,7 +619,6 @@ struct StackTowerView: View {
         phase = .ready
         logic = StackTowerLogic()
         lastRun = nil
-        lastRunWasRecorded = false
         lastRunSetBest = false
         lastRunAttempt = nil
         lastRunSetDailyBest = false
@@ -645,7 +643,6 @@ struct StackTowerView: View {
                                               speedPerFloor: spec.speedPerFloor,
                                               maxSpeed: StackTowerLogic.maxSpeed))
         lastRun = nil
-        lastRunWasRecorded = false
         lastRunSetBest = false
         lastRunAttempt = nil
         lastRunSetDailyBest = false
@@ -689,7 +686,6 @@ struct StackTowerView: View {
         lastRunSetDailyBest = false
         switch outcome {
         case .recorded(let attempt, let setDailyBest):
-            lastRunWasRecorded = true
             lastRunAttempt = attempt
             lastRunSetDailyBest = setDailyBest
             // A recorded run is real play: it counts this
@@ -717,7 +713,6 @@ struct StackTowerView: View {
             }
             ReminderScheduler.cancelRemainingToday(for: .stackTower)
         case .practice:
-            lastRunWasRecorded = false
             lastRunAttempt = nil
         }
         lastRun = run

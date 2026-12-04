@@ -533,7 +533,6 @@ struct RooftopRunnerView: View {
 
     @State private var recorded: RooftopRun? = nil
     @State private var lastRun: RooftopRun? = nil
-    @State private var lastRunWasRecorded = false
     @State private var lastRunSetBest = false
     /// The 3-recorded-plays-a-day rule (2026-12-04): the slot
     /// the last run took (nil = it was practice), whether it
@@ -757,7 +756,6 @@ struct RooftopRunnerView: View {
         lastRunSetDailyBest = false
         switch outcome {
         case .recorded(let attempt, let setDailyBest):
-            lastRunWasRecorded = true
             lastRunAttempt = attempt
             lastRunSetDailyBest = setDailyBest
             // A recorded run is real play: it counts this
@@ -785,7 +783,6 @@ struct RooftopRunnerView: View {
             }
             ReminderScheduler.cancelRemainingToday(for: .rooftopRunner)
         case .practice:
-            lastRunWasRecorded = false
             lastRunAttempt = nil
         }
         lastRun = run

@@ -605,7 +605,6 @@ struct SevenSkiesView: View {
 
     @State private var recorded: SevenSkiesFlight? = nil
     @State private var lastFlight: SevenSkiesFlight? = nil
-    @State private var lastFlightWasRecorded = false
     @State private var lastFlightSetBest = false
     /// The 3-recorded-plays-a-day rule (2026-12-04): the slot
     /// the last flight took (nil = it was practice), whether it
@@ -945,7 +944,6 @@ struct SevenSkiesView: View {
         lastFlightSetDailyBest = false
         switch outcome {
         case .recorded(let attempt, let setDailyBest):
-            lastFlightWasRecorded = true
             lastFlightAttempt = attempt
             lastFlightSetDailyBest = setDailyBest
             // A recorded flight is real play: it counts this
@@ -974,7 +972,6 @@ struct SevenSkiesView: View {
             }
             ReminderScheduler.cancelRemainingToday(for: .rareSeven)
         case .practice:
-            lastFlightWasRecorded = false
             lastFlightAttempt = nil
         }
         lastFlight = flight
