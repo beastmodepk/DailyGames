@@ -322,7 +322,6 @@ struct RareSixView: View {
             } else {
                 Spacer(minLength: 0)
                 ProLockView(gameTitle: "Rare Six") {
-                    PremiumAccess.buyProTestPurchase()
                     refreshAccess()
                 }
                     .padding(.horizontal)

@@ -80,32 +80,49 @@ struct AccountView: View {
             // Dot Matrix type: the section eyebrow is the red
             // mono micro-label.
             MicroLabel(text: "Pro // Status")
-            Text(premiumCounter)
-                .font(AppTheme.mono(13))
-                .foregroundStyle(Color.secondary)
-            // The free-games meter (Dot Matrix, approved
-            // 2026-12-03): a row of 20 small blocks under the
-            // counter — used blocks in the one red, the rest
-            // faint. No extra text.
-            HStack(spacing: 3) {
-                ForEach(0..<20, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(i < usedBlocks ? AppTheme.red : Color.white.opacity(0.12))
-                        .frame(height: 10)
+            // The free-games counter + meter exist only for
+            // free players (the user's order, 2026-12-04): a
+            // Pro player has no allowance to count against, so
+            // ALL free-games usage writing hides for them —
+            // PremiumAccess.showsFreeGamesCounter follows the
+            // Pro state (StoreKit entitlement or legacy grant)
+            // automatically.
+            if PremiumAccess.showsFreeGamesCounter {
+                Text(premiumCounter)
+                    .font(AppTheme.mono(13))
+                    .foregroundStyle(Color.secondary)
+                // The free-games meter (Dot Matrix, approved
+                // 2026-12-03): a row of 20 small blocks under the
+                // counter — used blocks in the one red, the rest
+                // faint. No extra text.
+                HStack(spacing: 3) {
+                    ForEach(0..<20, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(i < usedBlocks ? AppTheme.red : Color.white.opacity(0.12))
+                            .frame(height: 10)
+                    }
                 }
+                Text("First 20 games free. Then Pro covers every game, unlimited — $2.99/year.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.secondary)
             }
-            Text("First 20 games free. Then Pro covers every game, unlimited — $3/year.")
-                .font(.subheadline)
-                .foregroundStyle(Color.secondary)
 
             // The Pro card (Dot Matrix): a plain dotted surface.
             ProRow(owned: proOwned) {
-                PremiumAccess.buyProTestPurchase()
                 refreshPremium()
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 4)
             .sleekSurface(cornerRadius: 16)
+
+            // Restore Purchases (App Review expects it beside
+            // the purchase): syncs with the store through
+            // ProStore and re-derives the entitlement.
+            if !proOwned {
+                RestorePurchasesRow {
+                    refreshPremium()
+                }
+            }
         }
     }
 
@@ -393,26 +410,31 @@ private struct SignedInSection: View {
     }
 }
 
-// MARK: - Secondary (pending) sign-in button
-
-
 // MARK: - Premium game row
 
-/// The single Pro status + Buy row. One fee — $3/year — covers
-/// every game and the Pro decoy features. The Buy button performs a
-/// TEST purchase in this build (no charge — labelled as such); real
-/// StoreKit purchasing is enabled when the app is published to Apple.
+/// The single Pro status + Buy row. One fee — $2.99/year —
+/// covers every game and the Pro decoy features. The Buy
+/// button runs the REAL StoreKit purchase through `ProStore`;
+/// `onUnlocked` fires only once a verified entitlement lands.
+/// The price printed is the store's localized price when the
+/// product loads, the printed $2.99/year otherwise.
 private struct ProRow: View {
     let owned: Bool
-    let onBuy: () -> Void
+    let onUnlocked: () -> Void
+    @ObservedObject private var store = ProStore.shared
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Daily Games Pro").font(.headline)
-                Text(owned ? "Pro — active" : "$3/year — every game, unlimited play")
+                Text(owned ? "Pro — active" : "\(store.priceText) — every game, unlimited play")
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
+                if !owned, let note = store.note {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(Color.secondary)
+                }
             }
             Spacer()
             if owned {
@@ -420,18 +442,48 @@ private struct ProRow: View {
                     .foregroundStyle(AppTheme.green)
                     .font(.title3)
             } else {
-                Button(action: onBuy) {
-                    VStack(spacing: 1) {
-                        Text("Buy — $3/yr").font(.headline)
-                        Text("Test purchase — no charge").font(.caption2)
+                Button {
+                    Task {
+                        await store.buy()
+                        if store.isPro { onUnlocked() }
                     }
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 14)
+                } label: {
+                    Text(store.isBusy ? "Working…" : "Buy — \(store.priceText)")
+                        .font(.headline)
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 14)
                 }
                 .buttonStyle(RedButtonStyle(cornerRadius: 999))
+                .disabled(store.isBusy)
             }
         }
         .padding(.vertical, 10)
+    }
+}
+
+// MARK: - Restore purchases
+
+/// The Restore Purchases row under the Pro card: AppStore.sync
+/// through `ProStore`, then the page refreshes. Feedback (e.g.
+/// "No Pro purchase was found to restore.") rides the store's
+/// note, which the ProRow directly above already prints — it
+/// isn't duplicated here.
+private struct RestorePurchasesRow: View {
+    let onRestored: () -> Void
+    @ObservedObject private var store = ProStore.shared
+
+    var body: some View {
+        Button {
+            Task {
+                await store.restore()
+                onRestored()
+            }
+        } label: {
+            Text(store.isBusy ? "Working…" : "Restore Purchases")
+                .font(.subheadline.bold())
+        }
+        .buttonStyle(.plain)
+        .disabled(store.isBusy)
     }
 }
 

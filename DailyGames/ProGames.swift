@@ -4,7 +4,7 @@ import SwiftUI
 // Pro content — the Word Trio Pro Hard answer bank, ported
 // verbatim from the Muse testbed (server/src/progames.ts),
 // gated by the single Pro flag (PremiumAccess.isProOwned; the
-// purchase seam is PremiumAccess.buyProTestPurchase) and counting
+// purchase flow is ProStore / StoreKit — see ProStore.swift) and counting
 // a played game+date in the shared 20-free-games pool exactly
 // like the standard boards (PremiumAccess.recordPlayed,
 // idempotent per game+date). Group Four's decoy puzzles used to
@@ -60,7 +60,7 @@ enum ProHardProgress {
 /// Group Four's decoy set became the standard game on
 /// 2026-12-02, so it has no gate) when Pro isn't owned — mirrors
 /// the Muse testbed's ProGate: what Pro unlocks, the single
-/// price, and the test-purchase button. (The free-games lock
+/// price, and the StoreKit purchase button. (The free-games lock
 /// screens keep using ProLockView; this gate is only for the Pro
 /// variant.)
 /// The in-context Pro pitch shown ON TOP of a blocked Pro board
@@ -72,10 +72,11 @@ enum ProHardProgress {
 /// free-games lock screen is a different view — ProLockView — and is
 /// unchanged.)
 struct ProPerksCard: View {
-    let onBuy: () -> Void
+    let onUnlocked: () -> Void
+    @ObservedObject private var store = ProStore.shared
 
     /// Every claim is a real perk of the unified model: one Pro fee
-    /// ($3/year) covering unlimited play in all five games. The
+    /// ($2.99/year) covering unlimited play in all five games. The
     /// two Pro variants stay playable for Pro owners, but their
     /// advertising bullets were removed on the user's order
     /// (2026-12-02) — copy only. Keep this list truthful to
@@ -83,7 +84,7 @@ struct ProPerksCard: View {
     static let perks = [
         "Unlimited play in all games after your 20 free games",
         "Draft Five, Rare Six and Seven Skies included",
-        "One single fee — $3/year, everything covered",
+        "One single fee — $2.99/year, everything covered",
     ]
 
     var body: some View {
@@ -100,16 +101,24 @@ struct ProPerksCard: View {
                     Text(perk).font(.caption)
                 }
             }
-            Button(action: onBuy) {
-                Text("Go Pro — $3/year")
+            Button {
+                Task {
+                    await store.buy()
+                    if store.isPro { onUnlocked() }
+                }
+            } label: {
+                Text(store.isBusy ? "Working…" : "Go Pro — \(store.priceText)")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
             }
             .buttonStyle(RedButtonStyle())
-            Text("Test purchase — no charge")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            .disabled(store.isBusy)
+            if let note = store.note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(14)
         .dottedSurface(cornerRadius: 14)

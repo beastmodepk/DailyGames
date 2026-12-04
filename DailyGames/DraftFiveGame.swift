@@ -229,7 +229,6 @@ struct DraftFiveView: View {
                 } else {
                     Spacer(minLength: 0)
                     ProLockView(gameTitle: "Draft Five") {
-                        PremiumAccess.buyProTestPurchase()
                         refreshAccess()
                     }
                         .padding(.horizontal)

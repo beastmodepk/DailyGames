@@ -844,7 +844,6 @@ struct RooftopRunnerView: View {
                 if !canPlay {
                     Spacer(minLength: 0)
                     ProLockView(gameTitle: "Rooftop Runner") {
-                        PremiumAccess.buyProTestPurchase()
                         refreshAccess()
                     }
                     .padding(.horizontal)
@@ -880,7 +879,7 @@ struct RooftopRunnerView: View {
     private var briefingView: some View {
         VStack(spacing: 14) {
             Spacer(minLength: 0)
-            MicroLabel(text: "Rooftop_Runner")
+            MicroLabel(text: "Rooftop Runner")
             Text("One tap to jump, tap again mid-air to double jump. Leap the gaps, fly through the red dots (+25 each), and never land on the spikes. Every metre is a point — how far can you run this skyline?")
                 .font(.subheadline)
                 .foregroundStyle(Color.white.opacity(0.75))
@@ -931,7 +930,7 @@ struct RooftopRunnerView: View {
         let best = max(personalBest, run.score)
         return VStack(spacing: 14) {
             Spacer(minLength: 0)
-            MicroLabel(text: run.endCause == "spike" ? "Run_ended · Spikes" : "Run_ended · Fell")
+            MicroLabel(text: run.endCause == "spike" ? "Run ended · Spikes" : "Run ended · Fell")
             VStack(spacing: 6) {
                 Text("Score")
                     .font(AppTheme.mono(13, weight: .bold))

@@ -260,10 +260,30 @@ final class DailyGamesTests: XCTestCase {
 
     // MARK: - Auth & history
 
-    func testAuthProvidersConfiguration() {
-        XCTAssertTrue(AuthProviders.isConfigured(.apple))
-        XCTAssertFalse(AuthProviders.isConfigured(.google))
-        XCTAssertFalse(AuthProviders.isConfigured(.email))
+    /// Sign in with Apple is the ONLY provider (the user's
+    /// standing decision, 2026-12-02): the unconfigured Google
+    /// and Email stubs were removed outright in the App Store
+    /// readiness round — there is no second case to configure.
+    func testSignInIsAppleOnly() {
+        XCTAssertEqual(AuthProviderID.allCases, [.apple])
+    }
+
+    /// The bottom bar's BACK mapping (the user's navigation
+    /// order, 2026-12-04): every game goes up to its own
+    /// universe's hub, hubs and Account go up to Home, and
+    /// Home has no parent (the bar shows no BACK there).
+    func testTabParentMapping() {
+        XCTAssertNil(ContentView.Tab.home.parent)
+        XCTAssertEqual(ContentView.Tab.wordHub.parent, .home)
+        XCTAssertEqual(ContentView.Tab.arcadeHub.parent, .home)
+        XCTAssertEqual(ContentView.Tab.account.parent, .home)
+        XCTAssertEqual(ContentView.Tab.wordTrio.parent, .wordHub)
+        XCTAssertEqual(ContentView.Tab.groupFour.parent, .wordHub)
+        XCTAssertEqual(ContentView.Tab.draftFive.parent, .wordHub)
+        XCTAssertEqual(ContentView.Tab.rareSix.parent, .wordHub)
+        XCTAssertEqual(ContentView.Tab.rareSeven.parent, .arcadeHub)
+        XCTAssertEqual(ContentView.Tab.rooftopRunner.parent, .arcadeHub)
+        XCTAssertEqual(ContentView.Tab.stackTower.parent, .arcadeHub)
     }
 
     func testGuestStorageKeyAndHistoryRoundTrip() {
@@ -438,6 +458,7 @@ final class DailyGamesTests: XCTestCase {
         d.removeObject(forKey: "acct.\(acct).premium.proOwned")
         d.removeObject(forKey: "acct.\(acct).premium.owned.wordTrio")
         d.removeObject(forKey: "acct.\(acct).premium.owned.groupFour")
+        d.removeObject(forKey: PremiumAccess.storeEntitlementKey)
         // The migration sources too, so each premium test derives
         // from a known-empty history.
         d.removeObject(forKey: "history.\(acct)")
@@ -482,7 +503,9 @@ final class DailyGamesTests: XCTestCase {
 
     /// After 20 counted games, a 21st distinct (game, date) locks —
     /// even a NEW game on an already-played date; counted
-    /// (game, date) plays stay open; the single Pro purchase
+    /// (game, date) plays stay open; Pro — here granted through
+    /// the legacy flag, the state test-era buyers hold (the
+    /// StoreKit path is pinned by the Pro store tests below) —
     /// unlocks everything.
     func testTwentyFirstGameLocksUntilPro() {
         resetPremiumState()
@@ -502,10 +525,10 @@ final class DailyGamesTests: XCTestCase {
                       "an already-counted game+date stays playable")
         XCTAssertFalse(PremiumAccess.snapshot(game: .wordTrio, on: fresh).isPro)
 
-        PremiumAccess.buyProTestPurchase()
+        PremiumAccess.grantLegacyPro()
         XCTAssertTrue(PremiumAccess.isProOwned)
         XCTAssertTrue(PremiumAccess.canPlay(game: .groupFour, on: today),
-                      "the one Pro purchase unlocks every game")
+                      "Pro unlocks every game")
         XCTAssertTrue(PremiumAccess.snapshot(game: .wordTrio, on: fresh).isPro)
         resetPremiumState()
     }
@@ -1194,9 +1217,151 @@ final class DailyGamesTests: XCTestCase {
         let snap = PremiumAccess.snapshot(game: .wordTrio, on: today)
         XCTAssertTrue(snap.showCountdownWarning)
         XCTAssertEqual(snap.countdownText, "5 free games left")
-        PremiumAccess.buyProTestPurchase()
+        PremiumAccess.grantLegacyPro()
         XCTAssertFalse(PremiumAccess.snapshot(game: .wordTrio, on: today).showCountdownWarning,
                        "owning Pro silences the countdown")
+        resetPremiumState()
+    }
+
+    /// Pro players see NO free-games counters (the user's order,
+    /// 2026-12-04): the visibility flag follows the Pro state
+    /// from EITHER source — the legacy grant or the StoreKit
+    /// entitlement — and the countdown pill hides with it, even
+    /// at 0 free games left. Free players keep the counters.
+    func testProHidesFreeGamesCounters() {
+        resetPremiumState()
+        let today = GameCalendar.today
+        XCTAssertTrue(PremiumAccess.showsFreeGamesCounter, "free players see the counters")
+        for offset in 0..<20 {
+            PremiumAccess.recordPlayed(game: .wordTrio,
+                                       date: GameCalendar.adding(days: -offset, to: today))
+        }
+        XCTAssertTrue(PremiumAccess.showCountdownWarning, "0 left: the pill shows for a free player")
+        PremiumAccess.grantLegacyPro()
+        XCTAssertFalse(PremiumAccess.showsFreeGamesCounter, "legacy grant hides the counters")
+        XCTAssertFalse(PremiumAccess.showCountdownWarning, "and the pill, even at 0 left")
+        resetPremiumState()
+        XCTAssertTrue(PremiumAccess.showsFreeGamesCounter)
+        PremiumAccess.setStoreEntitlement(true)
+        XCTAssertFalse(PremiumAccess.showsFreeGamesCounter, "the StoreKit entitlement hides them too")
+        XCTAssertFalse(PremiumAccess.showCountdownWarning)
+        resetPremiumState()
+    }
+
+    // MARK: - Pro store (StoreKit seam, scripted fake)
+
+    /// A scripted stand-in for the StoreKit service: the store
+    /// rules are pinned against it without a store connection.
+    private final class FakeProStoreService: ProStoreServicing {
+        var onEntitlementChange: ((Bool) -> Void)?
+        var productInfo: ProProductInfo? = ProProductInfo(displayPrice: "$2.99")
+        var purchaseOutcome: ProPurchaseOutcome = .purchased
+        var entitled = false
+        private(set) var listenerStarted = false
+
+        func fetchProduct() async -> ProProductInfo? { productInfo }
+        func purchase() async -> ProPurchaseOutcome {
+            if purchaseOutcome == .purchased { entitled = true }
+            return purchaseOutcome
+        }
+        func syncAndRefreshEntitlement() async -> Bool { entitled }
+        func currentEntitlement() async -> Bool { entitled }
+        func startListening() { listenerStarted = true }
+    }
+
+    /// The product id is the contract with App Store Connect —
+    /// pinned so a typo can't silently unlight the store.
+    func testProProductID() {
+        XCTAssertEqual(ProProduct.id, "com.parthey.dailygames.pro.yearly")
+        XCTAssertEqual(ProProduct.fallbackPriceText, "$2.99/year")
+    }
+
+    /// A verified purchase grants Pro through the entitlement
+    /// cache, and the price text is the loaded product's price.
+    @MainActor
+    func testStorePurchaseGrantsPro() async {
+        resetPremiumState()
+        let fake = FakeProStoreService()
+        let store = ProStore(service: fake)
+        XCTAssertFalse(store.isPro)
+        XCTAssertEqual(store.priceText, "$2.99/year", "fallback price before the product loads")
+        await store.loadProduct()
+        XCTAssertEqual(store.priceText, "$2.99/year", "the loaded product's localized price")
+        await store.buy()
+        XCTAssertTrue(store.isPro)
+        XCTAssertTrue(PremiumAccess.isProOwned)
+        XCTAssertTrue(PremiumAccess.hasStoreEntitlement)
+        XCTAssertNil(store.note, "success leaves no note")
+        resetPremiumState()
+    }
+
+    /// A cancelled purchase grants nothing and stays silent.
+    @MainActor
+    func testStorePurchaseCancelGrantsNothing() async {
+        resetPremiumState()
+        let fake = FakeProStoreService()
+        fake.purchaseOutcome = .cancelled
+        let store = ProStore(service: fake)
+        await store.buy()
+        XCTAssertFalse(store.isPro)
+        XCTAssertFalse(PremiumAccess.isProOwned)
+        XCTAssertFalse(PremiumAccess.hasStoreEntitlement)
+        XCTAssertNil(store.note, "a cancel is silent — no error, no fake success")
+        resetPremiumState()
+    }
+
+    /// A pending (Ask to Buy) purchase grants nothing yet and
+    /// says so; a failure grants nothing and surfaces the error.
+    @MainActor
+    func testStorePurchasePendingAndFailureGrantNothing() async {
+        resetPremiumState()
+        let fake = FakeProStoreService()
+        fake.purchaseOutcome = .pending
+        let store = ProStore(service: fake)
+        await store.buy()
+        XCTAssertFalse(store.isPro)
+        XCTAssertFalse(PremiumAccess.isProOwned)
+        XCTAssertNotNil(store.note, "pending approval is explained, not hidden")
+        fake.purchaseOutcome = .failed("store unavailable")
+        await store.buy()
+        XCTAssertFalse(store.isPro)
+        XCTAssertFalse(PremiumAccess.isProOwned)
+        XCTAssertTrue(store.note?.contains("store unavailable") ?? false)
+        resetPremiumState()
+    }
+
+    /// Restore finds an existing entitlement (a purchase made
+    /// on another device / a reinstall) and unlocks; with no
+    /// entitlement it unlocks nothing and says so plainly.
+    @MainActor
+    func testStoreRestoreFindsEntitlement() async {
+        resetPremiumState()
+        let fake = FakeProStoreService()
+        let store = ProStore(service: fake)
+        await store.restore()
+        XCTAssertFalse(store.isPro, "nothing to restore: still locked")
+        XCTAssertEqual(store.note, "No Pro purchase was found to restore.")
+        fake.entitled = true
+        await store.restore()
+        XCTAssertTrue(store.isPro)
+        XCTAssertTrue(PremiumAccess.isProOwned)
+        XCTAssertNil(store.note)
+        resetPremiumState()
+    }
+
+    /// The legacy grant still unlocks on its own (test-era
+    /// buyers keep Pro), and a store refresh that finds no
+    /// entitlement never strips it.
+    @MainActor
+    func testLegacyGrantSurvivesStoreRefresh() async {
+        resetPremiumState()
+        PremiumAccess.grantLegacyPro()
+        XCTAssertTrue(PremiumAccess.isProOwned)
+        let fake = FakeProStoreService()
+        let store = ProStore(service: fake)
+        await store.refreshEntitlement()
+        XCTAssertTrue(store.isPro, "no store entitlement, but the legacy grant stands")
+        XCTAssertTrue(PremiumAccess.isProOwned)
         resetPremiumState()
     }
 

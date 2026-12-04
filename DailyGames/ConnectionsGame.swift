@@ -157,7 +157,6 @@ struct ConnectionsView: View {
                     .padding(.horizontal)
             } else {
                 ProLockView(gameTitle: "In Common") {
-                    PremiumAccess.buyProTestPurchase()
                     refreshAccess()
                 }
                 .padding(.horizontal)
@@ -186,12 +185,12 @@ struct ConnectionsView: View {
             // Dot Matrix chrome lines: the instruction and the
             // mistake count as tracked mono labels, the count
             // drawn as dots (the approved page).
-            Text("Create_four_groups_of_four")
+            Text("Create four groups of four")
                 .font(AppTheme.mono(11))
                 .tracking(2)
                 .textCase(.uppercase)
                 .foregroundStyle(AppTheme.dimText)
-            Text("Mistakes_remaining: \(mistakeDots)")
+            Text("Mistakes remaining: \(mistakeDots)")
                 .font(AppTheme.mono(11))
                 .tracking(2)
                 .textCase(.uppercase)

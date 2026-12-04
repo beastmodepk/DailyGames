@@ -88,7 +88,7 @@ Same date → same puzzles, on every device, with no server.
   warning ("N free days left") appears on the game screens. Dates
   already counted stay playable after the allowance ends.
 - **One fee: Pro.** From the 16th distinct played date, every game
-  locks unless Pro is owned. **Pro is $3/month and covers
+  locks unless Pro is owned. **Pro is $2.99/year and covers
   everything** — unlimited play in all five games plus the Pro
   decoy features (Group Four Pro puzzles, Word Trio Pro Hard).
   There are no per-game premiums. (Continuity: a legacy per-game
@@ -175,7 +175,7 @@ Playing never requires an account — signed-out play is stored as "guest".
 > the full counter lives in Account tab → Pro. Paging around
 > changes nothing, but the first accepted play on a new board date
 > adds a day (play today + yesterday and it reads 2 of 15). There is
-> ONE Pro fee ($3/month, TEST purchase — no charge — in this build)
+> ONE Pro fee ($2.99/year, a real StoreKit subscription)
 > covering all five games; Group Four's Hard mode and Word Trio's
 > Pro Hard show the puzzle blocked with the Pro perks listed on top
 > until Pro is owned.
@@ -201,7 +201,7 @@ Playing never requires an account — signed-out play is stored as "guest".
 > • Rare Six: 6 prompts a day, 25 seconds each — rarer answers score more
 > • Seven Skies: a calm 60-second flight — catch rare clouds and storms, rarer catches score more
 > • Replay the last 5 days with the date pager
-> • Free for 15 days of play — then one Pro fee, $3/month, covers everything
+> • Free for 15 days of play — then one Pro fee, $2.99/year, covers everything
 > • Stats, streaks and per-account history
 > • Optional per-game reminders (off by default), 3× a day
 > • No account, no ads, no server — everything on-device

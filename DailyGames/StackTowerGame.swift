@@ -53,6 +53,15 @@ import SwiftUI
 // frame's own coordinates, so the picture is identical whether
 // or not the overflow is clipped by the tab container. The
 // trim / perfect / miss logic is UNCHANGED.
+//
+// BRIEFING FIRST (2026-12-04, the user's order): Stack Tower
+// opens on a BRIEFING screen — Seven Skies' briefing pattern
+// in this game's own words (name, drawn motif, how-to, best,
+// LEVEL, the PLAY n OF 3 status, one big red start button) —
+// and NEVER starts on its own. Only the briefing's START
+// STACKING button (or Play Again on the game-over state)
+// starts a run; leaving the tab mid-run abandons the run back
+// to the briefing.
 
 // MARK: - Pure logic
 
@@ -309,7 +318,7 @@ struct StackTowerView: View {
     /// The 3-recorded-plays-a-day rule (2026-12-04): the slot
     /// the last run took (nil = it was practice), whether it
     /// set a new daily best, and how many of the shown date's
-    /// slots are used — the ready and game-over status lines
+    /// slots are used — the briefing and game-over status lines
     /// read from these.
     @State private var lastRunAttempt: Int? = nil
     @State private var lastRunSetDailyBest = false
@@ -359,14 +368,13 @@ struct StackTowerView: View {
                 if !canPlay {
                     Spacer(minLength: 0)
                     ProLockView(gameTitle: "Stack Tower") {
-                        PremiumAccess.buyProTestPurchase()
                         refreshAccess()
                     }
                     .padding(.horizontal)
                     Spacer(minLength: 0)
                 } else {
                     switch phase {
-                    case .ready: readyView
+                    case .ready: briefingView
                     case .playing: playingChrome
                     case .gameOver: gameOverView
                     }
@@ -379,15 +387,34 @@ struct StackTowerView: View {
         .background { AppBackdrop() }
         .onAppear { loadDay() }
         .onChange(of: selectedDate) { _, _ in loadDay() }
+        // Opening this screen NEVER starts a run (the user's
+        // order, 2026-12-04): the phase starts at .ready and
+        // loadDay resets to it, and leaving the tab mid-run
+        // abandons the run back to the briefing — an abandoned
+        // run records nothing (a run records only when it ends
+        // on a miss). Only the briefing's button starts a run.
+        .onDisappear {
+            if phase == .playing {
+                phase = .ready
+                logic = StackTowerLogic()
+            }
+        }
     }
 
     // MARK: States
 
-    private var readyView: some View {
+    /// The BRIEFING — Seven Skies' briefing pattern, component
+    /// for component, in Stack Tower's own words: the game
+    /// name, the drawn motif (the mini tower), the how-to, the
+    /// player's best, the LEVEL line, the PLAY n OF 3 status,
+    /// and the one big red start button. The run starts ONLY
+    /// from that button.
+    private var briefingView: some View {
         VStack(spacing: 14) {
             Spacer(minLength: 0)
-            MicroLabel(text: "STACK_TOWER // ARCADE")
-            Text("A block slides back and forth above the tower. Tap DROP to drop it — whatever hangs over the edge falls away, so every sloppy drop makes the tower narrower. Land it dead-on for a PERFECT: full width kept. Miss completely and the run ends. The slide gets faster every floor.")
+            MicroLabel(text: "STACK TOWER // ARCADE")
+            miniTowerPreview
+            Text("Tap to drop the sliding block onto the tower. Whatever hangs over the edge falls away. Land a PERFECT drop to keep your full width and build your streak. Miss completely and the run ends. Your score is your floors.")
                 .font(.subheadline)
                 .foregroundStyle(Color.white.opacity(0.75))
                 .multilineTextAlignment(.center)
@@ -404,11 +431,10 @@ struct StackTowerView: View {
                 .font(AppTheme.mono(11, weight: .bold))
                 .foregroundStyle(Color.white.opacity(0.6))
                 .multilineTextAlignment(.center)
-            miniTowerPreview
             Button {
                 startRun()
             } label: {
-                Text("Start stacking")
+                Text("START STACKING")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -418,8 +444,8 @@ struct StackTowerView: View {
         }
     }
 
-    /// A static dotted preview of a small tower on the ready
-    /// state — scenery only; the real scene is the `scene` layer.
+    /// A static dotted preview of a small tower on the briefing
+    /// — the briefing's drawn motif; scenery only, the real scene is the `scene` layer.
     private var miniTowerPreview: some View {
         VStack(spacing: 3) {
             ForEach(0..<4, id: \.self) { i in
@@ -564,7 +590,7 @@ struct StackTowerView: View {
     private var gameOverView: some View {
         VStack(spacing: 14) {
             Spacer(minLength: 0)
-            MicroLabel(text: "TOWER_DOWN")
+            MicroLabel(text: "TOWER DOWN")
             VStack(spacing: 6) {
                 Text("Floors")
                     .font(AppTheme.mono(13, weight: .bold))

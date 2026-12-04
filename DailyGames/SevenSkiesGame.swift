@@ -715,7 +715,6 @@ struct SevenSkiesView: View {
             if !canPlay {
                 Spacer(minLength: 0)
                 ProLockView(gameTitle: "Seven Skies") {
-                    PremiumAccess.buyProTestPurchase()
                     refreshAccess()
                 }
                 .padding(.horizontal)

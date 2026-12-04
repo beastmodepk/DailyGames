@@ -83,6 +83,9 @@ struct DailyGamesApp: App {
             .onAppear {
                 ReminderScheduler.sync()
                 DailyStatusStore.refresh()
+                // StoreKit: start the transaction listener, load
+                // the Pro product, re-derive the entitlement.
+                ProStore.shared.start()
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -91,6 +94,10 @@ struct DailyGamesApp: App {
             if newPhase == .active {
                 ReminderScheduler.sync()
                 DailyStatusStore.refresh()
+                // Foreground: the Pro entitlement is re-derived
+                // (a purchase approved on another device, a
+                // renewal or a revocation lands here).
+                ProStore.shared.start()
             }
             // Publish the widget status on the way out too: this is
             // the write that captures a just-finished game before

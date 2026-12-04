@@ -55,7 +55,6 @@ struct WordleView: View {
                 // under the header.
                 Spacer(minLength: 0)
                 ProLockView(gameTitle: "Daily Word") {
-                    PremiumAccess.buyProTestPurchase()
                     refreshAccess()
                 }
                 .padding(.horizontal)
@@ -73,7 +72,6 @@ struct WordleView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         ProPerksCard {
-                            PremiumAccess.buyProTestPurchase()
                             refreshAccess()
                             loadGame()
                         }

@@ -242,7 +242,7 @@ enum PlayedGame: String, CaseIterable {
 /// opening the app or paging across dates burns nothing. A counted
 /// (game, date) stays playable after the allowance ends; from the
 /// 21st distinct (game, date), every NEW play locks unless Pro is
-/// owned. Pro is $3/year and also unlocks the Pro decoy features
+/// owned. Pro is $2.99/year and also unlocks the Pro decoy features
 /// (Group Four Pro puzzles, Word Trio Pro Hard) when those ship.
 /// There are no per-game premiums anymore.
 ///
@@ -263,14 +263,17 @@ enum PlayedGame: String, CaseIterable {
 /// model) count as Pro-owned — a one-way courtesy mapping so early
 /// testers are never left locked out by the model change.
 ///
-/// PURCHASES: real StoreKit purchasing is deliberately NOT enabled
-/// in this build — it gets switched on when the app is published to
-/// Apple. `buyProTestPurchase()` is the single, isolated seam: the
-/// Buy buttons call it to perform a clearly-labelled TEST purchase
-/// (no charge) that sets the same ownership flag a StoreKit
-/// subscription will set later. Enabling StoreKit means replacing
-/// that one function's body and putting the real purchase flow in
-/// front of it; nothing else changes.
+/// PURCHASES: real StoreKit 2 purchasing is LIVE (the App Store
+/// readiness round, 2026-12-04). `ProStore` runs the purchase
+/// flow against the auto-renewable subscription
+/// `com.parthey.dailygames.pro.yearly` and caches the verified
+/// entitlement under `storeEntitlementKey` (an app-level key —
+/// a subscription belongs to the player's Apple account, not
+/// to one local account namespace); `isProOwned` reads that
+/// cache alongside the ownership flags below. The test-era
+/// purchase seam is retired: no UI calls it any more, and the
+/// flag it set survives only as the legacy grant (see
+/// `grantLegacyPro`).
 enum PremiumAccess {
     static let freeGameLimit = 20
     /// At or below this many free games left, game screens show the
@@ -302,20 +305,48 @@ enum PremiumAccess {
         playedGameKeys().contains("\(game.rawValue)|\(GameCalendar.key(for: date))")
     }
 
+    /// The StoreKit entitlement cache: written ONLY by
+    /// `ProStore` from verified transactions, app-level (not
+    /// per-account — see the PURCHASES note above).
+    static let storeEntitlementKey = "premium.storeEntitled"
+
+    static var hasStoreEntitlement: Bool {
+        UserDefaults.standard.bool(forKey: storeEntitlementKey)
+    }
+
+    static func setStoreEntitlement(_ entitled: Bool) {
+        UserDefaults.standard.set(entitled, forKey: storeEntitlementKey)
+    }
+
     /// The one Pro flag — see the continuity note above for the
-    /// legacy per-game flags folded into it.
+    /// legacy per-game flags folded into it. Three sources, any
+    /// one grants: the legacy per-account flag (test-era
+    /// purchases keep working — nobody's unlock is wiped), the
+    /// legacy per-game flags, and the live StoreKit entitlement.
     static var isProOwned: Bool {
         if UserDefaults.standard.bool(forKey: key("proOwned")) { return true }
+        if hasStoreEntitlement { return true }
         return UserDefaults.standard.bool(forKey: key("owned.wordTrio"))
             || UserDefaults.standard.bool(forKey: key("owned.groupFour"))
     }
 
-    /// TEST purchase (no charge) — see the type comment above. The
-    /// single seam where a real StoreKit subscription purchase will
-    /// land at publish time.
-    static func buyProTestPurchase() {
+    /// The LEGACY grant: sets the same per-account flag the
+    /// test-era purchase seam set. Accounts that test-bought
+    /// already hold it — this exists so the migration and the
+    /// unit tests can reproduce that state. No purchase surface
+    /// calls it; buying goes through `ProStore` (StoreKit).
+    static func grantLegacyPro() {
         UserDefaults.standard.set(true, forKey: key("proOwned"))
     }
+
+    /// Whether the free-games counters are shown at all. A Pro
+    /// player (entitlement or legacy grant) has no allowance to
+    /// count against, so every counter surface — the Account
+    /// counter + meter, the in-game countdown pill — hides for
+    /// them; free players keep the counters exactly as before.
+    /// (The countdown pill additionally requires the last-5
+    /// threshold — see `showCountdownWarning`.)
+    static var showsFreeGamesCounter: Bool { !isProOwned }
 
     /// Records a board date as played in the internal playedDates
     /// record. Idempotent: a date counts once, however many boards
@@ -355,7 +386,7 @@ enum PremiumAccess {
     /// The last-5-games countdown, unified rule: at or below the
     /// threshold and Pro not owned.
     static var showCountdownWarning: Bool {
-        !isProOwned && freeGamesLeft <= countdownThreshold
+        showsFreeGamesCounter && freeGamesLeft <= countdownThreshold
     }
 
     static func snapshot(game: PlayedGame, on date: Date) -> PremiumSnapshot {
