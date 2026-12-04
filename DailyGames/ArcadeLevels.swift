@@ -261,3 +261,72 @@ enum ArcadeLevelStore {
         }
     }
 }
+
+// MARK: - Daily recorded plays (3 a day, best counts)
+
+/// The outcome of offering one completed Arcade play to the
+/// day's record (the user's order, 2026-12-04: "Allow users to
+/// play the arcade game 3 times a day and use their high score
+/// of the day for each"). Shared by all three Arcade games —
+/// each game's per-date progress store calls
+/// ArcadeAttemptStore.claimAttempt BEFORE deciding what to
+/// store, and stores the play only when it claims a slot; the
+/// stored record is always the day's BEST recorded play, so a
+/// claiming play replaces the stored record only when it beats
+/// it. Plays beyond the third are practice and touch nothing.
+enum ArcadeRecordOutcome: Equatable {
+    /// The play took one of the day's recorded slots.
+    /// `attempt` is its 1-based slot number (1...3);
+    /// `setDailyBest` is true when the play strictly beat the
+    /// day's previously recorded best and so became the stored
+    /// record (false for the day's first recorded play — it IS
+    /// the best, but it beat nothing).
+    case recorded(attempt: Int, setDailyBest: Bool)
+    /// All 3 recorded slots for the day were already used: the
+    /// play was practice and changed nothing.
+    case practice
+}
+
+/// Per-account, per-game, per-date counts of RECORDED plays,
+/// persisted in UserDefaults exactly like the level rotations
+/// ("acct.<account>.arcadeattempts.<game>.<yyyy-MM-dd>").
+///
+/// LEGACY: recordings made before this store existed (the old
+/// first-play-only rule) have no count stored. A date that
+/// already holds a stored record therefore counts as ONE used
+/// slot — callers pass `hasRecord` (their progress store's
+/// load(date:) != nil) and the effective count is
+/// max(stored, 1). The first claim on such a date persists 2,
+/// so the derivation is only ever needed once.
+enum ArcadeAttemptStore {
+    /// Recorded plays allowed per game per day.
+    static let maxRecordedPerDay = 3
+
+    private static func key(_ game: ArcadeLevelGame, _ date: Date) -> String {
+        "acct.\(AuthManager.currentStorageKey).arcadeattempts.\(game.rawValue).\(GameCalendar.key(for: date))"
+    }
+
+    /// Recorded slots used for `game` on `date`. `hasRecord` is
+    /// the legacy derivation above: a stored day record with no
+    /// count of its own still counts as the first slot used.
+    static func attemptsUsed(game: ArcadeLevelGame, date: Date, hasRecord: Bool) -> Int {
+        let stored = UserDefaults.standard.integer(forKey: key(game, date))
+        return hasRecord ? max(stored, 1) : stored
+    }
+
+    /// Recorded slots still open for `game` on `date`.
+    static func attemptsLeft(game: ArcadeLevelGame, date: Date, hasRecord: Bool) -> Int {
+        max(0, maxRecordedPerDay - attemptsUsed(game: game, date: date, hasRecord: hasRecord))
+    }
+
+    /// Claims the next recorded slot for `game` on `date` and
+    /// returns its 1-based attempt number, or nil when the
+    /// day's 3 slots are used up (the play is then practice).
+    @discardableResult
+    static func claimAttempt(game: ArcadeLevelGame, date: Date, hasRecord: Bool) -> Int? {
+        let used = attemptsUsed(game: game, date: date, hasRecord: hasRecord)
+        guard used < maxRecordedPerDay else { return nil }
+        UserDefaults.standard.set(used + 1, forKey: key(game, date))
+        return used + 1
+    }
+}
