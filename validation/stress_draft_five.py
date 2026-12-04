@@ -9,6 +9,10 @@ have been submitted. The draft engine is implemented twice:
   * Engine A mirrors the Swift flow (DraftFiveView + DraftFiveEngine
     + AnswerMatcher): the House opens by taking the most obvious
     answer; a typed pick is matched exact/alias first, then by the
+    core-name rule (a generic descriptor stripped, guarded — the
+    shared matcher changed 2026-12-04 for Rare Six; Draft Five's
+    banks barely use descriptors, and the matcher fixtures in
+    main() pin the shared behaviour here too), then by the
     guarded fuzzy rule (<= 1 edit, first letter unchanged, typed
     length > 3, ambiguous fuzzy refused); a matched answer that is
     already taken is refused with no state change; an unmatched
@@ -105,21 +109,87 @@ def levenshtein_matrix(a, b):
     return m[len(a)][len(b)]
 
 
+# ------------------------------------------------- core-name rule
+# Mirrors AnswerMatcher.coreName (2026-12-04): a canonical with a
+# generic leading word ("Mount", "The") or trailing descriptor
+# ("National Park", "Desert", "Falls", "Ocean", "Sea", "Bridge",
+# "Tea", "Berry", "National Monument") also matches its stripped
+# core, guarded: core >= 4 chars, a core shared by two entries is
+# poisoned (refused), the descriptor alone never matches. "Mt"
+# typed for "Mount" expands before matching.
+
+LEADING_DESCRIPTORS = ["mount", "the"]
+TRAILING_DESCRIPTORS = ["national park", "national monument", "desert",
+                        "falls", "ocean", "sea", "bridge", "tea", "berry"]
+
+
+def core_name(normalized):
+    core = normalized
+    for d in LEADING_DESCRIPTORS:
+        if core.startswith(d + " "):
+            core = core[len(d) + 1:]
+            break
+    for d in TRAILING_DESCRIPTORS:
+        if core.endswith(" " + d):
+            core = core[: -(len(d) + 1)]
+            break
+    if core == normalized or len(core) < 4:
+        return None
+    return core
+
+
+def typed_forms(target):
+    forms = [target]
+    if target.startswith("mt "):
+        forms.append("mount " + target[3:])
+    return forms
+
 def match_a(typed, bank):
-    """AnswerMatcher mirror: exact/alias, then guarded fuzzy."""
+    """AnswerMatcher mirror: exact/alias, core-name, guarded fuzzy."""
     target = normalize(typed)
     if not target:
         return None
-    for e in bank:
-        if normalize(e["answer"]) == target:
-            return e
-        if any(normalize(al) == target for al in e["aliases"]):
-            return e
+    forms = typed_forms(target)
+    canonicals = [normalize(e["answer"]) for e in bank]
+    cores = [core_name(c) for c in canonicals]
+    counts = Counter(c for c in cores if c)
+
+    def live(i):
+        return cores[i] if cores[i] and counts[cores[i]] == 1 else None
+
+    for form in forms:
+        for i, e in enumerate(bank):
+            if canonicals[i] == form:
+                return e
+            if any(normalize(al) == form for al in e["aliases"]):
+                return e
+    hits = []
+    for i, e in enumerate(bank):
+        ec = live(i)
+        hit = False
+        for form in forms:
+            if ec and form == ec:
+                hit = True
+            tc = core_name(form)
+            if tc:
+                if tc == canonicals[i]:
+                    hit = True
+                if ec and tc == ec:
+                    hit = True
+        if hit:
+            hits.append(e)
+    if len(hits) == 1:
+        return hits[0]
+    if len(hits) > 1:
+        return None
     if len(target) <= 3:
         return None
     found = None
-    for e in bank:
-        for form in [e["answer"]] + e["aliases"]:
+    for i, e in enumerate(bank):
+        eforms = [e["answer"]] + e["aliases"]
+        if live(i):
+            eforms.append(live(i))
+        for form in eforms:
             cand = normalize(form)
             if not cand or cand[0] != target[0]:
                 continue
@@ -131,32 +201,65 @@ def match_a(typed, bank):
 
 
 class MatcherB:
-    """Independent matcher: form dictionary + full-matrix distance."""
+    """Independent matcher: form dictionaries + full-matrix distance."""
 
     def __init__(self, bank):
         self.bank = bank
         self.forms = {}
+        self.canonicals = {}
         for e in bank:
+            self.canonicals.setdefault(normalize(e["answer"]), e)
             for form in [e["answer"]] + e["aliases"]:
                 self.forms.setdefault(normalize(form), e)
+        # Core names via a claims table: a core claimed by two
+        # entries is poisoned and kept out of every form set.
+        claimed = {}
+        for e in bank:
+            c = core_name(normalize(e["answer"]))
+            if c:
+                claimed.setdefault(c, []).append(e)
+        self.cores = {c: es[0] for c, es in claimed.items() if len(es) == 1}
+        # Fuzzy forms map a form to the SET of entries claiming it
+        # (exact forms and live cores alike), so a one-edit hit on
+        # two entries is refused exactly as Engine A refuses it.
+        self.fuzzy_forms = {}
+        for form, e in self.forms.items():
+            self.fuzzy_forms.setdefault(form, set()).add(e["answer"])
+        for c, e in self.cores.items():
+            self.fuzzy_forms.setdefault(c, set()).add(e["answer"])
 
     def match(self, typed):
         target = normalize(typed)
         if not target:
             return None
-        if target in self.forms:
-            return self.forms[target]
+        forms = typed_forms(target)
+        for form in forms:
+            if form in self.forms:
+                return self.forms[form]
+        hits = set()
+        for form in forms:
+            if form in self.cores:
+                hits.add(self.cores[form]["answer"])
+            tc = core_name(form)
+            if tc:
+                if tc in self.canonicals:
+                    hits.add(self.canonicals[tc]["answer"])
+                if tc in self.cores:
+                    hits.add(self.cores[tc]["answer"])
+        if len(hits) == 1:
+            return next(e for e in self.bank if e["answer"] in hits)
+        if len(hits) > 1:
+            return None
         if len(target) <= 3:
             return None
         hits = set()
-        for form, e in self.forms.items():
+        for form, answers in self.fuzzy_forms.items():
             if form and form[0] == target[0] \
                     and levenshtein_matrix(target, form) == 1:
-                hits.add(e["answer"])
+                hits |= answers
         if len(hits) != 1:
             return None
         return next(e for e in self.bank if e["answer"] in hits)
-
 
 # ---------------------------------------------------------------- engines
 
@@ -303,6 +406,30 @@ def main():
         print(f"  FAIL  {kind}  {detail}")
         print(f"RESULT: FAIL — at case {cases}")
         sys.exit(1)
+
+    # Matcher fixtures (2026-12-04): the shared AnswerMatcher
+    # gained the core-name rule for Rare Six; these pin its effect
+    # (and non-effect) on Draft Five's banks against BOTH engines.
+    # Expected is (canonical, tier) or None.
+    by_category = dict(banks)
+
+    def fixture(category, typed, expected):
+        bank = by_category[category]
+        for label, got in (("A", match_a(typed, bank)),
+                           ("B", MatcherB(bank).match(typed))):
+            got_key = None if got is None else (got["answer"], got["tier"])
+            if got_key != expected:
+                fail("matcher fixture",
+                     f"engine {label}: {category} typed={typed!r} "
+                     f"got={got_key} want={expected}")
+        counts["matcher fixtures verified"] += 1
+
+    fixture("Board games", "game of life", ("The Game of Life", 25))
+    fixture("Board games", "the game of life", ("The Game of Life", 25))
+    fixture("Drinks", "bubble", ("Bubble Tea", 60))
+    fixture("Drinks", "iced", ("Iced Tea", 40))
+    fixture("Countries in Europe", "national park", None)
+    fixture("Things that fly", "plane", ("Plane", 10))
 
     while cases < CASES:
         name, bank = banks[draft_no % len(banks)]
