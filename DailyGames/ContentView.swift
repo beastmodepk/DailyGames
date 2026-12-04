@@ -52,7 +52,8 @@ import AuthenticationServices
 /// Dot Matrix list menu, 2026-12-03): the classic tab pill, the
 /// CoD wheel strip and the arc fan are all retired. The only
 /// navigation is the flush bottom bar under the TabView (see
-/// menuBar): current game LEFT, red MENU pill RIGHT; tapping
+/// menuBar): HOME button LEFT, the current game's name
+/// CENTRED, red MENU pill RIGHT; tapping
 /// MENU slides a bottom-sheet LIST up over a scrim — enabled
 /// games in 1–7 order + Account, icon + mono name per row, no
 /// numbering — and a row tap writes selectedTab and closes it.
@@ -299,7 +300,8 @@ struct ContentView: View {
     @State private var windowTopInset: CGFloat = 0
     @State private var windowBottomInset: CGFloat = 0
     /// The menu sheet: closed by default (the bar under the
-    /// TabView carries only the current game + the MENU pill);
+    /// TabView carries the HOME button, the centred current
+    /// game's name and the MENU pill);
     /// true while the bottom-sheet list is up. There is
     /// deliberately NO other nav state — no strip offset, no
     /// centred slot: selection is only ever `selectedTab`,
@@ -622,10 +624,16 @@ struct ContentView: View {
     /// (the home-indicator zone), exactly like a system tab bar.
     /// It is STILL a layout participant under the TabView, never
     /// an overlay, so game content (keyboards included) always
-    /// ends above it by construction. LEFT = the current game
-    /// (icon + mono name); RIGHT = the red MENU pill. There is
-    /// no next-game chip (removed at the user's order) and no
-    /// centre orb (the fan it opened is gone with it).
+    /// ends above it by construction. Three zones (the user's
+    /// order, 2026-12-04): LEFT = a HOME button (house icon +
+    /// HOME in the bar's mono) that writes selectedTab = .home
+    /// — on the Home screen itself it is a harmless no-op;
+    /// CENTRE = the current screen's mono name, centred in the
+    /// bar by an overlay so neither side's width can push it
+    /// off-centre (on Home it reads HOME); RIGHT = the red
+    /// MENU pill, unchanged. There is no next-game chip
+    /// (removed at the user's order) and no centre orb (the
+    /// fan it opened is gone with it).
     ///
     /// The bar's footprint above the safe area is fixed: 10pt
     /// top padding + a 38pt row = 48 — Seven Skies' hand-placed
@@ -634,31 +642,49 @@ struct ContentView: View {
     private func menuBar(safeBottom: CGFloat) -> some View {
         VStack(spacing: 0) {
             DottedRule()
-            HStack(spacing: 8) {
-                HStack(spacing: 7) {
-                    Image(systemName: selectedTab.icon)
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(selectedTab.monoTitle)
-                        .font(AppTheme.mono(12.5, weight: .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-                .foregroundStyle(Color.white)
-                .accessibilityLabel("Current game: \(selectedTab.title)")
-
-                Spacer(minLength: 0)
-
-                Button { openMenu() } label: {
-                    Text("MENU")
-                        .font(AppTheme.mono(12.5, weight: .bold))
-                        .tracking(2)
+            ZStack {
+                HStack(spacing: 8) {
+                    Button { selectedTab = .home } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: Tab.home.icon)
+                                .font(.system(size: 14, weight: .semibold))
+                            Text("HOME")
+                                .font(AppTheme.mono(12.5, weight: .bold))
+                                .lineLimit(1)
+                        }
                         .foregroundStyle(Color.white)
-                        .padding(.horizontal, 20)
-                        .frame(height: 38)
-                        .background(AppTheme.red, in: Capsule())
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Home")
+
+                    Spacer(minLength: 0)
+
+                    Button { openMenu() } label: {
+                        Text("MENU")
+                            .font(AppTheme.mono(12.5, weight: .bold))
+                            .tracking(2)
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 20)
+                            .frame(height: 38)
+                            .background(AppTheme.red, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Menu")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Menu")
+
+                // The current screen's name, CENTRED in the bar:
+                // a ZStack sibling of the button row, so it sits
+                // on the bar's true centre whatever the HOME
+                // button's and the MENU pill's widths are. It
+                // never takes touches.
+                Text(selectedTab.monoTitle)
+                    .font(AppTheme.mono(12.5, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .foregroundStyle(Color.white)
+                    .allowsHitTesting(false)
+                    .accessibilityLabel("Current game: \(selectedTab.title)")
             }
             .frame(height: 38)
             .padding(.horizontal, 14)
