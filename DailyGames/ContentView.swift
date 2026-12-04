@@ -322,9 +322,11 @@ struct ContentView: View {
 
     /// Every game tab in universe order (word games, then
     /// arcade). The MENU sheet renders the two groups under
-    /// their universe headings; Home and Account are NOT menu
-    /// items (the user's order, 2026-12-04: the menu shows just
-    /// the two universes — Account lives on Home and the hubs).
+    /// their universe headings, with a HOME row above them and
+    /// an ACCOUNT row below (the user's reversal, 2026-12-04:
+    /// the menu must carry a way home and to Account after all —
+    /// his live instruction supersedes the morning's
+    /// universes-only order).
     private var navItems: [Tab] { wordMenuItems + arcadeMenuItems }
 
     /// Maps a tab to its optional game, for the selection guard.
@@ -692,15 +694,20 @@ struct ContentView: View {
 
     /// The open menu (Dot Matrix chrome, Universes revision
     /// 2026-12-04): a BOTTOM SHEET that slides UP over a dimming
-    /// scrim — a plain LIST grouped by UNIVERSE: WORD GAMES //
-    /// (enabled word games in the canonical 1–7 order), then
-    /// ARCADE // (enabled arcade games). Each row is the game's
-    /// icon + mono name ONLY — no numbering, no "1/7" tags, no
-    /// extra labels. There is NO Home row and NO Account row
-    /// (the user's order: just the two universes). The current
-    /// game is highlighted in the one red. A row tap writes
-    /// selectedTab and closes; a scrim tap closes with no
-    /// change; any selection change closes an open sheet.
+    /// scrim — a plain LIST: a GO TO // group at the TOP with
+    /// the HOME row, then the two UNIVERSE groups — WORD GAMES
+    /// // (enabled word games in the canonical 1–7 order), then
+    /// ARCADE // (enabled arcade games) — and a GO TO // group
+    /// at the BOTTOM with the ACCOUNT row. Each row is the
+    /// game's icon + mono name ONLY — no numbering, no "1/7"
+    /// tags, no extra labels. (Home + Account in the menu are
+    /// the user's reversal of the same day: the morning's
+    /// universes-only sheet left no way home or to Account from
+    /// the menu, and his live instruction — "add that" — wins.)
+    /// The current screen is highlighted in the one red. A row
+    /// tap writes selectedTab and closes; a scrim tap closes
+    /// with no change; any selection change closes an open
+    /// sheet.
     private func menuSheetOverlay(safeBottom: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
             if menuOpen {
@@ -709,14 +716,19 @@ struct ContentView: View {
                     .transition(.opacity)
                     .onTapGesture { closeMenu() }
 
-                // UNIVERSES menu (the user's order, 2026-12-04):
-                // the sheet shows JUST the two universes — the
-                // word games under WORD GAMES //, the arcade
-                // games under ARCADE //. No "go to home" row, no
-                // Account row. (Account is reached from Home and
-                // the hubs.)
+                // Menu layout (the user's order, 2026-12-04 —
+                // the reversal): GO TO // HOME on top, the word
+                // games under WORD GAMES //, the arcade games
+                // under ARCADE //, GO TO // ACCOUNT at the
+                // bottom. Home and Account are single rows, not
+                // game lists — they reuse the one row face.
                 VStack(alignment: .leading, spacing: 0) {
                     DottedRule()
+                    MicroLabel(text: "Go To //")
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                        .padding(.bottom, 6)
+                    menuNavRow(.home)
                     MicroLabel(text: "Word Games //")
                         .padding(.horizontal, 14)
                         .padding(.top, 10)
@@ -747,6 +759,11 @@ struct ContentView: View {
                             .accessibilityLabel(tab.title)
                         }
                     }
+                    MicroLabel(text: "Go To //")
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                        .padding(.bottom, 6)
+                    menuNavRow(.account)
                 }
                 .padding(.top, 6)
                 .padding(.bottom, safeBottom + 8)
@@ -755,6 +772,21 @@ struct ContentView: View {
             }
         }
         .allowsHitTesting(menuOpen)
+    }
+
+    /// A GO TO row (Home at the sheet's top, Account at its
+    /// bottom): the same button + row face as a game row, for a
+    /// fixed destination tab. A tap writes selectedTab and
+    /// closes, exactly like a game row.
+    private func menuNavRow(_ tab: Tab) -> some View {
+        Button {
+            selectedTab = tab
+            closeMenu()
+        } label: {
+            menuRowFace(tab: tab)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
     }
 
     /// One menu row's face: icon + mono name, nothing else.
@@ -1500,36 +1532,6 @@ private func universeGameDone(_ tab: ContentView.Tab, on date: Date) -> Bool {
     }
 }
 
-/// The small ACCOUNT entry carried by Home and both hubs (the
-/// judgment call of the Universes build): the MENU sheet shows
-/// just the two universes at the user's order, so Account —
-/// which must stay reachable — lives here instead.
-private struct AccountEntryRow: View {
-    let go: (ContentView.Tab) -> Void
-
-    var body: some View {
-        Button { go(.account) } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "person.circle")
-                    .font(.system(size: 15, weight: .semibold))
-                Text("ACCOUNT")
-                    .font(AppTheme.mono(12, weight: .bold))
-                    .tracking(2)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(AppTheme.dimText)
-            }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .sleekSurface(cornerRadius: 14)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Account")
-    }
-}
-
 /// The universe switcher pill (hub chrome): a segmented
 /// WORD GAMES | ARCADE control — the current universe filled
 /// in the one red, the other quiet; tapping it jumps universes.
@@ -1650,7 +1652,6 @@ struct HomeView: View {
             arcadeDoor
 
             Spacer(minLength: 12)
-            AccountEntryRow(go: go)
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1785,7 +1786,6 @@ struct WordGamesHubView: View {
                 .padding(.bottom, 9)
             }
             Spacer(minLength: 12)
-            AccountEntryRow(go: go)
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1837,7 +1837,6 @@ struct ArcadeHubView: View {
             }
 
             Spacer(minLength: 12)
-            AccountEntryRow(go: go)
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

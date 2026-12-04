@@ -1158,11 +1158,12 @@ check("Reminders merge: enabling a game primes permission (Profile toggle path),
 # A row tap writes the same selectedTab a tab tap used to
 # write; deep links resolve through handleDeepLink as before.
 nav_block = content_src.split("private var navItems")[1].split("private func optionalGame")[0]
-check("Menu (Universes, 2026-12-04): navigation is grouped — wordMenuItems (enabled word games, 1-7 order) + arcadeMenuItems (enabled arcade games); NO Account item exists in navigation any more (Account is a tab reached from Home/hubs); TabView kept with its selection binding",
+check("Menu (Universes, 2026-12-04 + the same-day reversal): navigation is grouped — wordMenuItems (enabled word games, 1-7 order) + arcadeMenuItems (enabled arcade games); Home and Account are MENU destinations again (menuNavRow(.home) / menuNavRow(.account) — the user's live order supersedes the morning's universes-only sheet); TabView kept with its selection binding",
       "private var wordMenuItems" in content_src
       and "private var arcadeMenuItems" in content_src
-      and "items.append(.account)" not in content_src
       and "private var navItems: [Tab] { wordMenuItems + arcadeMenuItems }" in content_src
+      and "menuNavRow(.home)" in content_src
+      and "menuNavRow(.account)" in content_src
       and "TabView(selection: $selectedTab)" in content_src,
       "")
 check("Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scroll/wheel state, no fan geometry or fan views anywhere; the tab bar is hidden on every tab's root content (x13 tabs since Universes — Home, 2 hubs, 9 games, Account — the per-tab rule from the double-menu regression)",
@@ -1191,8 +1192,15 @@ check("Menu bar: FLUSH at the screen's bottom — the bar reports its real globa
       and ".padding(.bottom, safeBottom)" in content_src
       and "static func reportMenuBar(maxY: CGFloat)" in content_src,
       "")
-check("Menu sheet (Universes, 2026-12-04): rows are the two UNIVERSE groups ONLY — wordMenuItems under WORD GAMES //, arcadeMenuItems under ARCADE //; NO Home row, NO Account row; each row icon + mono name ONLY; the current game is highlighted; a row tap writes selectedTab and closes; a scrim tap closes with no change; any selection change closes an open sheet",
+_sheet = content_src.split("private func menuSheetOverlay")[1].split("private func menuRowFace")[0]
+_sheet_order = [_sheet.index("menuNavRow(.home)"),
+                _sheet.index('MicroLabel(text: "Word Games //")'),
+                _sheet.index('MicroLabel(text: "Arcade //")'),
+                _sheet.index("menuNavRow(.account)")]
+check("Menu sheet (Universes, 2026-12-04 + the same-day reversal): GO TO // HOME row at the TOP, then the two UNIVERSE groups — wordMenuItems under WORD GAMES //, arcadeMenuItems under ARCADE // — then GO TO // ACCOUNT row at the BOTTOM (the user's live order: the menu must carry a way home and to Account); each row icon + mono name ONLY; the current screen is highlighted; a row tap writes selectedTab and closes; a scrim tap closes with no change; any selection change closes an open sheet",
       "private func menuSheetOverlay(safeBottom:" in content_src
+      and _sheet.count('MicroLabel(text: "Go To //")') == 2
+      and _sheet_order == sorted(_sheet_order)
       and "ForEach(wordMenuItems, id: \\.self)" in content_src
       and "ForEach(arcadeMenuItems, id: \\.self)" in content_src
       and 'MicroLabel(text: "Word Games //")' in content_src
@@ -1589,14 +1597,15 @@ check("Dot Matrix skies SCENE (upgrade, 2026-12-03): dotted starfield + horizon 
 # "Daily Word" and Group Four -> "In Common" (DISPLAY names
 # only — every internal id / raw value is pinned stable by the
 # checks above and by NewGamesTests); Seven Skies stays full
-# screen (pinned above); the menu shows just the two universes
-# (pinned above); two NEW Arcade games join with their own
+# screen (pinned above); the menu groups the two universes
+# with HOME on top and ACCOUNT at the bottom (pinned above —
+# the same-day reversal); two NEW Arcade games join with their own
 # files, beds and wiring; the shell surfaces take the SLEEK
 # finish (filled panels + hairlines, dotted as accent only).
 runner_src = open(os.path.join(ROOT, "DailyGames", "RooftopRunnerGame.swift")).read()
 tower_src = open(os.path.join(ROOT, "DailyGames", "StackTowerGame.swift")).read()
 newtests_src = open(os.path.join(ROOT, "DailyGamesTests", "NewGamesTests.swift")).read()
-check("Universes: Home is the ROOT tab (selectedTab defaults to .home) with the two universe doors + live status tags, and both hubs exist with the universe switcher; Account is reachable from Home and both hubs (AccountEntryRow) since the menu carries no Account row",
+check("Universes: Home is the ROOT tab (selectedTab defaults to .home) with the two universe doors + live status tags, and both hubs exist with the universe switcher; Account and Home are reached from the MENU (GO TO rows — the same-day reversal), so Home and the hubs carry NO Account entry row any more (AccountEntryRow is gone)",
       "@State private var selectedTab: Tab = .home" in content_src
       and "struct HomeView: View" in content_src
       and "struct WordGamesHubView: View" in content_src
@@ -1604,8 +1613,9 @@ check("Universes: Home is the ROOT tab (selectedTab defaults to .home) with the 
       and "struct UniverseSwitcher: View" in content_src
       and "PICK YOUR UNIVERSE" in content_src
       and "DONE TODAY" in content_src
-      and "struct AccountEntryRow: View" in content_src
-      and content_src.count("AccountEntryRow(go: go)") == 3,
+      and "AccountEntryRow" not in content_src
+      and "menuNavRow(.account)" in content_src
+      and "menuNavRow(.home)" in content_src,
       "")
 check("Universes renames (display only): Daily Word / In Common in the tab titles, mono names, tab items, hub rows and lock screens; the internal ids (wordTrio / groupFour raw values, PlayedGame + OptionalGame + widget ids) are UNCHANGED",
       'case .wordTrio: return "Daily Word"' in content_src
