@@ -1,7 +1,8 @@
 # Daily Games — TestFlight publishing
 
-The app is **Daily Games** — seven daily games (Word Trio, Group Four,
-Draft Five, Rare Six, Seven Skies, Odd One, Twin Two), a date pager for
+The app is **Daily Games** — seven games in two universes: Word Games
+(Daily Word, In Common, Draft Five, Rare Six) and Arcade (Seven Skies,
+Rooftop Runner, Stack Tower), a date pager for
 past days, a home-screen widget, and optional Sign in with Apple for
 per-account history. Since the identity round (2026-12-04) the project,
 scheme, targets and bundle IDs all carry the Daily Games name:

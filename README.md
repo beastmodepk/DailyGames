@@ -232,9 +232,7 @@ Playing never requires an account — signed-out play is stored as "guest".
   refusals), `stress_draft_five.py` (Draft Five drafts),
   `stress_seven_skies.py` (Seven Skies seeded skies + scoring sims),
   `stress_rare_six.py` (Rare Six prompt plays through the real
-  matcher, incl. timer expiries), `stress_odd_one.py` (Odd One
-  picks — rotation, Muse word-order parity, exactly-one-impostor
-  audit, 100/0 scoring), `stress_twin_two.py` (Twin Two answer
+  matcher, incl. timer expiries), `stress_twin_two.py` (Twin Two answer
   attempts — pair scoring, duplicate/ambiguous/unknown refusals,
   prompt parity with Rare Six).
   `--full` runs the structural checks and all seven beds back to back
