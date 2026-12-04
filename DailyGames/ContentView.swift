@@ -1280,6 +1280,7 @@ struct OnboardingView: View {
         .background { AppBackdrop() }
         // Same dark design as the app it leads into (revamp).
         .preferredColorScheme(.dark)
+        .appleSignInFailureAlert(auth: auth)
     }
 
     // MARK: Chrome
@@ -1418,21 +1419,17 @@ struct OnboardingView: View {
         }
     }
 
-    /// The existing live Apple flow (same credential handling as
-    /// the Account tab): success signs in and finishes the flow
-    /// (Home's setup mode is next); failure or cancellation stays
-    /// on this screen, where the skip path remains available.
+    /// The existing live Apple flow, through the ONE shared
+    /// handler on AuthManager (the same path as the Account
+    /// tab): success signs in and finishes the flow (Home's
+    /// setup mode is next); a real failure is recorded there
+    /// and surfaces as the alert attached in the body; a user
+    /// cancellation stays silent and the flow stays on this
+    /// screen, where the skip path remains available.
     private func handleApple(_ result: Result<ASAuthorization, Error>) {
-        guard case .success(let authorization) = result,
-              let credential = authorization.credential as? ASAuthorizationAppleIDCredential
-        else { return }
-        var appleName: String?
-        if let fullName = credential.fullName {
-            let formatted = PersonNameComponentsFormatter().string(from: fullName)
-            if !formatted.isEmpty { appleName = formatted }
+        if auth.handleAppleSignInResult(result) {
+            finish()
         }
-        auth.signInWithApple(userId: credential.user, name: appleName, email: credential.email)
-        finish()
     }
 
     // MARK: Finish

@@ -236,3 +236,27 @@ struct AppBackdrop: View {
             .ignoresSafeArea()
     }
 }
+
+// MARK: - Sign in with Apple failure alert (shared)
+
+extension View {
+    /// The ONE alert for a failed Sign in with Apple, attached
+    /// by both entry points (Account page + onboarding) and
+    /// driven by the shared AuthManager state: the title, then
+    /// the error's own description and numeric code in the
+    /// app's mono type. A user cancellation never reaches it —
+    /// AuthManager records nothing for a cancel. Dismissing
+    /// clears the recorded failure, so it presents exactly once.
+    func appleSignInFailureAlert(auth: AuthManager) -> some View {
+        alert("Sign in with Apple failed",
+              isPresented: Binding(
+                get: { auth.lastAppleSignInFailure != nil },
+                set: { if !$0 { auth.clearAppleSignInFailure() } }),
+              presenting: auth.lastAppleSignInFailure) {
+            Button("OK", role: .cancel) { auth.clearAppleSignInFailure() }
+        } message: { failure in
+            Text("\(failure.message) (code \(failure.code))")
+                .font(AppTheme.mono(13))
+        }
+    }
+}

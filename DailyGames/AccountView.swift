@@ -45,6 +45,7 @@ struct AccountView: View {
                 refreshHistory()
                 refreshPremium()
             }
+            .appleSignInFailureAlert(auth: auth)
         }
     }
 
@@ -342,17 +343,15 @@ struct AccountView: View {
         ReminderScheduler.sync()
     }
 
+    /// Sign-in results run through the ONE shared handler on
+    /// AuthManager: success signs in (and the history re-reads
+    /// under the new account); a real failure is recorded
+    /// there and surfaces as the alert attached in the body;
+    /// a user cancellation stays silent.
     private func handleApple(_ result: Result<ASAuthorization, Error>) {
-        guard case .success(let authorization) = result,
-              let credential = authorization.credential as? ASAuthorizationAppleIDCredential
-        else { return }
-        var name: String?
-        if let fullName = credential.fullName {
-            let formatted = PersonNameComponentsFormatter().string(from: fullName)
-            if !formatted.isEmpty { name = formatted }
+        if auth.handleAppleSignInResult(result) {
+            refreshHistory()
         }
-        auth.signInWithApple(userId: credential.user, name: name, email: credential.email)
-        refreshHistory()
     }
 }
 
