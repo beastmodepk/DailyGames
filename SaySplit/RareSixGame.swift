@@ -304,7 +304,8 @@ struct RareSixView: View {
                 // playContent is NOT wrapped in a ScrollView at
                 // this level: the prompt stage is a fixed column
                 // (prompt card / resolved rows with an explicit
-                // greedy height / pinned custom-keyboard entry —
+                // capped height / spacer-pinned custom-keyboard
+                // entry —
                 // see promptStage), and the reveal/results keep
                 // their own ScrollViews. No system TextField exists
                 // anywhere in this game (2026-12-02 custom-keyboard
@@ -348,7 +349,9 @@ struct RareSixView: View {
         // full height and pins its content to the TOP, so the
         // shared pager lands at the identical position in every
         // game and the stage's flexible elements (here, the
-        // stretching keyboard) absorb all the slack at the bottom.
+        // pinning spacer above the entry section — the unified
+        // keyboard itself is a fixed 279pt and never stretches)
+        // absorb all the slack at the bottom.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         // Same stale-warning rule as Draft Five: a refusal belongs
@@ -396,29 +399,38 @@ struct RareSixView: View {
     /// is what left the title and pager over a black void in the
     /// earlier builds.
     ///
-    /// Height budget (fix: the dead band, 2026-12-02): the
-    /// resolved strip used to claim ALL the slack with a greedy
-    /// maxHeight frame while the keyboard kept its natural
-    /// height — on a fresh stage the strip was empty and
-    /// invisible, the column centred itself, and a band of dead
-    /// black sat between the SPACE row and the nav in the user's
-    /// screenshot. Now the strip takes only its content's height
-    /// (zero on the first prompt) and the KEYBOARD takes the
-    /// slack: the shared keyboard runs in flexible-height mode
-    /// and stretches to fill everything down to the nav.
+    /// Height budget (fix: the dead band, 2026-12-02; pinned
+    /// 2026-12-04): the resolved strip used to claim ALL the
+    /// slack with a greedy maxHeight frame — on a fresh stage
+    /// the strip was empty and invisible, the column centred
+    /// itself, and a band of dead black sat between the SPACE
+    /// row and the nav in the user's screenshot. The strip now
+    /// takes only its content's height (zero on the first
+    /// prompt). The unified keyboard does NOT stretch — it is a
+    /// FIXED 279pt in every game (2026-12-03 unification) — so
+    /// the slack is absorbed by a SPACER between the strip and
+    /// the entry section, inside a column framed to the stage's
+    /// full height: the entry is pinned to the stage's bottom,
+    /// exactly as Draft Five's and Twin Two's spacers pin
+    /// theirs. (The 2026-12-02 version of this fix claimed the
+    /// keyboard flexed to fill the gap; that was true of the
+    /// pre-unification keyboard and false ever since, which is
+    /// how the band came back BELOW the keyboard in the user's
+    /// 2026-12-04 screenshot — the column sized to its content
+    /// and the leftover fell under the entry. See promptStage.)
     ///
     /// Keyboard NEVER clipped (user screenshot, 2026-12-02,
     /// Build 411): with the prompt card + three resolved rows +
     /// display bar all up, the fixed-height strip (180) plus the
     /// card ate the stage and the keyboard — which never shrinks
-    /// below its natural 231 — overflowed past the stage's
+    /// below its unified 279 — overflowed past the stage's
     /// bottom edge, its third row disappearing under the MENU
     /// zone. The stage now MEASURES itself and the prompt card,
     /// and the strip is sized from what remains AFTER the entry
-    /// section's full minimum is reserved: the strip is the only
-    /// flexible element, it gives way first (down to zero, its
-    /// rows scrolling internally), and the keyboard is whole at
-    /// all times.
+    /// section's full minimum is reserved: the strip gives way
+    /// first (down to zero, its rows scrolling internally), the
+    /// pinning spacer collapses to zero alongside it, and the
+    /// keyboard is whole at all times.
     private var promptStage: some View {
         let idx = min(dayState.currentIndex, prompts.count - 1)
         return GeometryReader { geo in
@@ -435,9 +447,38 @@ struct RareSixView: View {
                 }
                 .frame(height: resolvedListHeight(upTo: idx, stageHeight: geo.size.height))
 
+                // The pin (fix: the dead band BELOW the keyboard,
+                // user screenshot 2026-12-04): this spacer — the
+                // same pattern Draft Five and Twin Two use in
+                // their full-height columns — absorbs ALL the
+                // stage's leftover height HERE, between the
+                // resolved strip and the entry, so the entry
+                // section (display bar + fixed 279pt keyboard)
+                // sits at the very bottom of the stage. Without
+                // it the column above sized to its content and
+                // every leftover point fell BELOW the entry,
+                // leaving a dead black band under the SPACE row
+                // (a measured ~120pt between the SPACE row and
+                // the MENU bar's rule in the screenshot). The
+                // spacer takes only leftover: resolvedListHeight
+                // has already reserved the entry's full height
+                // before sizing the strip, so when the stage is
+                // tight the spacer collapses to zero and the
+                // strip gives way — the keyboard is never
+                // clipped and never floats.
+                Spacer(minLength: 0)
+
                 entrySection
             }
+            // Padding FIRST, then the full-stage frame: the
+            // frame makes the (padded) column exactly the
+            // stage's height, so the spacer above gets real
+            // leftover to absorb and the entry's bottom lands
+            // 8pt above the stage's bottom edge. (Frame-then-
+            // padding would stack the 16pt of padding ON TOP of
+            // the stage height and push the keyboard 8pt low.)
             .padding(.vertical, 8)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
         .onPreferenceChange(RareSixPromptCardHeightKey.self) { height in
             if height > 0 { promptCardHeight = height }
@@ -448,18 +489,23 @@ struct RareSixView: View {
     /// (~60pt per resolved row, capped at three rows — beyond
     /// that it scrolls), AND no more than the stage leaves after
     /// the fixed budget is paid: the stage's vertical padding
-    /// (16), the two 12pt column spacings (24), the measured
+    /// (16), the THREE 12pt column spacings (36 — card→strip,
+    /// strip→spacer, spacer→entry; the pinning spacer is a
+    /// column element since the 2026-12-04 bottom fix, and its
+    /// two spacings are part of the fixed budget so the
+    /// reservation stays exact), the measured
     /// prompt card, and the entry section at its minimum —
     /// message slot 20 + gaps 8 + 6 + display bar 52 + the
     /// keyboard's UNIFIED height 279 (3 letter rows × 68 + the
     /// 7pt gaps + the 54 SPACE row; the unified keyboard is a
     /// fixed size, so the reservation is exact). The
-    /// strip shrinks to zero before the keyboard loses a point.
+    /// strip shrinks to zero before the keyboard loses a point,
+    /// and the spacer shrinks to zero before the strip does.
     private func resolvedListHeight(upTo idx: Int, stageHeight: CGFloat) -> CGFloat {
         let rows = dayState.results.prefix(idx).compactMap { $0 }.count
         let content = min(CGFloat(rows) * 60, 180)
         let entryReserve: CGFloat = 20 + 8 + 6 + 52 + 279
-        let available = stageHeight - 16 - 24 - promptCardHeight - entryReserve
+        let available = stageHeight - 16 - 36 - promptCardHeight - entryReserve
         return min(content, max(0, available))
     }
 

@@ -1730,4 +1730,65 @@ final class SaySplitTests: XCTestCase {
             }
         }
     }
+
+    /// RARE SIX KEYBOARD PINNED TO THE BOTTOM (user screenshot,
+    /// 2026-12-04): the unified test above only asserts the
+    /// keyboard does not reach INTO the nav zone — a keyboard
+    /// floating far ABOVE it passed, and did: Rare Six's stage
+    /// column sized to its content (no spacer, no full-height
+    /// frame), so all leftover stage height fell BELOW the
+    /// entry and the SPACE row hung a measured ~120pt above the
+    /// MENU bar's rule on the user's phone. This test asserts
+    /// the other side: the keyboard's bottom must be CLOSE to
+    /// the nav zone, not merely above it.
+    ///
+    /// Calibration (the replica's known constants, nothing
+    /// guessed): with the spacer pinning the entry to the
+    /// stage's bottom, the only points allowed between the
+    /// keyboard's bottom edge and the nav zone's top are the
+    /// scaffold's bottom chrome padding (the replica passes
+    /// bottom = safe-area bottom + 10 — the safe-area part is
+    /// real padding here because the replica's TabView does not
+    /// extend into the window's bottom safe area the way the
+    /// flush scaffold's bar zone does) plus promptStage's 8pt
+    /// bottom padding. Expected gap = safeBottom + 10 + 8.
+    /// The tolerance adds 12pt of slack on top of that — and
+    /// the OLD code fails by a wide margin: on a tall phone its
+    /// gap was the expected gap PLUS the stage's whole leftover
+    /// (stage height minus the fixed content, ~60–100pt on the
+    /// fresh first prompt this host shows — the strip is empty
+    /// and the spacer that now absorbs the difference did not
+    /// exist), i.e. ~120pt on device against a limit of
+    /// safeBottom + 30 here.
+    func testLayoutRareSixKeyboardPinnedToBottom() {
+        let restore = borrowLayoutAccount()
+        defer { restore() }
+        LayoutMetrics.reset()
+        let today = GameCalendar.today
+        guard let window = hostForLayout({ top, bottom in
+            VStack(spacing: 0) {
+                TabView {
+                    RareSixView(selectedDate: .constant(today))
+                        .gameTabChrome(top: top + ChromeInsets.topGap, bottom: bottom + 10)
+                        .toolbar(.hidden, for: .tabBar)
+                }
+                Color.clear.frame(height: 48 + bottom)
+            }
+        }) else { XCTFail("no window scene to host in"); return }
+        XCTAssertGreaterThan(LayoutMetrics.keyboardSamples, 0,
+                             "Rare Six: the keyboard never reported its frame")
+        guard let frame = LayoutMetrics.keyboardFrame else {
+            XCTFail("Rare Six: no keyboard frame reported")
+            return
+        }
+        XCTAssertEqual(frame.height, 279, accuracy: 1,
+                       "Rare Six: keyboard height \(frame.height) is not the unified 279 (218 + 7 + 54 space row)")
+        let safeBottom = window.safeAreaInsets.bottom
+        let navZoneTop = window.frame.height - (48 + safeBottom)
+        let gap = navZoneTop - frame.maxY
+        XCTAssertGreaterThanOrEqual(gap, -1,
+            "Rare Six: keyboard bottom \(frame.maxY) reaches into the nav zone (top \(navZoneTop))")
+        XCTAssertLessThanOrEqual(gap, safeBottom + 30,
+            "Rare Six: keyboard bottom floats \(gap)pt above the nav zone — expected at most safeBottom (\(safeBottom)) + 10 chrome + 8 stage padding + 12 slack; the keyboard must sit at the very bottom, with no dead band under the SPACE row")
+    }
 }
