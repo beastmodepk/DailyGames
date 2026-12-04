@@ -25,19 +25,28 @@ import SwiftUI
 /// enum's case order IS the Account games list order (with the
 /// always-on Word Trio slotted at 3 by AccountView), so the
 /// cases are declared 1, 2, 4, 5, 6, 7 here.
+///
+/// UNIVERSES (2026-12-04): Rooftop Runner and Stack Tower join
+/// as ARCADE games (Seven Skies' universe) — appended after the
+/// word games' 1-7 so every existing case keeps its position.
+/// DISPLAY RENAMES the same day (ids/raw values unchanged, so
+/// saved data survives): Word Trio shows as "Daily Word" and
+/// Group Four as "In Common" (its `title` above).
 enum OptionalGame: String, CaseIterable, Identifiable {
-    case oddOne, twinTwo, groupFour, draftFive, rareSix, rareSeven
+    case oddOne, twinTwo, groupFour, draftFive, rareSix, rareSeven, rooftopRunner, stackTower
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .groupFour: return "Group Four"
+        case .groupFour: return "In Common"
         case .draftFive: return "Draft Five"
         case .rareSix: return "Rare Six"
         case .rareSeven: return "Seven Skies"
         case .oddOne: return "Odd One"
         case .twinTwo: return "Twin Two"
+        case .rooftopRunner: return "Rooftop Runner"
+        case .stackTower: return "Stack Tower"
         }
     }
 
@@ -50,13 +59,15 @@ enum OptionalGame: String, CaseIterable, Identifiable {
         case .rareSeven: return "A calm 60-second flight — steer the plane, catch rare skies, find the seven specials."
         case .oddOne: return "Five words, four belong — spot the impostor. One pick decides the day."
         case .twinTwo: return "One prompt, two answers — the pair's rarity tiers add up (max 200)."
+        case .rooftopRunner: return "One-tap rooftop running — jump the gaps, grab the red dots, dodge the spikes."
+        case .stackTower: return "One-tap timing — drop the sliding block, keep the tower wide, stack it high."
         }
     }
 
     var defaultEnabled: Bool {
         switch self {
         case .groupFour: return true
-        case .draftFive, .rareSix, .rareSeven, .oddOne, .twinTwo: return false
+        case .draftFive, .rareSix, .rareSeven, .oddOne, .twinTwo, .rooftopRunner, .stackTower: return false
         }
     }
 }

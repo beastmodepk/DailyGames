@@ -219,11 +219,13 @@ struct PremiumSnapshot: Equatable {
     }
 }
 
-/// Stable ids for the five games in the free-games pool. The four
-/// optional games deliberately reuse OptionalGame's raw values;
-/// Seven Skies keeps its historical `rareSeven` slot.
+/// Stable ids for the games in the free-games pool. The optional
+/// games deliberately reuse OptionalGame's raw values; Seven
+/// Skies keeps its historical `rareSeven` slot. Rooftop Runner
+/// and Stack Tower joined the pool with the Arcade universe
+/// (2026-12-04) — appended, every existing raw value unchanged.
 enum PlayedGame: String, CaseIterable {
-    case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven
+    case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven, rooftopRunner, stackTower
 }
 
 /// Free-games allowance + the single Pro subscription, stored per
