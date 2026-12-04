@@ -846,13 +846,17 @@ final class DailyGamesTests: XCTestCase {
         }
     }
 
-    /// Recording rule (the user's order, 2026-12-04: 3 recorded
-    /// plays a day per arcade game, the day's BEST counts): the
-    /// first three completed flights of a date claim recorded
-    /// slots; the stored flight is the best of them — a better
-    /// recorded flight replaces it, a weaker one doesn't — and
-    /// a fourth flight is practice and changes nothing. Scoring
-    /// is recomputed from caught indices against the schedule.
+    /// Recording rule (the user's orders, 2026-12-04: 3 plays
+    /// a day per arcade game, the day's BEST counts — and the
+    /// HARD CAP: a play may only begin by claiming one of the
+    /// day's 3 slots, so there is no fourth play): the first
+    /// three completed flights of a date are recorded in the
+    /// slots they claimed at takeoff; the stored flight is the
+    /// best of them — a better recorded flight replaces it, a
+    /// weaker one doesn't — and the fourth claim of the day is
+    /// refused at the store, so a fourth flight can never
+    /// start and nothing can change. Scoring is recomputed
+    /// from caught indices against the schedule.
     func testSevenSkiesRecordingRule() {
         resetGameState()
         var comps = DateComponents(); comps.year = 2026; comps.month = 11; comps.day = 30
@@ -866,9 +870,11 @@ final class DailyGamesTests: XCTestCase {
         // points, so more catches is a strictly higher total.
         let commons = sched.indices.filter { !sched[$0].special }
         let first = SevenSkiesFlight(caughtIndices: [commons[0]])
-        XCTAssertEqual(SevenSkiesProgress.record(first, date: date),
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .sevenSkies, date: date, hasRecord: false), 1,
+                       "the first flight claims slot 1 at takeoff")
+        XCTAssertEqual(SevenSkiesProgress.record(first, date: date, attempt: 1),
                        .recorded(attempt: 1, setDailyBest: false),
-                       "the first flight takes recorded slot 1")
+                       "the first flight is recorded in slot 1")
         XCTAssertTrue(SevenSkiesProgress.hasRecordedFlight(date: date))
         XCTAssertEqual(SevenSkiesProgress.load(date: date), first)
         XCTAssertEqual(first.total(schedule: sched), sched[commons[0]].tier)
@@ -876,9 +882,11 @@ final class DailyGamesTests: XCTestCase {
         // Slot 2: a better flight is recorded AND replaces the
         // stored one — the day's best is the day's score.
         let better = SevenSkiesFlight(caughtIndices: Array(commons[0..<3]))
-        XCTAssertEqual(SevenSkiesProgress.record(better, date: date),
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .sevenSkies, date: date, hasRecord: true), 2,
+                       "the second flight claims slot 2 at takeoff")
+        XCTAssertEqual(SevenSkiesProgress.record(better, date: date, attempt: 2),
                        .recorded(attempt: 2, setDailyBest: true),
-                       "a better second flight takes slot 2 and sets the daily best")
+                       "a better second flight is recorded in slot 2 and sets the daily best")
         XCTAssertEqual(SevenSkiesProgress.load(date: date), better,
                        "a better recorded flight becomes the day's record")
         XCTAssertEqual(better.total(schedule: sched),
@@ -888,14 +896,17 @@ final class DailyGamesTests: XCTestCase {
 
         // Slot 3: a weaker flight is recorded but the best stands.
         let weaker = SevenSkiesFlight(caughtIndices: [])
-        XCTAssertEqual(SevenSkiesProgress.record(weaker, date: date),
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .sevenSkies, date: date, hasRecord: true), 3,
+                       "the third flight claims slot 3 at takeoff")
+        XCTAssertEqual(SevenSkiesProgress.record(weaker, date: date, attempt: 3),
                        .recorded(attempt: 3, setDailyBest: false))
         XCTAssertEqual(SevenSkiesProgress.load(date: date), better,
                        "a weaker recorded flight never overwrites the daily best")
 
-        // A fourth flight is practice: no slot, no change.
-        XCTAssertEqual(SevenSkiesProgress.record(better, date: date), .practice,
-                       "the day's 3 recorded slots are used — the fourth flight is practice")
+        // The hard cap: the fourth claim is refused — a fourth
+        // flight cannot start, so nothing can change.
+        XCTAssertNil(ArcadeAttemptStore.claimAttempt(game: .sevenSkies, date: date, hasRecord: true),
+                     "the day's 3 slots are used — the fourth claim is refused and no fourth flight can start")
         XCTAssertEqual(SevenSkiesProgress.load(date: date), better)
         XCTAssertEqual(ArcadeAttemptStore.attemptsUsed(game: .sevenSkies, date: date, hasRecord: true), 3)
         resetGameState()
@@ -1049,13 +1060,15 @@ final class DailyGamesTests: XCTestCase {
         let schedB = SevenSkiesGenerator.schedule(for: dayB)
 
         let flightA = SevenSkiesFlight(caughtIndices: [0])
-        XCTAssertEqual(SevenSkiesProgress.record(flightA, date: dayA),
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .sevenSkies, date: dayA, hasRecord: false), 1)
+        XCTAssertEqual(SevenSkiesProgress.record(flightA, date: dayA, attempt: 1),
                        .recorded(attempt: 1, setDailyBest: false))
         XCTAssertEqual(SevenSkiesProgress.personalBest(),
                        max(baseline, flightA.total(schedule: schedA)))
 
         let flightB = SevenSkiesFlight(caughtIndices: [0, 1, 2])
-        XCTAssertEqual(SevenSkiesProgress.record(flightB, date: dayB),
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .sevenSkies, date: dayB, hasRecord: false), 1)
+        XCTAssertEqual(SevenSkiesProgress.record(flightB, date: dayB, attempt: 1),
                        .recorded(attempt: 1, setDailyBest: false))
         XCTAssertEqual(SevenSkiesProgress.personalBest(),
                        max(baseline, flightA.total(schedule: schedA), flightB.total(schedule: schedB)))
