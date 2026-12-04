@@ -1757,78 +1757,84 @@ final class DailyGamesTests: XCTestCase {
     /// the other side: the keyboard's bottom must be CLOSE to
     /// the bottom, not merely above the nav zone.
     ///
-    /// PASS 3 — PROBE-BASED DECOMPOSITION (2026-12-04). Two
-    /// earlier models failed on CI and this one is built so it
-    /// cannot drift the same way: every quantity is either
-    /// MEASURED in the same run or traced to a line of app
-    /// code. The pass-2 model derived a uniform container
-    /// offset (27) from Word Trio's gap and predicted
-    /// 71/75/75/79 for Trio/Draft/Twin/Rare; CI measured
-    /// 71/40.3/88/86 (run 47349939268). Reading the four views
-    /// against those numbers, the games genuinely differ —
-    /// and so did the replica:
+    /// PASS 4 — PROBE-BASED DECOMPOSITION, CORRECTED
+    /// (2026-12-04). Every quantity below is either MEASURED
+    /// in the same run or traced to a line of app code.
     ///
-    /// * REPLICA FIDELITY: the old replica was a bare VStack
-    ///   in a hosting controller, which SwiftUI confines to
-    ///   the safe area; the real scaffold (ContentView) roots
-    ///   at a GeometryReader and runs full-bleed with
-    ///   .ignoresSafeArea(edges: .bottom), its MENU bar a
-    ///   layout participant UNDER the TabView (ContentView
-    ///   body). The replica below now mirrors that structure
-    ///   exactly — GeometryReader root, bar footprint
-    ///   48 + safeBottom (DottedRule 2 + 8 top pad + 38 row,
-    ///   ContentView's menuBar) — so every game is hosted at
-    ///   its real on-device height.
-    /// * THE PROBE replaces the derived constant: a plain
+    /// * REPLICA FIDELITY: the replica mirrors the real
+    ///   scaffold (ContentView's body) exactly — a
+    ///   GeometryReader root running full-bleed, the TabView
+    ///   in a column over the MENU bar's footprint (48pt
+    ///   above the safe area — DottedRule 2 + 8 top pad + the
+    ///   38pt row, ContentView's menuBar — plus the safe-area
+    ///   bottom the bar pads by), the column ignoring the
+    ///   bottom safe area, and each game hosted through
+    ///   gameTabChrome (resolved top inset + 6, bottom
+    ///   safeBottom + 10) exactly as the scaffold hosts it.
+    /// * THE PROBE replaces every derived constant: a plain
     ///   view with a marker bar pinned to its own frame's
     ///   bottom edge, hosted in the identical chrome. Its
     ///   marker-to-nav-zone gap (probeOffset) IS the true
-    ///   container + chrome offset — container inset plus the
-    ///   chrome's bottom padding (safeBottom + 10,
-    ///   gameTabChrome as ContentView.resolvedBottomInset
-    ///   computes it) — measured, never derived from a game.
+    ///   container + chrome offset — measured, never derived
+    ///   from a game (CI run 47360675855: 44.0 = safeBottom
+    ///   34 + the chrome's 10, container inset 0).
     /// * PER-GAME ACCOUNTING — the points between a game's
-    ///   keyboard bottom and its OWN frame bottom, each traced
-    ///   to code: Word Trio 0 (gameGroup is bottom-anchored in
-    ///   the GeometryReader region that ends at the root's
-    ///   bottom — WordleView.gameGroup), Draft Five 4
-    ///   (entrySection .padding(.bottom, 4) — DraftFiveView),
-    ///   Rare Six 8
-    ///   (promptStage .padding(.vertical, 8) with the column
-    ///   framed to the stage's full height — RareSixView).
-    ///   So: gap(game) == probeOffset + own(game), asserted
-    ///   per game at ±4, AND decomposed: each game's own frame
+    ///   keyboard bottom and its OWN frame bottom, each
+    ///   traced to code: Word Trio 0 (gameGroup's keyboard is
+    ///   the last element of the group framed to its
+    ///   GeometryReader region — WordleView.gameGroup, with
+    ///   boardLayout budgeting the group's full height),
+    ///   Draft Five 4 (entrySection .padding(.bottom, 4) —
+    ///   DraftFiveView), Rare Six 8 (promptStage
+    ///   .padding(.vertical, 8) with the column framed to
+    ///   the stage's full height — RareSixView). So:
+    ///   gap(game) == probeOffset + own(game), asserted per
+    ///   game at ±4, AND decomposed: each game's own frame
     ///   bottom must equal the probe's (±2 — the container
     ///   treats every game identically), and frame-bottom −
     ///   keyboard-bottom must equal own (±4).
-    /// * DRAFT FIVE'S 40.3 EXPLAINED AND FIXED IN CODE: under
-    ///   the decomposition its keyboard sat ~35pt BELOW its
-    ///   accounted position — its fixed column (pager +
-    ///   category card + persistent board + entry, ~690pt)
-    ///   exceeds the interior the scaffold leaves, so the
-    ///   top-anchored column overflowed and pushed the entry
-    ///   down by the excess (the fractional .3 is the deficit
-    ///   distributing through the column's layout). Not a
-    ///   replica artefact: the column's height and the
-    ///   scaffold's interior are the same on device. Draft
-    ///   Five's constants now pay back ~43pt (see the height
-    ///   budget note in DraftFiveView) so the column fits and
-    ///   its pinning spacer has real leftover again.
-    /// * TWIN TWO'S +13 / RARE SIX'S +7 EXPLAINED: both read
-    ///   HIGH (keyboard above its accounted position) — the
-    ///   old host waited only for the PAGER's frame to settle;
-    ///   the pager is top-anchored and stops moving while the
-    ///   fresh window's bottom is still settling, so the
-    ///   keyboard's last report could predate the final
-    ///   layout. (Word Trio, hosted first on a cold scene,
-    ///   settled fully and matched its accounting exactly.)
-    ///   hostForPinning therefore waits for the KEYBOARD and
-    ///   HOST frames themselves to be stable before reading.
+    /// * PASS 4 FIX 1 — WORD TRIO'S −7 (app code): run
+    ///   47360675855 measured Trio's keyboard 7pt BELOW its
+    ///   frame bottom (internal gap −7 vs accounted 0) while
+    ///   its frame matched the probe's. The cause was in
+    ///   boardLayout: its fixedParts counted only TWO of
+    ///   gameGroup's three 14pt spacings (the VStack has
+    ///   four children — Spacer, grid, status, keyboard —
+    ///   hence three gaps), so the group stood 14pt taller
+    ///   than its region and gameGroup's .frame — centre-
+    ///   aligned by default — split the excess 7 above and
+    ///   7 below the region. boardLayout now counts all
+    ///   three spacings (30 + 14 + 14 + 14 + 24 = 96); the
+    ///   group fits its region exactly and own = 0 holds by
+    ///   construction.
+    /// * PASS 4 FIX 2 — DRAFT FIVE'S FRAME −13.333 (app
+    ///   code): the same run measured DF's frame bottom
+    ///   13.333pt above the probe's while its internal
+    ///   accounting was exact (4.0 — the pass-3 height
+    ///   payback had already made the column fit). DF's
+    ///   root was the only measured view whose full-height
+    ///   claim rested SOLELY on its column's Spacer: the
+    ///   probe fills via a flexible frame, Word Trio and
+    ///   Rare Six interpose GeometryReader regions, and all
+    ///   three measured full-height; the spacer-only root
+    ///   came up 13.333 short in the tab container (the
+    ///   recurring .333 is that sizing's signature — DF
+    ///   read fractional in every replica since pass 2).
+    ///   DraftFiveView's column now sits in a GeometryReader
+    ///   region framed to the region's size — Word Trio's
+    ///   construction — so its frame bottom is the offered
+    ///   height by construction, on device exactly as here.
+    /// * HOSTING: hostForPinning waits for the KEYBOARD and
+    ///   HOST frames themselves to be stable before reading
+    ///   (pass 3: the older pager-keyed wait let a fresh
+    ///   window's still-settling bottom predate the final
+    ///   layout — that was Twin Two's +13 / Rare Six's +7
+    ///   in pass 2's run).
     ///
     /// A return of any float (a lost spacer, a stage sizing
-    /// to content, a column overflowing again) moves exactly
-    /// one game's internal term by the full leftover and
-    /// fails that game's assertions alone.
+    /// to content, a group outgrowing its region again)
+    /// moves exactly one game's internal term by the full
+    /// leftover and fails that game's assertions alone.
     func testLayoutRareSixKeyboardPinnedToBottom() {
         let restore = borrowLayoutAccount()
         defer { restore() }
