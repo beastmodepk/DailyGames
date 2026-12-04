@@ -371,12 +371,12 @@ final class DailyGamesTests: XCTestCase {
     }
 
     /// The reminders merge: with every game enabled and unfinished,
-    /// the planner schedules all SIX word/skies games — 3 slots ×
+    /// the planner schedules all FIVE word/skies games — 3 slots ×
     /// 7 days each — and every body names its game. (The two Arcade
     /// games use the default finished closures here and plan
-    /// nothing; Twin Two was parked/removed 2026-12-04 — its
-    /// tombstone case sits in the enabled set below and must plan
-    /// NOTHING, ever.)
+    /// nothing; Odd One and Twin Two were both removed 2026-12-04
+    /// — their tombstone cases sit in the enabled set below and
+    /// must plan NOTHING, ever.)
     func testPlannerCoversEveryGameWhenEnabled() {
         let cal = reminderCalendar()
         let now = cal.date(from: DateComponents(year: 2026, month: 11, day: 26, hour: 8))!
@@ -386,23 +386,22 @@ final class DailyGamesTests: XCTestCase {
             isGroupFourFinished: { _ in false },
             isDraftFiveFinished: { _ in false },
             isRareSixFinished: { _ in false },
-            isSevenSkiesFinished: { _ in false },
-            isOddOneFinished: { _ in false })
-        XCTAssertEqual(planned.count, 6 * 3 * 7)
-        for game in [ReminderGame.wordTrio, .groupFour, .draftFive, .rareSix, .rareSeven, .oddOne] {
+            isSevenSkiesFinished: { _ in false })
+        XCTAssertEqual(planned.count, 5 * 3 * 7)
+        for game in [ReminderGame.wordTrio, .groupFour, .draftFive, .rareSix, .rareSeven] {
             XCTAssertEqual(planned.filter { $0.game == game }.count, 3 * 7,
                            "\(game) gets its 3 daily reminders")
         }
         XCTAssertTrue(planned.filter { $0.game == .twinTwo }.isEmpty,
                       "the parked Twin Two tombstone must never be planned")
+        XCTAssertTrue(planned.filter { $0.game == .oddOne }.isEmpty,
+                      "the removed Odd One tombstone must never be planned")
         XCTAssertTrue(planned.filter { $0.game == .rareSix }
             .allSatisfy { $0.body.contains("Rare Six is ready") })
         XCTAssertTrue(planned.filter { $0.game == .draftFive }
             .allSatisfy { $0.body.contains("Draft Five is ready") })
         XCTAssertTrue(planned.filter { $0.game == .rareSeven }
             .allSatisfy { $0.body.contains("Seven Skies is ready") })
-        XCTAssertTrue(planned.filter { $0.game == .oddOne }
-            .allSatisfy { $0.body.contains("Odd One is ready") })
     }
 
     /// The reminders merge: the scheduler's game set is derived from
@@ -1312,63 +1311,6 @@ final class DailyGamesTests: XCTestCase {
         XCTAssertEqual(AccountHistoryClear.clear(defaults: defaults, storageKey: "alice"), [])
     }
 
-    // MARK: - Odd One (ported from the Muse prototype)
-
-    func testOddOnePuzzleAudit() {
-        // 14 authored puzzles; each has exactly 4 group words and
-        // an impostor that is NOT one of them; all five words
-        // unique; connection + fake connection present.
-        XCTAssertEqual(OddOneData.puzzles.count, 14)
-        for puzzle in OddOneData.puzzles {
-            XCTAssertEqual(puzzle.group.count, 4, puzzle.connection)
-            XCTAssertFalse(puzzle.group.contains(puzzle.impostor), puzzle.impostor)
-            XCTAssertEqual(Set(puzzle.group + [puzzle.impostor]).count, 5, puzzle.connection)
-            XCTAssertFalse(puzzle.connection.isEmpty)
-            XCTAssertFalse(puzzle.fakeConnection.isEmpty)
-        }
-    }
-
-    func testOddOneRotation() {
-        // abs(dayNumber) % 14 — 2026-11-30 is dayNumber 20787 → 11.
-        let d = { (day: Int) in Date(timeIntervalSince1970: TimeInterval(day * 86400 + 43200)) }
-        XCTAssertEqual(OddOneData.puzzleIndex(date: d(20787)), 11)
-        XCTAssertEqual(OddOneData.daily(date: d(20787)).impostor, "Monsoon")
-        XCTAssertEqual(OddOneData.daily(date: d(20788)).impostor, "Bamboo")
-        XCTAssertEqual(OddOneData.daily(date: d(20790)).impostor, "Pluto")
-        XCTAssertEqual(OddOneData.daily(date: d(20812)).impostor, "Switzerland")
-    }
-
-    func testOddOneWordOrderParityWithMuse() {
-        // Fixtures generated from the Muse testbed itself
-        // (hashString + seededShuffle over "<date>|oddOne"): the
-        // Swift FNV-1a + mulberry32 shuffle must reproduce the
-        // exact per-date word order.
-        let fixtures: [(String, Int, [String])] = [
-            ("2026-11-30", 11, ["Spring", "Summer", "Winter", "Monsoon", "Autumn"]),
-            ("2026-12-01", 12, ["Bamboo", "Maple", "Oak", "Pine", "Birch"]),
-            ("2026-12-02", 13, ["Arizona", "Alaska", "California", "Texas", "Florida"]),
-            ("2026-12-03", 0, ["Mars", "Pluto", "Mercury", "Venus", "Jupiter"]),
-            ("2026-12-25", 8, ["Switzerland", "Italy", "France", "Spain", "Germany"]),
-            ("2027-01-15", 1, ["Violin", "Cello", "Double Bass", "Guitar", "Viola"]),
-        ]
-        for (dateKey, index, expected) in fixtures {
-            let puzzle = OddOneData.puzzles[index]
-            let words = SeededShuffle.shuffle(puzzle.group + [puzzle.impostor],
-                                              seed: SeededShuffle.fnv1a("\(dateKey)|oddOne"))
-            XCTAssertEqual(words, expected, dateKey)
-        }
-    }
-
-    func testOddOneScoring() {
-        var state = OddOneDayState(puzzleIndex: 0)
-        XCTAssertEqual(state.points, 0)
-        XCTAssertFalse(state.decided)
-        state.picked = "Pluto"; state.solved = true
-        XCTAssertEqual(state.points, 100)
-        state.solved = false
-        XCTAssertEqual(state.points, 0)
-    }
-
     func testProHardDailySelectionMirrorsMuse() {
         // Muse testbed: abs(dayNumber * 31 + 202) % 195 over the same
         // bank order. 2026-11-30 is dayNumber 20787 and deals MAGNA.
@@ -1683,7 +1625,6 @@ final class DailyGamesTests: XCTestCase {
             ("Group Four", { AnyView(ConnectionsView(selectedDate: .constant(today))) }),
             ("Draft Five", { AnyView(DraftFiveView(selectedDate: .constant(today))) }),
             ("Rare Six", { AnyView(RareSixView(selectedDate: .constant(today))) }),
-            ("Odd One", { AnyView(OddOneView(selectedDate: .constant(today))) }),
         ]
         for (name, makeGame) in games {
             LayoutMetrics.reset()

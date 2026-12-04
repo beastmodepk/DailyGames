@@ -16,6 +16,11 @@ final class NewGamesTests: XCTestCase {
         // Saved free-games pools store these raw values; they
         // must never change or existing accounts lose their
         // counted games.
+        // Odd One was removed completely on 2026-12-04 (no park
+        // copy — git history is its archive); its case is a
+        // tombstone and this pin is the guarantee that the
+        // reserved raw value is never reused or changed, so old
+        // pools containing "oddOne|<date>" entries stay valid.
         XCTAssertEqual(PlayedGame.oddOne.rawValue, "oddOne")
         // Twin Two was parked/removed on 2026-12-04; its case is
         // a tombstone and this pin is now the guarantee that the
