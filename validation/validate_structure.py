@@ -1663,6 +1663,41 @@ check("New games wiring: opt-in cases default OFF, tabs gated on enablement, dee
       and "func testStackTrimTakesTheOverlap" in newtests_src
       and "func testPlayedGameRawValuesStable" in newtests_src,
       "")
+# Arcade LEVEL BANKS (user, 2026-12-04: "10-15 levels already
+# saved up, a new one every time instead of the same old one
+# always"): ArcadeLevels.swift holds 15 pre-made levels per
+# Arcade game (specs ramped 1->15) + the per-account
+# shuffled-block rotation (no repeat until all 15 are dealt,
+# fresh shuffle on exhaustion); each game sources its layout
+# from the dealt level, draws the next on EVERY completed play,
+# and shows LEVEL n in its HUD. The Rooftop generator is
+# parameterized (seed + ranges) and carries the ULP CLAMP — the
+# derived gap/step hold EXACTLY (the strict-invariant unit
+# tests are its regression); Stack Tower's logic takes a level
+# Config (level 1 == the standard config).
+arcade_src = open(os.path.join(ROOT, "DailyGames", "ArcadeLevels.swift")).read() \
+    if os.path.exists(os.path.join(ROOT, "DailyGames", "ArcadeLevels.swift")) else ""
+arcade_tests_src = open(os.path.join(ROOT, "DailyGamesTests", "ArcadeLevelsTests.swift")).read() \
+    if os.path.exists(os.path.join(ROOT, "DailyGamesTests", "ArcadeLevelsTests.swift")) else ""
+check("Arcade level banks: 15 ramped levels per game + per-account shuffled-block rotation in ArcadeLevels.swift; all three games deal per play and show LEVEL in the HUD; Rooftop generator parameterized with the ULP clamp; Stack Tower logic takes a level Config",
+      "static let levelCount = 15" in arcade_src
+      and "struct ArcadeLevelRotation" in arcade_src
+      and "enum ArcadeLevelStore" in arcade_src
+      and 'SeededShuffle.fnv1a("arcadelevels-' in arcade_src
+      and "schedule(level:" in skies_src
+      and "var level: Int?" in skies_src
+      and 'hudChip("LEVEL \\(level)")' in skies_src
+      and "ArcadeLevelStore.drawNext(for: .sevenSkies)" in skies_src
+      and "course(level:" in runner_src
+      and "nextUp" in runner_src and "nextDown" in runner_src
+      and "ArcadeLevelStore.drawNext(for: .rooftopRunner)" in runner_src
+      and 'hudChip("LEVEL \\(level)")' in runner_src
+      and "struct Config: Equatable" in tower_src
+      and "ArcadeLevelStore.drawNext(for: .stackTower)" in tower_src
+      and 'hudChip("LEVEL \\(activeLevel)")' in tower_src
+      and "func testRotationDealsEveryLevelOncePerBlock" in arcade_tests_src
+      and "func testRooftopLevelCoursesSatisfyStrictInvariants" in arcade_tests_src,
+      "")
 check("Sleek finish (v3): AppTheme gains the panel/hairline tokens + sleekSurface; the shell surfaces use it (Home doors, hub rows, menu-adjacent cards, Account cards, onboarding rows, lock card) while the dotted stroke survives as the accent (pager pill + rules)",
       "static let panel = Color(red: 0.075, green: 0.075, blue: 0.086)" in glass_src
       and "static let hairline = Color.white.opacity(0.10)" in glass_src
