@@ -57,6 +57,22 @@ import SwiftUI
 // integrator adds alongside it — PlayedGame.rooftopRunner
 // (WordGame.swift) and ReminderGame.rooftopRunner
 // (Reminders.swift) — exactly as Seven Skies uses .rareSeven.
+//
+// FULL SCREEN (2026-12-04, the user's order from a TestFlight
+// screenshot): the run used to sit in a 340pt dotted box in the
+// top ~40% of the screen, dead black below it, taps registering
+// only inside the box. The scene is now FULL-BLEED in every
+// state — the skyline paints the whole screen area edge to
+// edge, the date pager / HUD / bottom bar float over it, and a
+// tap anywhere on the scene jumps — the Seven Skies treatment,
+// mirrored. The scaffold still pads this tab (gameTabChrome),
+// so the scene layer paints on an oversized, offset canvas
+// whose overflow covers the scaffold's inset zones (under the
+// status bar, behind the bottom bar) while every gameplay
+// anchor is computed in the tab's own frame, so the rendering
+// is identical whether or not the overflow is clipped by the
+// tab container. Speeds, physics, course generation, scoring
+// and the recording model are UNCHANGED.
 
 // MARK: - Physics & scoring constants
 
@@ -437,34 +453,60 @@ struct RooftopRunnerView: View {
     private var running: Bool { engine != nil && !(engine?.finished ?? true) }
 
     var body: some View {
-        VStack(spacing: 12) {
-            DatePagerView(selectedDate: $selectedDate)
+        ZStack(alignment: .top) {
+            // Layer 1: the full-bleed skyline, in EVERY state —
+            // the live scene while a run is on, a still of
+            // today's course behind the briefing / results /
+            // lock. No box, no border, no side padding.
+            sceneLayer
 
-            if canPlay && PremiumAccess.showCountdownWarning {
-                FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
-            }
+            // Layer 2: the chrome column — the shared date
+            // pager, the free-games countdown, and the state
+            // content, floating over the scene. Only its real
+            // controls are hit-testable, so during a run a tap
+            // anywhere else falls through to the scene and
+            // jumps (the pager keeps its own taps).
+            VStack(spacing: 12) {
+                DatePagerView(selectedDate: $selectedDate)
 
-            if !canPlay {
-                Spacer(minLength: 0)
-                ProLockView(gameTitle: "Rooftop Runner") {
-                    PremiumAccess.buyProTestPurchase()
-                    refreshAccess()
+                if canPlay && PremiumAccess.showCountdownWarning {
+                    FreeGamesCountdownView(freeGamesLeft: freeGamesLeft)
                 }
-                .padding(.horizontal)
-                Spacer(minLength: 0)
-            } else if let engine, !engine.finished {
-                RooftopRunView(engine: engine, personalBest: personalBest)
+
+                if !canPlay {
+                    Spacer(minLength: 0)
+                    ProLockView(gameTitle: "Rooftop Runner") {
+                        PremiumAccess.buyProTestPurchase()
+                        refreshAccess()
+                    }
                     .padding(.horizontal)
-            } else if let run = lastRun ?? recorded {
-                resultsView(run: run)
-            } else {
-                briefingView
+                    Spacer(minLength: 0)
+                } else if let engine, !engine.finished {
+                    RooftopHUDView(engine: engine, personalBest: personalBest)
+                } else if let run = lastRun ?? recorded {
+                    resultsView(run: run)
+                } else {
+                    briefingView
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { loadDay() }
         .onChange(of: selectedDate) { _, _ in loadDay() }
         .onDisappear { engine?.stop() }
+    }
+
+    /// The scene layer: the live run canvas (observing the
+    /// engine, tap = jump) or the still backdrop of today's
+    /// course in the non-running states.
+    @ViewBuilder
+    private var sceneLayer: some View {
+        if let engine, !engine.finished {
+            RooftopCanvasView(engine: engine)
+        } else {
+            RooftopBackdropView(course: course)
+        }
     }
 
     private var briefingView: some View {
@@ -622,18 +664,85 @@ struct RooftopRunnerView: View {
     }
 }
 
-// MARK: - Live run view
+// MARK: - Live run scene (full-bleed)
 
-/// The live run. A separate view that OBSERVES the engine
+/// The live run scene. A separate view that OBSERVES the engine
 /// (@ObservedObject) so every physics tick re-renders the canvas —
-/// the Seven Skies flight-view lesson. A tap anywhere on the
-/// scene jumps (tap mid-air = double jump).
-struct RooftopRunView: View {
+/// the Seven Skies flight-view lesson. The canvas is FULL-BLEED:
+/// it fills the tab's whole frame (the GeometryReader's size,
+/// which is also the tap layer's hit area — a tap anywhere in
+/// the game area jumps, tap mid-air = double jump), and it
+/// PAINTS on an oversized, offset canvas whose overflow covers
+/// the scaffold's inset zones above and below the frame (under
+/// the status bar, behind the bottom bar) wherever the tab
+/// container lets it show. All gameplay anchoring is computed
+/// in the tab frame's coordinates (see drawRooftopScene), so
+/// the picture is the same whether or not the overflow paints.
+struct RooftopCanvasView: View {
+    @ObservedObject var engine: RooftopRunnerEngine
+
+    var body: some View {
+        GeometryReader { geo in
+            let topOverflow = geo.frame(in: .global).minY
+            Canvas { context, size in
+                context.translateBy(x: 0, y: topOverflow)
+                drawRooftopScene(&context, canvasSize: size,
+                                 topOverflow: topOverflow,
+                                 visibleHeight: geo.size.height,
+                                 course: engine.course,
+                                 runnerX: engine.runnerX,
+                                 runnerY: engine.runnerY,
+                                 collected: engine.collectedCoins,
+                                 elapsed: engine.elapsed,
+                                 grounded: engine.grounded)
+            }
+            .frame(width: geo.size.width,
+                   height: geo.size.height + topOverflow + 220)
+            .offset(y: -topOverflow)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { engine.jump() }
+    }
+}
+
+/// The still skyline behind the briefing / results / lock
+/// states: today's course at the start line, the runner standing
+/// on the first roof — the same full-bleed painting as the live
+/// scene, with no gesture (the state's own buttons take the taps).
+struct RooftopBackdropView: View {
+    let course: RooftopCourse
+
+    var body: some View {
+        GeometryReader { geo in
+            let topOverflow = geo.frame(in: .global).minY
+            Canvas { context, size in
+                context.translateBy(x: 0, y: topOverflow)
+                drawRooftopScene(&context, canvasSize: size,
+                                 topOverflow: topOverflow,
+                                 visibleHeight: geo.size.height,
+                                 course: course,
+                                 runnerX: RooftopPhysics.startX,
+                                 runnerY: course.buildings.first?.roofY ?? 8.0,
+                                 collected: [],
+                                 elapsed: 0,
+                                 grounded: true)
+            }
+            .frame(width: geo.size.width,
+                   height: geo.size.height + topOverflow + 220)
+            .offset(y: -topOverflow)
+        }
+    }
+}
+
+/// The run-state chrome that must tick with the engine: the
+/// SCORE / DOTS / BEST chips under the pager, and the steer hint
+/// floating at the bottom of the scene. Observes the engine
+/// itself (the parent holds it unobserved in @State, so the
+/// chips would otherwise freeze on the first frame). Neither
+/// element takes a gesture — taps fall through to the scene.
+struct RooftopHUDView: View {
     @ObservedObject var engine: RooftopRunnerEngine
     let personalBest: Int
-
-    /// Pixels per metre in the scene.
-    private let scale: CGFloat = 16
 
     var body: some View {
         VStack(spacing: 10) {
@@ -643,18 +752,12 @@ struct RooftopRunView: View {
                 Spacer()
                 hudChip("BEST \(max(personalBest, engine.score))")
             }
-            Canvas { context, size in
-                drawScene(&context, size: size)
-            }
-            .frame(height: 340)
-            .background(AppTheme.background)
-            .dottedSurface(cornerRadius: 14)
-            .contentShape(Rectangle())
-            .onTapGesture { engine.jump() }
-            Text("Tap to jump — tap again mid-air to double jump")
+            Spacer(minLength: 0)
+            Text("Tap anywhere to jump — tap again mid-air to double jump")
                 .font(AppTheme.mono(11, weight: .bold))
                 .foregroundStyle(Color.white.opacity(0.55))
         }
+        .padding(.horizontal)
     }
 
     private func hudChip(_ text: String) -> some View {
@@ -668,126 +771,157 @@ struct RooftopRunView: View {
                 Capsule().strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
             )
     }
+}
 
-    // MARK: Scene drawing (Dot Matrix: true black, mono scene, one red)
+// MARK: - Scene drawing (Dot Matrix: true black, mono scene, one red)
 
-    private func drawScene(_ context: inout GraphicsContext, size: CGSize) {
-        // True black ground, wall to wall inside the card.
-        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(AppTheme.background))
+/// Paints the skyline. Coordinates: the caller has translated
+/// the context so that (0, 0) is the TAB FRAME's top-left and
+/// `visibleHeight` is the tab frame's height; the canvas itself
+/// may extend `topOverflow` above that origin and 220pt below
+/// the frame's bottom (the overflow zones the scaffold's chrome
+/// floats over). The rooftops anchor toward the BOTTOM of the
+/// visible frame — a mid-height roof (8 m) sits at 74% of the
+/// visible height, so the taller full-screen scene is mostly
+/// sky above the roofs, and the buildings run off the bottom
+/// of the canvas, through the overflow, exactly as they ran
+/// off the bottom of the old box — only the placement and the
+/// canvas size changed; the world-to-screen scale (16 pt/m),
+/// the camera and every drawn shape are the old scene's.
+private func drawRooftopScene(_ context: inout GraphicsContext,
+                              canvasSize: CGSize,
+                              topOverflow: CGFloat,
+                              visibleHeight: CGFloat,
+                              course: RooftopCourse,
+                              runnerX: Double, runnerY: Double,
+                              collected: Set<Int>,
+                              elapsed: Double, grounded: Bool) {
+    /// Pixels per metre in the scene.
+    let scale: CGFloat = 16
 
-        // Camera: the runner rides at 30% of the width; the
-        // vertical anchor puts a mid-height roof at 62% of the
-        // height, so higher roofs rise and gaps fall away below.
-        let cameraX = engine.runnerX - Double(size.width * 0.30) / Double(scale)
-        let groundScreenY = size.height * 0.62
-        func screenX(_ worldX: Double) -> CGFloat {
-            CGFloat(worldX - cameraX) * scale
-        }
-        func screenY(_ worldY: Double) -> CGFloat {
-            groundScreenY - CGFloat(worldY - 8.0) * scale
-        }
+    // True black ground, wall to wall across the whole canvas
+    // (in translated coordinates the canvas spans
+    // -topOverflow ..< canvasSize.height - topOverflow).
+    context.fill(Path(CGRect(x: 0, y: -topOverflow,
+                             width: canvasSize.width, height: canvasSize.height)),
+                 with: .color(AppTheme.background))
 
-        // Buildings: dark filled rects running off the bottom of
-        // the scene, a lighter roof edge line, deterministic lit
-        // windows, spikes as light triangles on the roof line.
-        for building in engine.course.buildings {
-            let left = screenX(building.startX)
-            let right = screenX(building.endX)
-            guard right >= -20, left <= size.width + 20 else { continue }
-            let roof = screenY(building.roofY)
-            let rect = CGRect(x: left, y: roof, width: right - left,
-                              height: size.height - roof)
-            context.fill(Path(rect), with: .color(Color(white: 0.09)))
-            var edge = Path()
-            edge.move(to: CGPoint(x: left, y: roof))
-            edge.addLine(to: CGPoint(x: right, y: roof))
-            context.stroke(edge, with: .color(.white.opacity(0.55)), lineWidth: 2)
-
-            drawWindows(&context, building: building, left: left, right: right, roof: roof)
-
-            if let range = building.spikeRange {
-                let spikeLeft = screenX(range.lowerBound)
-                let spikeRight = screenX(range.upperBound)
-                let spikeTop = roof - CGFloat(RooftopPhysics.spikeHeight) * scale
-                let teeth = max(1, Int((spikeRight - spikeLeft) / 9))
-                for t in 0..<teeth {
-                    let x0 = spikeLeft + (spikeRight - spikeLeft) * CGFloat(t) / CGFloat(teeth)
-                    let x1 = spikeLeft + (spikeRight - spikeLeft) * CGFloat(t + 1) / CGFloat(teeth)
-                    var tooth = Path()
-                    tooth.move(to: CGPoint(x: x0, y: roof))
-                    tooth.addLine(to: CGPoint(x: (x0 + x1) / 2, y: spikeTop))
-                    tooth.addLine(to: CGPoint(x: x1, y: roof))
-                    tooth.closeSubpath()
-                    context.fill(tooth, with: .color(.white.opacity(0.85)))
-                }
-            }
-        }
-
-        // Coins: red dots; bonus coins dotted gold.
-        for coin in engine.course.coins where !engine.collectedCoins.contains(coin.index) {
-            let cx = screenX(coin.x)
-            guard cx >= -20, cx <= size.width + 20 else { continue }
-            let cy = screenY(coin.y)
-            let r: CGFloat = coin.isBonus ? 6 : 5
-            let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
-            if coin.isBonus {
-                context.stroke(Path(ellipseIn: rect),
-                               with: .color(Color(red: 0.98, green: 0.75, blue: 0.30)),
-                               style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [0.01, 4.5]))
-            } else {
-                context.fill(Path(ellipseIn: rect), with: .color(AppTheme.red))
-            }
-        }
-
-        drawRunner(&context, x: screenX(engine.runnerX), feetY: screenY(engine.runnerY))
+    // Camera: the runner rides at 30% of the width; the
+    // vertical anchor puts a mid-height roof at 74% of the
+    // VISIBLE height, so higher roofs rise into the sky and
+    // the buildings fall away below the frame.
+    let cameraX = runnerX - Double(canvasSize.width * 0.30) / Double(scale)
+    let groundScreenY = visibleHeight * 0.74
+    let sceneBottom = visibleHeight + 220
+    func screenX(_ worldX: Double) -> CGFloat {
+        CGFloat(worldX - cameraX) * scale
+    }
+    func screenY(_ worldY: Double) -> CGFloat {
+        groundScreenY - CGFloat(worldY - 8.0) * scale
     }
 
-    /// Deterministic lit windows: a fixed hash of (building,
-    /// column, row) — scenery only, never the course seed, so the
-    /// seeded course stays bit-identical.
-    private func drawWindows(_ context: inout GraphicsContext, building: RooftopBuilding,
-                             left: CGFloat, right: CGFloat, roof: CGFloat) {
-        let cols = max(1, Int((right - left) / 26))
-        for row in 0..<4 {
-            for col in 0..<cols {
-                var hash = UInt32(truncatingIfNeeded: building.index &* 7919 &+ row &* 131 &+ col &* 17 &+ 13)
-                hash = hash &* 1664525 &+ 1013904223
-                guard hash % 3 == 0 else { continue }
-                let wx = left + 8 + CGFloat(col) * 26
-                let wy = roof + 14 + CGFloat(row) * 30
-                let rect = CGRect(x: wx, y: wy, width: 9, height: 12)
-                context.fill(Path(rect), with: .color(Color(red: 0.98, green: 0.85, blue: 0.45).opacity(0.75)))
+    // Buildings: dark filled rects running off the bottom of
+    // the scene, a lighter roof edge line, deterministic lit
+    // windows, spikes as light triangles on the roof line.
+    for building in course.buildings {
+        let left = screenX(building.startX)
+        let right = screenX(building.endX)
+        guard right >= -20, left <= canvasSize.width + 20 else { continue }
+        let roof = screenY(building.roofY)
+        let rect = CGRect(x: left, y: roof, width: right - left,
+                          height: sceneBottom - roof)
+        context.fill(Path(rect), with: .color(Color(white: 0.09)))
+        var edge = Path()
+        edge.move(to: CGPoint(x: left, y: roof))
+        edge.addLine(to: CGPoint(x: right, y: roof))
+        context.stroke(edge, with: .color(.white.opacity(0.55)), lineWidth: 2)
+
+        drawRooftopWindows(&context, building: building, left: left, right: right, roof: roof)
+
+        if let range = building.spikeRange {
+            let spikeLeft = screenX(range.lowerBound)
+            let spikeRight = screenX(range.upperBound)
+            let spikeTop = roof - CGFloat(RooftopPhysics.spikeHeight) * scale
+            let teeth = max(1, Int((spikeRight - spikeLeft) / 9))
+            for t in 0..<teeth {
+                let x0 = spikeLeft + (spikeRight - spikeLeft) * CGFloat(t) / CGFloat(teeth)
+                let x1 = spikeLeft + (spikeRight - spikeLeft) * CGFloat(t + 1) / CGFloat(teeth)
+                var tooth = Path()
+                tooth.move(to: CGPoint(x: x0, y: roof))
+                tooth.addLine(to: CGPoint(x: (x0 + x1) / 2, y: spikeTop))
+                tooth.addLine(to: CGPoint(x: x1, y: roof))
+                tooth.closeSubpath()
+                context.fill(tooth, with: .color(.white.opacity(0.85)))
             }
         }
     }
 
-    /// The runner, drawn in code: a little character standing ON
-    /// the roof line — red cap, white body, legs that swing with
-    /// elapsed run time on the ground and tuck in the air.
-    private func drawRunner(_ context: inout GraphicsContext, x: CGFloat, feetY: CGFloat) {
-        let swing: CGFloat = engine.grounded
-            ? CGFloat(sin(engine.elapsed * 11)) * 6
-            : 3
-        let bodyTop = feetY - 30
-
-        // Legs (two lines from the hip, swinging opposite).
-        var legA = Path()
-        legA.move(to: CGPoint(x: x, y: feetY - 13))
-        legA.addLine(to: CGPoint(x: x + swing, y: feetY))
-        context.stroke(legA, with: .color(.white), lineWidth: 3.5)
-        var legB = Path()
-        legB.move(to: CGPoint(x: x, y: feetY - 13))
-        legB.addLine(to: CGPoint(x: x - swing, y: feetY))
-        context.stroke(legB, with: .color(.white.opacity(0.65)), lineWidth: 3.5)
-
-        // Body.
-        let body = CGRect(x: x - 5, y: bodyTop, width: 10, height: 18)
-        context.fill(Path(roundedRect: body, cornerRadius: 3), with: .color(.white))
-
-        // Head + the one red cap.
-        let head = CGRect(x: x - 5.5, y: bodyTop - 11, width: 11, height: 11)
-        context.fill(Path(ellipseIn: head), with: .color(.white))
-        let cap = CGRect(x: x - 6.5, y: bodyTop - 13, width: 15, height: 5)
-        context.fill(Path(roundedRect: cap, cornerRadius: 2.5), with: .color(AppTheme.red))
+    // Coins: red dots; bonus coins dotted gold.
+    for coin in course.coins where !collected.contains(coin.index) {
+        let cx = screenX(coin.x)
+        guard cx >= -20, cx <= canvasSize.width + 20 else { continue }
+        let cy = screenY(coin.y)
+        let r: CGFloat = coin.isBonus ? 6 : 5
+        let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
+        if coin.isBonus {
+            context.stroke(Path(ellipseIn: rect),
+                           with: .color(Color(red: 0.98, green: 0.75, blue: 0.30)),
+                           style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [0.01, 4.5]))
+        } else {
+            context.fill(Path(ellipseIn: rect), with: .color(AppTheme.red))
+        }
     }
+
+    drawRooftopRunnerFigure(&context, x: screenX(runnerX), feetY: screenY(runnerY),
+                            elapsed: elapsed, grounded: grounded)
+}
+
+/// Deterministic lit windows: a fixed hash of (building,
+/// column, row) — scenery only, never the course seed, so the
+/// seeded course stays bit-identical.
+private func drawRooftopWindows(_ context: inout GraphicsContext, building: RooftopBuilding,
+                                left: CGFloat, right: CGFloat, roof: CGFloat) {
+    let cols = max(1, Int((right - left) / 26))
+    for row in 0..<4 {
+        for col in 0..<cols {
+            var hash = UInt32(truncatingIfNeeded: building.index &* 7919 &+ row &* 131 &+ col &* 17 &+ 13)
+            hash = hash &* 1664525 &+ 1013904223
+            guard hash % 3 == 0 else { continue }
+            let wx = left + 8 + CGFloat(col) * 26
+            let wy = roof + 14 + CGFloat(row) * 30
+            let rect = CGRect(x: wx, y: wy, width: 9, height: 12)
+            context.fill(Path(rect), with: .color(Color(red: 0.98, green: 0.85, blue: 0.45).opacity(0.75)))
+        }
+    }
+}
+
+/// The runner, drawn in code: a little character standing ON
+/// the roof line — red cap, white body, legs that swing with
+/// elapsed run time on the ground and tuck in the air.
+private func drawRooftopRunnerFigure(_ context: inout GraphicsContext, x: CGFloat, feetY: CGFloat,
+                                     elapsed: Double, grounded: Bool) {
+    let swing: CGFloat = grounded
+        ? CGFloat(sin(elapsed * 11)) * 6
+        : 3
+    let bodyTop = feetY - 30
+
+    // Legs (two lines from the hip, swinging opposite).
+    var legA = Path()
+    legA.move(to: CGPoint(x: x, y: feetY - 13))
+    legA.addLine(to: CGPoint(x: x + swing, y: feetY))
+    context.stroke(legA, with: .color(.white), lineWidth: 3.5)
+    var legB = Path()
+    legB.move(to: CGPoint(x: x, y: feetY - 13))
+    legB.addLine(to: CGPoint(x: x - swing, y: feetY))
+    context.stroke(legB, with: .color(.white.opacity(0.65)), lineWidth: 3.5)
+
+    // Body.
+    let body = CGRect(x: x - 5, y: bodyTop, width: 10, height: 18)
+    context.fill(Path(roundedRect: body, cornerRadius: 3), with: .color(.white))
+
+    // Head + the one red cap.
+    let head = CGRect(x: x - 5.5, y: bodyTop - 11, width: 11, height: 11)
+    context.fill(Path(ellipseIn: head), with: .color(.white))
+    let cap = CGRect(x: x - 6.5, y: bodyTop - 13, width: 15, height: 5)
+    context.fill(Path(roundedRect: cap, cornerRadius: 2.5), with: .color(AppTheme.red))
 }
