@@ -55,15 +55,24 @@ final class ArcadeLevelsTests: XCTestCase {
             XCTAssertLessThanOrEqual(spec.gapRoll, RooftopCourseGenerator.classicGapRoll)
             XCTAssertLessThanOrEqual(spec.stepHalf, RooftopCourseGenerator.classicStepHalf)
             XCTAssertLessThanOrEqual(spec.spikeThreshold, RooftopCourseGenerator.classicSpikeThreshold)
+            XCTAssertLessThanOrEqual(spec.stairThreshold, RooftopCourseGenerator.classicStairThreshold)
             XCTAssertGreaterThanOrEqual(spec.gapRoll, prev.gapRoll)
             XCTAssertGreaterThanOrEqual(spec.stepHalf, prev.stepHalf)
             XCTAssertGreaterThanOrEqual(spec.spikeThreshold, prev.spikeThreshold)
+            XCTAssertGreaterThanOrEqual(spec.stairThreshold, prev.stairThreshold)
             prev = spec
         }
         let top = ArcadeLevels.rooftopLevel(15)
         XCTAssertEqual(top.gapRoll, RooftopCourseGenerator.classicGapRoll)
         XCTAssertEqual(top.stepHalf, RooftopCourseGenerator.classicStepHalf)
         XCTAssertEqual(top.spikeThreshold, RooftopCourseGenerator.classicSpikeThreshold)
+        XCTAssertEqual(top.stairThreshold, RooftopCourseGenerator.classicStairThreshold)
+        // Level 1 stays welcoming: the gentlest stair rate.
+        XCTAssertEqual(ArcadeLevels.rooftopLevel(1).stairThreshold, 1)
+        // Every tread rise cap sits under even level 1's step
+        // cap — the chained-rise proof covers every level.
+        XCTAssertLessThanOrEqual(RooftopCourseGenerator.maxStairRise,
+                                 Double(ArcadeLevels.rooftopLevel(1).stepHalf) / 10.0)
     }
 
     func testStackTowerLevelOneIsTheOriginalConfig() {
@@ -143,14 +152,49 @@ final class ArcadeLevelsTests: XCTestCase {
         for i in 1..<course.buildings.count {
             let prev = course.buildings[i - 1]
             let b = course.buildings[i]
-            let gap = b.startX - prev.endX
-            XCTAssertTrue((3.0...maxGap).contains(gap),
-                          "\(label) building \(i): derived gap \(gap) outside [3.0, \(maxGap)]")
-            XCTAssertLessThanOrEqual(abs(b.roofY - prev.roofY), maxStep,
-                                     "\(label) building \(i): derived roof step")
-            XCTAssertTrue((9.0...16.0).contains(b.width),
-                          "\(label) building \(i): width \(b.width)")
+            XCTAssertTrue((5.0...22.0).contains(b.width),
+                          "\(label) building \(i): width \(b.width) outside the v2 bands")
+            // The transition contract, EXACT (the generator
+            // clamps every segment itself): a plain transition
+            // is one in-range gap + one in-cap step; a stair
+            // transition is two in-range gaps around 2...3
+            // contiguous treads, every chained rise within the
+            // tread cap. A roof difference beyond maxStep is
+            // legal ONLY across a stair run.
+            let treads = course.steps.filter { $0.startX >= prev.endX && $0.endX <= b.startX }
+            if treads.isEmpty {
+                let gap = b.startX - prev.endX
+                XCTAssertTrue((3.0...maxGap).contains(gap),
+                              "\(label) building \(i): derived gap \(gap) outside [3.0, \(maxGap)]")
+                XCTAssertLessThanOrEqual(abs(b.roofY - prev.roofY), maxStep,
+                                         "\(label) building \(i): derived roof step")
+            } else {
+                XCTAssertTrue((2...3).contains(treads.count),
+                              "\(label) building \(i): stair tread count \(treads.count)")
+                XCTAssertTrue((3.0...maxGap).contains(treads[0].startX - prev.endX),
+                              "\(label) building \(i): stair entry gap")
+                XCTAssertTrue((3.0...maxGap).contains(b.startX - treads[treads.count - 1].endX),
+                              "\(label) building \(i): stair exit gap")
+                var chainRoof = prev.roofY
+                for (j, tread) in treads.enumerated() {
+                    if j > 0 {
+                        XCTAssertEqual(tread.startX, treads[j - 1].endX,
+                                       "\(label) building \(i): treads must be contiguous (derived gap exactly 0)")
+                    }
+                    XCTAssertTrue((2.2...3.0).contains(tread.width),
+                                  "\(label) building \(i): tread width \(tread.width)")
+                    XCTAssertLessThanOrEqual(abs(tread.roofY - chainRoof),
+                                             RooftopCourseGenerator.maxStairRise,
+                                             "\(label) building \(i): tread rise")
+                    chainRoof = tread.roofY
+                }
+                XCTAssertLessThanOrEqual(abs(b.roofY - chainRoof),
+                                         RooftopCourseGenerator.maxStairRise,
+                                         "\(label) building \(i): exit rise off the last tread")
+            }
             if let range = b.spikeRange {
+                XCTAssertGreaterThanOrEqual(b.width, 9.0,
+                                            "\(label) building \(i): spiked roof width")
                 XCTAssertGreaterThanOrEqual(range.lowerBound - b.startX, 2.5,
                                             "\(label) building \(i): spike left clearance")
                 XCTAssertGreaterThanOrEqual(b.endX - range.upperBound, 2.5,
@@ -160,6 +204,8 @@ final class ArcadeLevelsTests: XCTestCase {
         for coin in course.coins {
             XCTAssertNil(course.building(atX: coin.x),
                          "\(label): coin \(coin.index) floats over a roof")
+            XCTAssertNil(course.step(atX: coin.x),
+                         "\(label): coin \(coin.index) floats over a tread")
         }
     }
 
