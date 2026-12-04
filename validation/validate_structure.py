@@ -1203,10 +1203,17 @@ check("Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scrol
       and content_src.count(".toolbar(.hidden, for: .tabBar)") == 11,
       "")
 _bar = content_src.split("private func menuBar(safeBottom:")[1].split("private func menuSheetOverlay")[0]
-check("Menu bar: the closed bar is a layout participant under the TabView — three zones (2026-12-04): HOME button LEFT (house icon + HOME mono, writes selectedTab = .home), the current screen's mono name CENTRED as a hit-test-free ZStack sibling, MENU pill RIGHT, NO next-game chip; the bar's footprint is UNCHANGED (DottedRule + 8 top pad + 38pt row, bottom pad = safe area only) so the pinning measurements still reckon from it; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+42)",
+check("Menu bar: the closed bar is a layout participant under the TabView — three zones (2026-12-04): HOME button LEFT (house icon + HOME mono, writes selectedTab = .home), the current screen's name CENTRED as a hit-test-free ZStack sibling — the SPACED barTitle (DAILY WORD, not DAILY_WORD; the user's same-day order: spaces, no underscores — the menu rows keep the underscored monoTitle), MENU pill RIGHT, NO next-game chip; the bar's footprint is UNCHANGED (DottedRule + 8 top pad + 38pt row, bottom pad = safe area only) so the pinning measurements still reckon from it; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+42)",
       "menuBar(safeBottom:" in content_src
       and 'Text("MENU")' in content_src
-      and "selectedTab.monoTitle" in content_src
+      and "selectedTab.barTitle" in content_src
+      and "var barTitle: String" in content_src
+      and 'case .wordTrio: return "DAILY WORD"' in content_src
+      and 'case .groupFour: return "IN COMMON"' in content_src
+      and 'case .rareSeven: return "SEVEN SKIES"' in content_src
+      and 'case .rooftopRunner: return "ROOFTOP RUNNER"' in content_src
+      and 'case .stackTower: return "STACK TOWER"' in content_src
+      and 'case .wordHub: return "WORD GAMES"' in content_src
       and "selectedTab = .home" in _bar
       and 'Text("HOME")' in _bar
       and "Tab.home.icon" in _bar

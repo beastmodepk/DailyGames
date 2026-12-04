@@ -273,9 +273,10 @@ struct ContentView: View {
 
         /// The Dot Matrix chrome name: monospace, uppercase,
         /// underscored — WORD_TRIO, SEVEN_SKIES, ACCOUNT. The
-        /// bottom bar's current-game label and the menu list's
-        /// rows speak in this voice; the tab items and the
-        /// accessibility labels keep the plain titles.
+        /// menu list's rows speak in this voice; the tab items
+        /// and the accessibility labels keep the plain titles.
+        /// (The bottom bar's centred name uses `barTitle`, the
+        /// spaced variant — see below.)
         var monoTitle: String {
             switch self {
             case .home: return "HOME"
@@ -288,6 +289,27 @@ struct ContentView: View {
             case .rareSeven: return "SEVEN_SKIES"
             case .rooftopRunner: return "ROOFTOP_RUNNER"
             case .stackTower: return "STACK_TOWER"
+            case .account: return "ACCOUNT"
+            }
+        }
+
+        /// The bottom bar's centred name (the user's order,
+        /// 2026-12-04): the mono name with SPACES instead of
+        /// underscores — DAILY WORD, SEVEN SKIES, ACCOUNT. Only
+        /// the bar speaks this way; the menu rows keep
+        /// `monoTitle`, and no internal id changes.
+        var barTitle: String {
+            switch self {
+            case .home: return "HOME"
+            case .wordHub: return "WORD GAMES"
+            case .arcadeHub: return "ARCADE"
+            case .wordTrio: return "DAILY WORD"
+            case .groupFour: return "IN COMMON"
+            case .draftFive: return "DRAFT FIVE"
+            case .rareSix: return "RARE SIX"
+            case .rareSeven: return "SEVEN SKIES"
+            case .rooftopRunner: return "ROOFTOP RUNNER"
+            case .stackTower: return "STACK TOWER"
             case .account: return "ACCOUNT"
             }
         }
@@ -677,8 +699,10 @@ struct ContentView: View {
                 // a ZStack sibling of the button row, so it sits
                 // on the bar's true centre whatever the HOME
                 // button's and the MENU pill's widths are. It
-                // never takes touches.
-                Text(selectedTab.monoTitle)
+                // never takes touches. The name is the SPACED
+                // bar title (DAILY WORD, not DAILY_WORD — the
+                // user's order, 2026-12-04).
+                Text(selectedTab.barTitle)
                     .font(AppTheme.mono(12.5, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
