@@ -48,13 +48,15 @@ import SwiftUI
 // altitude is in its lane at that moment.
 //
 // SCORING & RECORDING: score = sum of caught tiers − 25 per
-// storm hit, floored at 0. Up to 3 completed flights of a date
-// are recorded (the shared ArcadeAttemptStore rule, 2026-12-04)
-// and the day's BEST recorded flight is the stored one — the
-// game+date counts once in the shared 20-free-games pool via
-// PremiumAccess however many of the 3 slots are used, and
-// flights past the third are practice. Past dates in the pager
-// window show the recorded flight.
+// storm hit, floored at 0. Exactly 3 flights of a date can be
+// played (the shared ArcadeAttemptStore HARD CAP, 2026-12-04):
+// a flight may only take off by claiming one of the day's 3
+// slots, every completed flight is recorded, and the day's
+// BEST recorded flight is the stored one — the game+date
+// counts once in the shared 20-free-games pool via
+// PremiumAccess however many of the 3 slots are used. When
+// the 3 are used the day is done: no fourth flight can start.
+// Past dates in the pager window show the recorded flight.
 //
 // PROGRESSION (2026-12-02): every 100 POINTS steps the plane
 // up a 6-stage ladder (SevenSkiesProgression) — the flight runs
@@ -258,9 +260,9 @@ struct SevenSkiesFlight: Codable, Equatable {
 /// Per-date Seven Skies recordings, keyed "sevenskies.<yyyy-MM-dd>"
 /// inside the per-account namespace (same pattern as the other
 /// games). The stored flight is the day's BEST recorded flight:
-/// up to 3 recorded flights a day (ArcadeAttemptStore), and a
-/// recorded flight replaces the stored one only when it scores
-/// higher (the user's order, 2026-12-04).
+/// 3 flights a day, each claimed at takeoff (ArcadeAttemptStore's
+/// hard cap), and a recorded flight replaces the stored one
+/// only when it scores higher (the user's order, 2026-12-04).
 enum SevenSkiesProgress {
     private static func key(date: Date) -> String {
         "acct.\(AuthManager.currentStorageKey).sevenskies.\(GameCalendar.key(for: date))"
@@ -291,17 +293,15 @@ enum SevenSkiesProgress {
         }
     }
 
-    /// Offers a completed flight to the day's record. Claims
-    /// one of the day's 3 recorded slots (ArcadeAttemptStore);
+    /// Records a completed flight in the slot it claimed at
+    /// takeoff (`attempt`, from ArcadeAttemptStore.claimAttempt
+    /// — the hard cap means a flight only ever completes with
+    /// a slot in hand, so every completed flight is recorded);
     /// the flight is stored when it is the day's first recorded
-    /// flight or it beats the stored best. Beyond the third
-    /// recorded flight the day is practice and nothing changes.
+    /// flight or it beats the stored best.
     @discardableResult
-    static func record(_ flight: SevenSkiesFlight, date: Date) -> ArcadeRecordOutcome {
+    static func record(_ flight: SevenSkiesFlight, date: Date, attempt: Int) -> ArcadeRecordOutcome {
         let existing = load(date: date)
-        guard let attempt = ArcadeAttemptStore.claimAttempt(
-            game: .sevenSkies, date: date, hasRecord: existing != nil)
-        else { return .practice }
         let setBest = existing.map { score(of: flight, date: date) > score(of: $0, date: date) } ?? false
         if existing == nil || setBest { save(flight, date: date) }
         return .recorded(attempt: attempt, setDailyBest: setBest)
@@ -606,11 +606,10 @@ struct SevenSkiesView: View {
     @State private var recorded: SevenSkiesFlight? = nil
     @State private var lastFlight: SevenSkiesFlight? = nil
     @State private var lastFlightSetBest = false
-    /// The 3-recorded-plays-a-day rule (2026-12-04): the slot
-    /// the last flight took (nil = it was practice), whether it
-    /// set a new daily best, and how many of the shown date's
-    /// slots are used — the briefing and results status lines
-    /// read from these.
+    /// The 3-plays-a-day HARD CAP (2026-12-04): the slot the
+    /// last flight took, whether it set a new daily best, and
+    /// how many of the shown date's slots are used — the
+    /// briefing and results status lines read from these.
     @State private var lastFlightAttempt: Int? = nil
     @State private var lastFlightSetDailyBest = false
     @State private var attemptsUsedToday = 0
@@ -640,15 +639,36 @@ struct SevenSkiesView: View {
     }
     private var flying: Bool { engine != nil && !(engine?.finished ?? true) }
 
-    /// The recorded-play status for the shown date (3 recorded
-    /// plays a day, the day's best is the score — the user's
-    /// order, 2026-12-04): which recorded play comes next, or
-    /// that the day's slots are used and replays are practice.
+    /// The play status for the shown date (3 plays a day, hard
+    /// cap, the day's best is the score — the user's orders,
+    /// 2026-12-04): which play comes next, or that the day's
+    /// plays are used up and nothing more can start today.
     private var attemptsStatusText: String {
-        if attemptsUsedToday >= ArcadeAttemptStore.maxRecordedPerDay {
-            return "ALL \(ArcadeAttemptStore.maxRecordedPerDay) RECORDED PLAYS USED — REPLAYS ARE PRACTICE"
+        if playsExhausted {
+            return "\(ArcadeAttemptStore.maxRecordedPerDay) OF \(ArcadeAttemptStore.maxRecordedPerDay) PLAYS USED — COME BACK TOMORROW"
         }
         return "PLAY \(attemptsUsedToday + 1) OF \(ArcadeAttemptStore.maxRecordedPerDay) COUNTS — BEST OF THE DAY IS YOUR SCORE"
+    }
+
+    /// The hard cap state: all 3 of the shown date's plays are
+    /// used — no flight can take off again on this date.
+    private var playsExhausted: Bool {
+        attemptsUsedToday >= ArcadeAttemptStore.maxRecordedPerDay
+    }
+
+    /// The used-up block shown where the results screen's Play
+    /// Again control would be when the day's plays are
+    /// exhausted: the count, and the only way back — tomorrow.
+    private var playsUsedUpView: some View {
+        VStack(spacing: 4) {
+            Text("\(ArcadeAttemptStore.maxRecordedPerDay) OF \(ArcadeAttemptStore.maxRecordedPerDay) PLAYS USED")
+                .font(AppTheme.mono(12, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.75))
+            Text("COME BACK TOMORROW")
+                .font(AppTheme.mono(12, weight: .bold))
+                .foregroundStyle(AppTheme.red)
+        }
+        .multilineTextAlignment(.center)
     }
 
     var body: some View {
@@ -766,15 +786,17 @@ struct SevenSkiesView: View {
                 .foregroundStyle(Color.white.opacity(0.6))
                 .multilineTextAlignment(.center)
             tierLegend
-            Button {
-                startFlight()
-            } label: {
-                Text("Take off")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            if !playsExhausted {
+                Button {
+                    startFlight()
+                } label: {
+                    Text("Take off")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(RedButtonStyle())
             }
-            .buttonStyle(RedButtonStyle())
             Spacer(minLength: 0)
             steerHint
         }
@@ -851,21 +873,14 @@ struct SevenSkiesView: View {
             Text("Rare catches: \(rarePct)")
                 .font(.headline)
                 .foregroundStyle(Color.white)
-            if lastFlight != nil {
-                if let attempt = lastFlightAttempt {
-                    Text("PLAY \(attempt) OF \(ArcadeAttemptStore.maxRecordedPerDay) — RECORDED")
+            if lastFlight != nil, let attempt = lastFlightAttempt {
+                Text("PLAY \(attempt) OF \(ArcadeAttemptStore.maxRecordedPerDay) — RECORDED")
+                    .font(AppTheme.mono(12, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.75))
+                if lastFlightSetDailyBest {
+                    Text("NEW DAILY BEST")
                         .font(AppTheme.mono(12, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.75))
-                    if lastFlightSetDailyBest {
-                        Text("NEW DAILY BEST")
-                            .font(AppTheme.mono(12, weight: .bold))
-                            .foregroundStyle(AppTheme.red)
-                    }
-                } else {
-                    Text("Practice flight — today's recorded best stands.")
-                        .font(.caption)
-                        .foregroundStyle(Color.white.opacity(0.55))
-                        .multilineTextAlignment(.center)
+                        .foregroundStyle(AppTheme.red)
                 }
             }
             // The rare-catch meter (Dot Matrix scene upgrade):
@@ -880,15 +895,19 @@ struct SevenSkiesView: View {
                 }
             }
             .frame(width: 190)
-            Button {
-                startFlight()
-            } label: {
-                Text("Play Again")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            if playsExhausted {
+                playsUsedUpView
+            } else {
+                Button {
+                    startFlight()
+                } label: {
+                    Text("Play Again")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(RedButtonStyle())
             }
-            .buttonStyle(RedButtonStyle())
             Spacer(minLength: 0)
         }
         .padding(.horizontal)
@@ -918,6 +937,22 @@ struct SevenSkiesView: View {
     }
 
     private func startFlight() {
+        // THE HARD CAP GATE (the user's order, 2026-12-04): a
+        // flight may only BEGIN by claiming one of the day's 3
+        // recorded slots — the claim IS the start permission,
+        // taken before any engine exists. A refused claim (all
+        // 3 used) starts nothing: the screen stays on the
+        // briefing / results in their used-up state. There is
+        // no unrecorded flight.
+        guard let attempt = ArcadeAttemptStore.claimAttempt(
+            game: .sevenSkies, date: selectedDate, hasRecord: recorded != nil)
+        else {
+            attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+                game: .sevenSkies, date: selectedDate, hasRecord: recorded != nil)
+            return
+        }
+        attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+            game: .sevenSkies, date: selectedDate, hasRecord: recorded != nil)
         // The flight flies the rotation's CURRENT level sky —
         // peeked, not drawn: the draw happens when the flight
         // completes (finishFlight), so an abandoned flight never
@@ -926,19 +961,19 @@ struct SevenSkiesView: View {
         dealtLevel = activeLevel
         let eng = SevenSkiesEngine(schedule: SevenSkiesGenerator.schedule(level: activeLevel))
         eng.onFinish = { flight in
-            finishFlight(flight)
+            finishFlight(flight, attempt: attempt)
         }
         engine = eng
         eng.start()
     }
 
-    private func finishFlight(_ flightIn: SevenSkiesFlight) {
+    private func finishFlight(_ flightIn: SevenSkiesFlight, attempt: Int) {
         // Tag the flight with the level it was flown on — its
         // totals forever recompute from that level's sky.
         var flight = flightIn
         if flight.level == nil { flight.level = activeLevel }
         let previousBest = personalBest
-        let outcome = SevenSkiesProgress.record(flight, date: selectedDate)
+        let outcome = SevenSkiesProgress.record(flight, date: selectedDate, attempt: attempt)
         lastFlightSetBest = false
         lastFlightSetDailyBest = false
         switch outcome {
@@ -970,15 +1005,13 @@ struct SevenSkiesView: View {
                                    won: true)
             }
             ReminderScheduler.cancelRemainingToday(for: .rareSeven)
-        case .practice:
-            lastFlightAttempt = nil
         }
         lastFlight = flight
         attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
             game: .sevenSkies, date: selectedDate, hasRecord: recorded != nil)
         // EVERY completed flight draws the next level from the
-        // rotation — recorded or practice alike (the user's
-        // order: a new one every time, not the same sky always).
+        // rotation (the user's order: a new one every time, not
+        // the same sky always).
         ArcadeLevelStore.drawNext(for: .sevenSkies)
         dealtLevel = ArcadeLevelStore.currentLevel(for: .sevenSkies)
         DailyStatusStore.refresh()

@@ -102,13 +102,15 @@ import SwiftUI
 //
 // SCORING & RECORDING: score = distance in whole metres (1 pt
 // per metre) + 25 per dot collected. Mirroring Seven Skies
-// EXACTLY: up to 3 recorded runs a day (the shared
-// ArcadeAttemptStore rule, 2026-12-04) and the day's BEST
-// recorded run is the stored one — the game+date counts once
-// in the shared 20-free-games pool via PremiumAccess however
-// many of the 3 slots are used, plays past the third are
-// practice, the personal best is the best RECORDED score, and
-// a new best earns its own history row. A run is a "win" for
+// EXACTLY: exactly 3 runs a day (the shared ArcadeAttemptStore
+// HARD CAP, 2026-12-04) — a run may only start by claiming one
+// of the day's 3 slots, every completed run is recorded, and
+// the day's BEST recorded run is the stored one — the
+// game+date counts once in the shared 20-free-games pool via
+// PremiumAccess however many of the 3 slots are used, the
+// personal best is the best RECORDED score, and a new best
+// earns its own history row. When the 3 are used the day is
+// done: no fourth run can start. A run is a "win" for
 // history when it reaches RooftopScoring.winThreshold (500 pts).
 //
 // INTEGRATION NOTE: this file references two cases the
@@ -577,9 +579,10 @@ struct RooftopRun: Codable, Equatable {
 /// Per-date Rooftop Runner recordings, keyed
 /// "rooftoprunner.<yyyy-MM-dd>" inside the per-account namespace
 /// (same pattern as Seven Skies). The stored run is the day's
-/// BEST recorded run: up to 3 recorded runs a day
-/// (ArcadeAttemptStore), and a recorded run replaces the stored
-/// one only when it scores higher (the user's order, 2026-12-04).
+/// BEST recorded run: 3 runs a day, each claimed at its start
+/// (ArcadeAttemptStore's hard cap), and a recorded run replaces
+/// the stored one only when it scores higher (the user's
+/// order, 2026-12-04).
 enum RooftopRunnerProgress {
     private static func key(date: Date) -> String {
         "acct.\(AuthManager.currentStorageKey).rooftoprunner.\(GameCalendar.key(for: date))"
@@ -600,17 +603,15 @@ enum RooftopRunnerProgress {
         }
     }
 
-    /// Offers a completed run to the day's record. Claims one
-    /// of the day's 3 recorded slots (ArcadeAttemptStore); the
+    /// Records a completed run in the slot it claimed at its
+    /// start (`attempt`, from ArcadeAttemptStore.claimAttempt
+    /// — the hard cap means a run only ever completes with a
+    /// slot in hand, so every completed run is recorded); the
     /// run is stored when it is the day's first recorded run or
-    /// it beats the stored best. Beyond the third recorded run
-    /// the day is practice and nothing changes.
+    /// it beats the stored best.
     @discardableResult
-    static func record(_ run: RooftopRun, date: Date) -> ArcadeRecordOutcome {
+    static func record(_ run: RooftopRun, date: Date, attempt: Int) -> ArcadeRecordOutcome {
         let existing = load(date: date)
-        guard let attempt = ArcadeAttemptStore.claimAttempt(
-            game: .rooftopRunner, date: date, hasRecord: existing != nil)
-        else { return .practice }
         let setBest = existing.map { run.score > $0.score } ?? false
         if existing == nil || setBest { save(run, date: date) }
         return .recorded(attempt: attempt, setDailyBest: setBest)
@@ -789,11 +790,10 @@ struct RooftopRunnerView: View {
     @State private var recorded: RooftopRun? = nil
     @State private var lastRun: RooftopRun? = nil
     @State private var lastRunSetBest = false
-    /// The 3-recorded-plays-a-day rule (2026-12-04): the slot
-    /// the last run took (nil = it was practice), whether it
-    /// set a new daily best, and how many of the shown date's
-    /// slots are used — the briefing and results status lines
-    /// read from these.
+    /// The 3-plays-a-day HARD CAP (2026-12-04): the slot the
+    /// last run took, whether it set a new daily best, and how
+    /// many of the shown date's slots are used — the briefing
+    /// and results status lines read from these.
     @State private var lastRunAttempt: Int? = nil
     @State private var lastRunSetDailyBest = false
     @State private var attemptsUsedToday = 0
@@ -809,15 +809,36 @@ struct RooftopRunnerView: View {
     private var course: RooftopCourse { RooftopCourseGenerator.course(level: dealtLevel) }
     private var running: Bool { engine != nil && !(engine?.finished ?? true) }
 
-    /// The recorded-play status for the shown date (3 recorded
-    /// plays a day, the day's best is the score — the user's
-    /// order, 2026-12-04): which recorded play comes next, or
-    /// that the day's slots are used and replays are practice.
+    /// The play status for the shown date (3 plays a day, hard
+    /// cap, the day's best is the score — the user's orders,
+    /// 2026-12-04): which play comes next, or that the day's
+    /// plays are used up and nothing more can start today.
     private var attemptsStatusText: String {
-        if attemptsUsedToday >= ArcadeAttemptStore.maxRecordedPerDay {
-            return "ALL \(ArcadeAttemptStore.maxRecordedPerDay) RECORDED PLAYS USED — REPLAYS ARE PRACTICE"
+        if playsExhausted {
+            return "\(ArcadeAttemptStore.maxRecordedPerDay) OF \(ArcadeAttemptStore.maxRecordedPerDay) PLAYS USED — COME BACK TOMORROW"
         }
         return "PLAY \(attemptsUsedToday + 1) OF \(ArcadeAttemptStore.maxRecordedPerDay) COUNTS — BEST OF THE DAY IS YOUR SCORE"
+    }
+
+    /// The hard cap state: all 3 of the shown date's plays are
+    /// used — no run can start again on this date.
+    private var playsExhausted: Bool {
+        attemptsUsedToday >= ArcadeAttemptStore.maxRecordedPerDay
+    }
+
+    /// The used-up block shown where the results screen's Run
+    /// Again control would be when the day's plays are
+    /// exhausted: the count, and the only way back — tomorrow.
+    private var playsUsedUpView: some View {
+        VStack(spacing: 4) {
+            Text("\(ArcadeAttemptStore.maxRecordedPerDay) OF \(ArcadeAttemptStore.maxRecordedPerDay) PLAYS USED")
+                .font(AppTheme.mono(12, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.75))
+            Text("COME BACK TOMORROW")
+                .font(AppTheme.mono(12, weight: .bold))
+                .foregroundStyle(AppTheme.red)
+        }
+        .multilineTextAlignment(.center)
     }
 
     var body: some View {
@@ -904,15 +925,17 @@ struct RooftopRunnerView: View {
             }
             .padding(12)
             .dottedSurface(cornerRadius: 14)
-            Button {
-                startRun()
-            } label: {
-                Text("Run")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            if !playsExhausted {
+                Button {
+                    startRun()
+                } label: {
+                    Text("Run")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(RedButtonStyle())
             }
-            .buttonStyle(RedButtonStyle())
             Spacer(minLength: 0)
         }
         .padding(.horizontal)
@@ -946,32 +969,29 @@ struct RooftopRunnerView: View {
             Text("Best: \(best) pts" + (lastRun != nil && lastRunSetBest ? " — new personal best! 🎉" : ""))
                 .font(.headline)
                 .foregroundStyle(Color.white)
-            if lastRun != nil {
-                if let attempt = lastRunAttempt {
-                    Text("PLAY \(attempt) OF \(ArcadeAttemptStore.maxRecordedPerDay) — RECORDED")
+            if lastRun != nil, let attempt = lastRunAttempt {
+                Text("PLAY \(attempt) OF \(ArcadeAttemptStore.maxRecordedPerDay) — RECORDED")
+                    .font(AppTheme.mono(12, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.75))
+                if lastRunSetDailyBest {
+                    Text("NEW DAILY BEST")
                         .font(AppTheme.mono(12, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.75))
-                    if lastRunSetDailyBest {
-                        Text("NEW DAILY BEST")
-                            .font(AppTheme.mono(12, weight: .bold))
-                            .foregroundStyle(AppTheme.red)
-                    }
-                } else {
-                    Text("Practice run — your recorded best for this date stands.")
-                        .font(.caption)
-                        .foregroundStyle(Color.white.opacity(0.55))
-                        .multilineTextAlignment(.center)
+                        .foregroundStyle(AppTheme.red)
                 }
             }
-            Button {
-                startRun()
-            } label: {
-                Text("Run Again")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            if playsExhausted {
+                playsUsedUpView
+            } else {
+                Button {
+                    startRun()
+                } label: {
+                    Text("Run Again")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(RedButtonStyle())
             }
-            .buttonStyle(RedButtonStyle())
             Spacer(minLength: 0)
         }
         .padding(.horizontal)
@@ -995,17 +1015,33 @@ struct RooftopRunnerView: View {
     }
 
     private func startRun() {
+        // THE HARD CAP GATE (the user's order, 2026-12-04): a
+        // run may only BEGIN by claiming one of the day's 3
+        // recorded slots — the claim IS the start permission,
+        // taken before any engine exists. A refused claim (all
+        // 3 used) starts nothing: the screen stays on the
+        // briefing / results in their used-up state. There is
+        // no unrecorded run.
+        guard let attempt = ArcadeAttemptStore.claimAttempt(
+            game: .rooftopRunner, date: selectedDate, hasRecord: recorded != nil)
+        else {
+            attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+                game: .rooftopRunner, date: selectedDate, hasRecord: recorded != nil)
+            return
+        }
+        attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+            game: .rooftopRunner, date: selectedDate, hasRecord: recorded != nil)
         let eng = RooftopRunnerEngine(course: course)
         eng.onFinish = { run in
-            finishRun(run)
+            finishRun(run, attempt: attempt)
         }
         engine = eng
         eng.start()
     }
 
-    private func finishRun(_ run: RooftopRun) {
+    private func finishRun(_ run: RooftopRun, attempt: Int) {
         let previousBest = personalBest
-        let outcome = RooftopRunnerProgress.record(run, date: selectedDate)
+        let outcome = RooftopRunnerProgress.record(run, date: selectedDate, attempt: attempt)
         lastRunSetBest = false
         lastRunSetDailyBest = false
         switch outcome {
@@ -1036,16 +1072,13 @@ struct RooftopRunnerView: View {
                                    won: true)
             }
             ReminderScheduler.cancelRemainingToday(for: .rooftopRunner)
-        case .practice:
-            lastRunAttempt = nil
         }
         lastRun = run
         attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
             game: .rooftopRunner, date: selectedDate, hasRecord: recorded != nil)
         // EVERY completed run draws the next level from the
-        // rotation — recorded or practice alike (the user's
-        // order: a new one every time, not the same course
-        // always).
+        // rotation (the user's order: a new one every time, not
+        // the same course always).
         ArcadeLevelStore.drawNext(for: .rooftopRunner)
         dealtLevel = ArcadeLevelStore.currentLevel(for: .rooftopRunner)
         DailyStatusStore.refresh()

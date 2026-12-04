@@ -8,9 +8,8 @@ import Foundation
 // Each Arcade game owns a bank of 15 PRE-MADE levels, difficulty
 // ramped 1 -> 15. A play no longer derives its layout from the
 // date (Seven Skies' same-sky-for-everyone and Rooftop Runner's
-// same-course-for-everyone are REPLACED by this): every play —
-// the recorded first play of a date and every practice replay
-// alike — draws the NEXT level from a per-account rotation.
+// same-course-for-everyone are REPLACED by this): every play
+// draws the NEXT level from a per-account rotation.
 //
 // DEALING (the Rare Six block-deal shape, sized to one game):
 // the 15 levels are dealt in a seeded shuffled order; NO level
@@ -277,27 +276,27 @@ enum ArcadeLevelStore {
 
 // MARK: - Daily recorded plays (3 a day, best counts)
 
-/// The outcome of offering one completed Arcade play to the
-/// day's record (the user's order, 2026-12-04: "Allow users to
-/// play the arcade game 3 times a day and use their high score
-/// of the day for each"). Shared by all three Arcade games —
-/// each game's per-date progress store calls
-/// ArcadeAttemptStore.claimAttempt BEFORE deciding what to
-/// store, and stores the play only when it claims a slot; the
-/// stored record is always the day's BEST recorded play, so a
-/// claiming play replaces the stored record only when it beats
-/// it. Plays beyond the third are practice and touch nothing.
+/// The outcome of recording one completed Arcade play (the
+/// user's orders, 2026-12-04: "Allow users to play the arcade
+/// game 3 times a day and use their high score of the day for
+/// each" — and, later the same day, the HARD CAP: "When we
+/// allow users to play just 3 games, that is it. Do not let
+/// them play but not count the score"). Shared by all three
+/// Arcade games. A play may only BEGIN by claiming one of the
+/// day's 3 slots through ArcadeAttemptStore.claimAttempt — a
+/// refused claim starts nothing, so every completed play
+/// is recorded: each game's per-date
+/// progress store is handed the slot the play claimed at its
+/// start and stores the play when it beats the day's best;
+/// the stored record is always the day's BEST recorded play.
 enum ArcadeRecordOutcome: Equatable {
-    /// The play took one of the day's recorded slots.
-    /// `attempt` is its 1-based slot number (1...3);
+    /// The play was recorded in the day's slot it claimed at
+    /// its start. `attempt` is its 1-based slot number (1...3);
     /// `setDailyBest` is true when the play strictly beat the
     /// day's previously recorded best and so became the stored
     /// record (false for the day's first recorded play — it IS
     /// the best, but it beat nothing).
     case recorded(attempt: Int, setDailyBest: Bool)
-    /// All 3 recorded slots for the day were already used: the
-    /// play was practice and changed nothing.
-    case practice
 }
 
 /// Per-account, per-game, per-date counts of RECORDED plays,
@@ -334,7 +333,9 @@ enum ArcadeAttemptStore {
 
     /// Claims the next recorded slot for `game` on `date` and
     /// returns its 1-based attempt number, or nil when the
-    /// day's 3 slots are used up (the play is then practice).
+    /// day's 3 slots are used up. Claims happen at a play's
+    /// START (the hard cap): a nil claim means the play may
+    /// not begin at all — there is no unrecorded play.
     @discardableResult
     static func claimAttempt(game: ArcadeLevelGame, date: Date, hasRecord: Bool) -> Int? {
         let used = attemptsUsed(game: game, date: date, hasRecord: hasRecord)

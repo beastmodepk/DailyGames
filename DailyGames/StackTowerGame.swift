@@ -21,17 +21,18 @@ import SwiftUI
 // validation/stress_stack_tower.py mirrors the trim / perfect /
 // miss maths exactly over 5,000 random drop sequences.
 //
-// SCORING & RECORDING (mirrors Seven Skies exactly): up to 3
-// completed runs of a date are recorded (the shared
-// ArcadeAttemptStore rule, 2026-12-04) and the day's BEST
-// recorded run is the stored one — it counts the game+date
-// once in the shared 20-free-games pool via PremiumAccess
-// however many of the 3 slots are used, and runs past the
-// third are practice: they never overwrite the recorded run
-// or the personal best. The personal best is the best
-// RECORDED score, recomputed from the per-date records in
-// the per-account store. A run "wins" its history row at 10+
-// floors (StackTowerProgress.wonBar).
+// SCORING & RECORDING (mirrors Seven Skies exactly): exactly
+// 3 runs of a date can be played (the shared ArcadeAttemptStore
+// HARD CAP, 2026-12-04) — a run may only start by claiming one
+// of the day's 3 slots, every completed run is recorded, and
+// the day's BEST recorded run is the stored one — it counts
+// the game+date once in the shared 20-free-games pool via
+// PremiumAccess however many of the 3 slots are used. When
+// the 3 are used the day is done: no fourth run can start.
+// The personal best is the best RECORDED score, recomputed
+// from the per-date records in the per-account store. A run
+// "wins" its history row at 10+ floors
+// (StackTowerProgress.wonBar).
 //
 // LEVEL BANKS (2026-12-04, the user's order): a run no longer
 // always plays the one fixed configuration — it plays a BANK
@@ -222,10 +223,10 @@ struct StackTowerRun: Codable, Equatable {
 /// Per-date Stack Tower recordings, keyed
 /// "stacktower.<yyyy-MM-dd>" inside the per-account namespace
 /// (same pattern as SevenSkiesProgress). The stored run is the
-/// day's BEST recorded run: up to 3 recorded runs a day
-/// (ArcadeAttemptStore), and a recorded run replaces the stored
-/// one only when it stacks more floors (the user's order,
-/// 2026-12-04).
+/// day's BEST recorded run: 3 runs a day, each claimed at its
+/// start (ArcadeAttemptStore's hard cap), and a recorded run
+/// replaces the stored one only when it stacks more floors
+/// (the user's order, 2026-12-04).
 enum StackTowerProgress {
     /// The history "won" bar: a recorded run at or above this
     /// many floors records a win.
@@ -250,18 +251,16 @@ enum StackTowerProgress {
         }
     }
 
-    /// Offers a completed run to the day's record. Claims one
-    /// of the day's 3 recorded slots (ArcadeAttemptStore); the
+    /// Records a completed run in the slot it claimed at its
+    /// start (`attempt`, from ArcadeAttemptStore.claimAttempt
+    /// — the hard cap means a run only ever completes with a
+    /// slot in hand, so every completed run is recorded); the
     /// run is stored when it is the day's first recorded run or
     /// it beats the stored best (more floors — the game's
-    /// score). Beyond the third recorded run the day is
-    /// practice and nothing changes.
+    /// score).
     @discardableResult
-    static func record(_ run: StackTowerRun, date: Date) -> ArcadeRecordOutcome {
+    static func record(_ run: StackTowerRun, date: Date, attempt: Int) -> ArcadeRecordOutcome {
         let existing = load(date: date)
-        guard let attempt = ArcadeAttemptStore.claimAttempt(
-            game: .stackTower, date: date, hasRecord: existing != nil)
-        else { return .practice }
         let setBest = existing.map { run.floors > $0.floors } ?? false
         if existing == nil || setBest { save(run, date: date) }
         return .recorded(attempt: attempt, setDailyBest: setBest)
@@ -299,15 +298,36 @@ struct StackTowerView: View {
 
     private enum Phase { case ready, playing, gameOver }
 
-    /// The recorded-play status for the shown date (3 recorded
-    /// plays a day, the day's best is the score — the user's
-    /// order, 2026-12-04): which recorded play comes next, or
-    /// that the day's slots are used and replays are practice.
+    /// The play status for the shown date (3 plays a day, hard
+    /// cap, the day's best is the score — the user's orders,
+    /// 2026-12-04): which play comes next, or that the day's
+    /// plays are used up and nothing more can start today.
     private var attemptsStatusText: String {
-        if attemptsUsedToday >= ArcadeAttemptStore.maxRecordedPerDay {
-            return "ALL \(ArcadeAttemptStore.maxRecordedPerDay) RECORDED PLAYS USED — REPLAYS ARE PRACTICE"
+        if playsExhausted {
+            return "\(ArcadeAttemptStore.maxRecordedPerDay) OF \(ArcadeAttemptStore.maxRecordedPerDay) PLAYS USED — COME BACK TOMORROW"
         }
         return "PLAY \(attemptsUsedToday + 1) OF \(ArcadeAttemptStore.maxRecordedPerDay) COUNTS — BEST OF THE DAY IS YOUR SCORE"
+    }
+
+    /// The hard cap state: all 3 of the shown date's plays are
+    /// used — no run can start again on this date.
+    private var playsExhausted: Bool {
+        attemptsUsedToday >= ArcadeAttemptStore.maxRecordedPerDay
+    }
+
+    /// The used-up block shown where the game-over screen's
+    /// Play Again control would be when the day's plays are
+    /// exhausted: the count, and the only way back — tomorrow.
+    private var playsUsedUpView: some View {
+        VStack(spacing: 4) {
+            Text("\(ArcadeAttemptStore.maxRecordedPerDay) OF \(ArcadeAttemptStore.maxRecordedPerDay) PLAYS USED")
+                .font(AppTheme.mono(12, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.75))
+            Text("COME BACK TOMORROW")
+                .font(AppTheme.mono(12, weight: .bold))
+                .foregroundStyle(AppTheme.red)
+        }
+        .multilineTextAlignment(.center)
     }
 
     @State private var phase: Phase = .ready
@@ -315,12 +335,16 @@ struct StackTowerView: View {
     @State private var recorded: StackTowerRun? = nil
     @State private var lastRun: StackTowerRun? = nil
     @State private var lastRunSetBest = false
-    /// The 3-recorded-plays-a-day rule (2026-12-04): the slot
-    /// the last run took (nil = it was practice), whether it
-    /// set a new daily best, and how many of the shown date's
-    /// slots are used — the briefing and game-over status lines
-    /// read from these.
+    /// The 3-plays-a-day HARD CAP (2026-12-04): the slot the
+    /// last run took, whether it set a new daily best, and how
+    /// many of the shown date's slots are used — the briefing
+    /// and game-over status lines read from these.
     @State private var lastRunAttempt: Int? = nil
+    /// The slot the run in progress claimed at its start
+    /// (startRun's hard-cap claim): finishRun records the run
+    /// in exactly this slot. Only ever read after startRun has
+    /// claimed — a run can only be in progress with a claim.
+    @State private var claimedAttempt: Int = 0
     @State private var lastRunSetDailyBest = false
     @State private var attemptsUsedToday = 0
     @State private var personalBest = 0
@@ -391,8 +415,10 @@ struct StackTowerView: View {
         // order, 2026-12-04): the phase starts at .ready and
         // loadDay resets to it, and leaving the tab mid-run
         // abandons the run back to the briefing — an abandoned
-        // run records nothing (a run records only when it ends
-        // on a miss). Only the briefing's button starts a run.
+        // run stores no score (a run records only when it ends
+        // on a miss), but it WAS started, so it has used one of
+        // the day's 3 plays: the hard cap claims a play when it
+        // begins. Only the briefing's button starts a run.
         .onDisappear {
             if phase == .playing {
                 phase = .ready
@@ -431,15 +457,17 @@ struct StackTowerView: View {
                 .font(AppTheme.mono(11, weight: .bold))
                 .foregroundStyle(Color.white.opacity(0.6))
                 .multilineTextAlignment(.center)
-            Button {
-                startRun()
-            } label: {
-                Text("START STACKING")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            if !playsExhausted {
+                Button {
+                    startRun()
+                } label: {
+                    Text("START STACKING")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(RedButtonStyle())
             }
-            .buttonStyle(RedButtonStyle())
             Spacer(minLength: 0)
         }
     }
@@ -609,32 +637,29 @@ struct StackTowerView: View {
                     + (lastRunSetBest ? " — new personal best! 🎉" : ""))
                 .font(.headline)
                 .foregroundStyle(Color.white)
-            if lastRun != nil {
-                if let attempt = lastRunAttempt {
-                    Text("PLAY \(attempt) OF \(ArcadeAttemptStore.maxRecordedPerDay) — RECORDED")
+            if lastRun != nil, let attempt = lastRunAttempt {
+                Text("PLAY \(attempt) OF \(ArcadeAttemptStore.maxRecordedPerDay) — RECORDED")
+                    .font(AppTheme.mono(12, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.75))
+                if lastRunSetDailyBest {
+                    Text("NEW DAILY BEST")
                         .font(AppTheme.mono(12, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.75))
-                    if lastRunSetDailyBest {
-                        Text("NEW DAILY BEST")
-                            .font(AppTheme.mono(12, weight: .bold))
-                            .foregroundStyle(AppTheme.red)
-                    }
-                } else {
-                    Text("Practice run — this date's recorded best stands.")
-                        .font(.caption)
-                        .foregroundStyle(Color.white.opacity(0.55))
-                        .multilineTextAlignment(.center)
+                        .foregroundStyle(AppTheme.red)
                 }
             }
-            Button {
-                startRun()
-            } label: {
-                Text("Play Again")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            if playsExhausted {
+                playsUsedUpView
+            } else {
+                Button {
+                    startRun()
+                } label: {
+                    Text("Play Again")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(RedButtonStyle())
             }
-            .buttonStyle(RedButtonStyle())
             Spacer(minLength: 0)
         }
     }
@@ -657,6 +682,23 @@ struct StackTowerView: View {
     }
 
     private func startRun() {
+        // THE HARD CAP GATE (the user's order, 2026-12-04): a
+        // run may only BEGIN by claiming one of the day's 3
+        // recorded slots — the claim IS the start permission,
+        // taken before the phase can change. A refused claim
+        // (all 3 used) starts nothing: the screen stays on the
+        // briefing / game-over in their used-up state. There is
+        // no unrecorded run.
+        guard let attempt = ArcadeAttemptStore.claimAttempt(
+            game: .stackTower, date: selectedDate, hasRecord: recorded != nil)
+        else {
+            attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+                game: .stackTower, date: selectedDate, hasRecord: recorded != nil)
+            return
+        }
+        claimedAttempt = attempt
+        attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
+            game: .stackTower, date: selectedDate, hasRecord: recorded != nil)
         // The run plays the rotation's CURRENT level config —
         // peeked, not drawn: the draw happens when the run ends
         // (finishRun), so the level on the HUD is the level
@@ -696,18 +738,18 @@ struct StackTowerView: View {
     }
 
     /// Game over — the Seven Skies recording flow, step for
-    /// step: a completed run that claims one of the day's 3
-    /// recorded slots is recorded (free-games pool — counted
-    /// once per game+date however many slots are used, the
+    /// step: the completed run is recorded in the slot it
+    /// claimed at its start (free-games pool — counted once
+    /// per game+date however many slots are used, the
     /// once-per-day history row carrying the day's best,
     /// personal best refresh + its own history row when beaten,
     /// today's remaining reminders cancelled, widget status
-    /// refreshed); runs past the third slot are practice and
-    /// touch nothing.
+    /// refreshed). Every completed run is recorded — the hard
+    /// cap leaves no other kind.
     private func finishRun() {
         let run = StackTowerRun(floors: logic.floors, perfects: logic.perfects)
         let previousBest = personalBest
-        let outcome = StackTowerProgress.record(run, date: selectedDate)
+        let outcome = StackTowerProgress.record(run, date: selectedDate, attempt: claimedAttempt)
         lastRunSetBest = false
         lastRunSetDailyBest = false
         switch outcome {
@@ -738,16 +780,13 @@ struct StackTowerView: View {
                                    won: true)
             }
             ReminderScheduler.cancelRemainingToday(for: .stackTower)
-        case .practice:
-            lastRunAttempt = nil
         }
         lastRun = run
         attemptsUsedToday = ArcadeAttemptStore.attemptsUsed(
             game: .stackTower, date: selectedDate, hasRecord: recorded != nil)
         phase = .gameOver
         // EVERY completed game draws the next level from the
-        // rotation — recorded or practice alike (the user's
-        // order: a new one every time).
+        // rotation (the user's order: a new one every time).
         ArcadeLevelStore.drawNext(for: .stackTower)
         dealtLevel = ArcadeLevelStore.currentLevel(for: .stackTower)
         DailyStatusStore.refresh()
