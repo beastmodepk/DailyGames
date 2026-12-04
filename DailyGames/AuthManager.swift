@@ -1,4 +1,5 @@
 import Foundation
+import AuthenticationServices
 
 // MARK: - Auth providers
 
@@ -15,6 +16,20 @@ enum AuthProviderID: String, CaseIterable {
     case apple
 }
 
+// MARK: - Sign in with Apple failures
+
+/// A Sign in with Apple failure the player should SEE (the
+/// user's bug report, 2026-12-04: sign-in "is not working" —
+/// it was in fact failing silently, because both entry points
+/// swallowed every non-success result without a word). Carries
+/// the error's own description plus its numeric code, so a
+/// failure is visible and reportable instead of invisible.
+/// User cancellation is NOT a failure and never lands here.
+struct AppleSignInFailure: Equatable {
+    let code: Int
+    let message: String
+}
+
 // MARK: - Auth manager
 
 /// Current signed-in account. Playing never requires signing in: when
@@ -26,6 +41,11 @@ final class AuthManager: ObservableObject {
     @Published private(set) var displayName: String?
     @Published private(set) var email: String?
     @Published private(set) var provider: String?
+    /// The last Sign in with Apple failure (nil = nothing to
+    /// show). Both sign-in entry points present their alert
+    /// from this one state; success and cancellation both
+    /// leave it nil.
+    @Published private(set) var lastAppleSignInFailure: AppleSignInFailure?
 
     init() {
         let d = UserDefaults.standard
@@ -46,6 +66,9 @@ final class AuthManager: ObservableObject {
     }
 
     func signInWithApple(userId: String, name: String?, email: String?) {
+        // A success buries any earlier failure: nothing is
+        // left for the alert to show.
+        lastAppleSignInFailure = nil
         let d = UserDefaults.standard
         accountId = userId
         provider = AuthProviderID.apple.rawValue
@@ -61,6 +84,61 @@ final class AuthManager: ObservableObject {
             self.email = email
             d.set(email, forKey: "auth.email")
         }
+    }
+
+    // MARK: Sign in with Apple — the shared result path
+
+    /// THE result handler for Sign in with Apple, shared by
+    /// both entry points (the Account page and onboarding) so
+    /// the two can never drift apart again. Success extracts
+    /// the credential and signs in (which clears any recorded
+    /// failure); failure goes through recordAppleSignInError —
+    /// a real failure is recorded for the alert, a user
+    /// cancellation records nothing. Returns true only when
+    /// the player ended up signed in.
+    @discardableResult
+    func handleAppleSignInResult(_ result: Result<ASAuthorization, Error>) -> Bool {
+        switch result {
+        case .success(let authorization):
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
+                lastAppleSignInFailure = AppleSignInFailure(
+                    code: -1,
+                    message: "Apple sent back an unexpected kind of credential.")
+                return false
+            }
+            var name: String?
+            if let fullName = credential.fullName {
+                let formatted = PersonNameComponentsFormatter().string(from: fullName)
+                if !formatted.isEmpty { name = formatted }
+            }
+            signInWithApple(userId: credential.user, name: name, email: credential.email)
+            return true
+        case .failure(let error):
+            recordAppleSignInError(error)
+            return false
+        }
+    }
+
+    /// Records a Sign in with Apple failure for the alert —
+    /// EXCEPT a user cancellation (ASAuthorizationError,
+    /// code 1001 / .canceled), which is the player changing
+    /// their mind, not a failure: it records nothing and
+    /// clears any stale failure, staying silent as standard.
+    func recordAppleSignInError(_ error: Error) {
+        let nsError = error as NSError
+        if nsError.domain == "com.apple.AuthenticationServices.AuthorizationError",
+           nsError.code == ASAuthorizationError.Code.canceled.rawValue {
+            lastAppleSignInFailure = nil
+            return
+        }
+        lastAppleSignInFailure = AppleSignInFailure(code: nsError.code,
+                                                    message: error.localizedDescription)
+    }
+
+    /// Clears the recorded failure (the failure alert's
+    /// dismiss path, so it presents exactly once).
+    func clearAppleSignInFailure() {
+        lastAppleSignInFailure = nil
     }
 
     /// Saves a display name for the ACTIVE account (guest included).
