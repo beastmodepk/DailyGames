@@ -252,7 +252,7 @@ extension View {
               isPresented: Binding(
                 get: { auth.lastAppleSignInFailure != nil },
                 set: { if !$0 { auth.clearAppleSignInFailure() } }),
-              presenting: auth.lastAppleSignInFailure) {
+              presenting: auth.lastAppleSignInFailure) { _ in
             Button("OK", role: .cancel) { auth.clearAppleSignInFailure() }
         } message: { failure in
             Text("\(failure.message) (code \(failure.code))")
