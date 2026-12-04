@@ -18,11 +18,19 @@ import SwiftUI
 // phenomena are seeded per flight — five catchable rares plus
 // the two storm cells.
 //
-// SAME SKY FOR EVERYONE: the spawn schedule is deterministic from
-// the date via ONE seeded generator, implemented identically in the
-// Muse testbed (TS), here (Swift), and the Python reference in
-// validation/stress_seven_skies.py; the unit tests pin this
-// implementation to the reference schedules for fixed dates.
+// SAME SKY FOR EVERYONE — RETIRED 2026-12-04 (the user's level
+// bank order): the spawn schedule used to be deterministic from
+// the date via ONE seeded generator. A flight now flies a BANK
+// LEVEL's sky (ArcadeLevels): the level's fixed seed and its
+// ramped special-tier multiset through the SAME generator core,
+// dealt fresh every play by the per-account rotation — a new
+// sky every flight instead of the same one all day. The date
+// path survives untouched below: it is what pre-bank recorded
+// flights were flown on (their totals still recompute from it),
+// and the generator — implemented identically in the Muse
+// testbed (TS), here (Swift), and the Python reference in
+// validation/stress_seven_skies.py — is still pinned by the unit
+// tests to the reference schedules for fixed dates.
 //
 // GENERATOR SPEC: PRNG LCG, state = (1664525*state + 1013904223)
 // mod 2^32, seeded with dayNumber; randBelow(n) advances once and
@@ -93,12 +101,21 @@ enum SevenSkiesGenerator {
     static let specialTiers = [40, 40, 60, 60, 85, 85, 100]
 
     static func schedule(dayNumber: Int) -> [SkyPhenomenon] {
-        var state: UInt32 = UInt32(truncatingIfNeeded: dayNumber)
+        schedule(seed: dayNumber, specialTiers: specialTiers)
+    }
+
+    /// The generator core: one seeded LCG sky for an arbitrary
+    /// seed and special-tier multiset. The date path above is
+    /// this with the classic multiset; the LEVEL path below is
+    /// this with a bank level's seed + ramped multiset
+    /// (ArcadeLevels) — same maths, same invariants.
+    static func schedule(seed: Int, specialTiers tiersIn: [Int]) -> [SkyPhenomenon] {
+        var state: UInt32 = UInt32(truncatingIfNeeded: seed)
         func randBelow(_ n: Int) -> Int {
             state = state &* 1664525 &+ 1013904223
             return Int(state % UInt32(n))
         }
-        var tiers = specialTiers
+        var tiers = tiersIn
         var i = tiers.count - 1
         while i >= 1 {
             let j = randBelow(i + 1)
@@ -106,7 +123,7 @@ enum SevenSkiesGenerator {
             i -= 1
         }
         var specials: [SkyPhenomenon] = []
-        for k in 0..<7 {
+        for k in 0..<tiers.count {
             let spawn = 60 + k * 75 + randBelow(60)
             let lane = randBelow(5)
             specials.append(SkyPhenomenon(timeDs: spawn, tier: tiers[k],
@@ -139,6 +156,14 @@ enum SevenSkiesGenerator {
 
     static func schedule(for date: Date) -> [SkyPhenomenon] {
         schedule(dayNumber: DailyWordProvider.dayNumber(for: date))
+    }
+
+    /// A bank level's sky (ArcadeLevels): the level's fixed seed
+    /// and its ramped special-tier multiset through the same
+    /// generator core the date skies use.
+    static func schedule(level: Int) -> [SkyPhenomenon] {
+        let spec = ArcadeLevels.sevenSkiesLevel(level)
+        return schedule(seed: spec.seed, specialTiers: spec.specialTiers)
     }
 }
 
@@ -188,19 +213,28 @@ struct SevenSkiesFlight: Codable, Equatable {
     /// Flights recorded before the hazard rule carry no
     /// stormHits key and decode as 0 (see init(from:)).
     var stormHits: Int = 0
+    /// The bank level this flight was flown on (level banks,
+    /// 2026-12-04): the schedule a flight's totals recompute
+    /// from is its LEVEL's sky. Flights recorded before the
+    /// banks carry no level key and decode as nil — their
+    /// totals recompute from their DATE's sky, exactly as
+    /// before.
+    var level: Int? = nil
 
     /// Points one storm-cell hit costs.
     static let stormPenalty = 25
 
-    init(caughtIndices: [Int], stormHits: Int = 0) {
+    init(caughtIndices: [Int], stormHits: Int = 0, level: Int? = nil) {
         self.caughtIndices = caughtIndices
         self.stormHits = stormHits
+        self.level = level
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         caughtIndices = try container.decode([Int].self, forKey: .caughtIndices)
         stormHits = try container.decodeIfPresent(Int.self, forKey: .stormHits) ?? 0
+        level = try container.decodeIfPresent(Int.self, forKey: .level) ?? nil
     }
 
     /// The flight's score: caught tiers summed, minus the storm
@@ -266,7 +300,11 @@ enum SevenSkiesProgress {
             let suffix = String(storedKey.dropFirst(prefix.count))
             guard suffix.count == 10, let date = f.date(from: suffix),
                   let flight = load(date: date) else { continue }
-            best = max(best, flight.total(schedule: SevenSkiesGenerator.schedule(for: date)))
+            // A bank-era flight's total recomputes from its
+            // LEVEL's sky; a pre-bank flight's from its date's.
+            let sched = flight.level.map { SevenSkiesGenerator.schedule(level: $0) }
+                ?? SevenSkiesGenerator.schedule(for: date)
+            best = max(best, flight.total(schedule: sched))
         }
         return best
     }
@@ -549,8 +587,26 @@ struct SevenSkiesView: View {
     @State private var engine: SevenSkiesEngine? = nil
     @State private var canPlay = true
     @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
+    /// Level banks (2026-12-04): the level the NEXT flight will
+    /// fly (peeked from the per-account rotation — peeking never
+    /// consumes) and the level the flight in progress / just
+    /// finished was flown on.
+    @State private var dealtLevel: Int = 1
+    @State private var activeLevel: Int = 1
 
-    private var schedule: [SkyPhenomenon] { SevenSkiesGenerator.schedule(for: selectedDate) }
+    /// The schedule the RESULTS and totals on screen refer to:
+    /// the shown flight's own level sky (bank era) or its date
+    /// sky (pre-bank recordings); with no flight to show, the
+    /// next flight's dealt level sky.
+    private var schedule: [SkyPhenomenon] {
+        if let flight = lastFlight ?? recorded {
+            if let level = flight.level {
+                return SevenSkiesGenerator.schedule(level: level)
+            }
+            return SevenSkiesGenerator.schedule(for: selectedDate)
+        }
+        return SevenSkiesGenerator.schedule(level: dealtLevel)
+    }
     private var flying: Bool { engine != nil && !(engine?.finished ?? true) }
 
     var body: some View {
@@ -593,7 +649,7 @@ struct SevenSkiesView: View {
     @ViewBuilder
     private var content: some View {
         if let engine, !engine.finished {
-            SevenSkiesFlightView(engine: engine, personalBest: personalBest,
+            SevenSkiesFlightView(engine: engine, personalBest: personalBest, level: activeLevel,
                                  safeTopInset: safeTopInset, bottomInset: bottomInset,
                                  reduceMotion: reduceMotion)
         } else {
@@ -661,6 +717,9 @@ struct SevenSkiesView: View {
                     .font(.headline)
                     .foregroundStyle(Color.white)
             }
+            Text("LEVEL \(dealtLevel) — a new sky every flight")
+                .font(AppTheme.mono(11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.6))
             tierLegend
             Button {
                 startFlight()
@@ -794,11 +853,18 @@ struct SevenSkiesView: View {
         lastFlightSetBest = false
         recorded = SevenSkiesProgress.load(date: selectedDate)
         personalBest = SevenSkiesProgress.personalBest()
+        dealtLevel = ArcadeLevelStore.currentLevel(for: .sevenSkies)
         refreshAccess()
     }
 
     private func startFlight() {
-        let eng = SevenSkiesEngine(schedule: schedule)
+        // The flight flies the rotation's CURRENT level sky —
+        // peeked, not drawn: the draw happens when the flight
+        // completes (finishFlight), so an abandoned flight never
+        // consumes a level.
+        activeLevel = ArcadeLevelStore.currentLevel(for: .sevenSkies)
+        dealtLevel = activeLevel
+        let eng = SevenSkiesEngine(schedule: SevenSkiesGenerator.schedule(level: activeLevel))
         eng.onFinish = { flight in
             finishFlight(flight)
         }
@@ -806,7 +872,11 @@ struct SevenSkiesView: View {
         eng.start()
     }
 
-    private func finishFlight(_ flight: SevenSkiesFlight) {
+    private func finishFlight(_ flightIn: SevenSkiesFlight) {
+        // Tag the flight with the level it was flown on — its
+        // totals forever recompute from that level's sky.
+        var flight = flightIn
+        if flight.level == nil { flight.level = activeLevel }
         let previousBest = personalBest
         let wasRecorded = SevenSkiesProgress.record(flight, date: selectedDate)
         lastFlightSetBest = false
@@ -832,6 +902,11 @@ struct SevenSkiesView: View {
         }
         lastFlight = flight
         lastFlightWasRecorded = wasRecorded
+        // EVERY completed flight draws the next level from the
+        // rotation — recorded or practice alike (the user's
+        // order: a new one every time, not the same sky always).
+        ArcadeLevelStore.drawNext(for: .sevenSkies)
+        dealtLevel = ArcadeLevelStore.currentLevel(for: .sevenSkies)
         DailyStatusStore.refresh()
         refreshAccess()
     }
@@ -842,9 +917,14 @@ struct SevenSkiesView: View {
         UserDefaults.standard.set(true, forKey: key)
         let total = flight.total(schedule: schedule)
         let rares = flight.caughtIndices.filter { schedule[$0].tier >= 40 && schedule[$0].tier != 60 }.count
+        // The catchable-rare count varies by bank level now
+        // (storms take a bigger share of the 7 specials as
+        // levels rise), so the denominator is the schedule's
+        // own count, not a fixed 5.
+        let raresAppeared = schedule.filter { $0.tier >= 40 && $0.tier != 60 }.count
         GameHistory.record(dateKey: GameCalendar.key(for: selectedDate),
                            game: "Seven Skies",
-                           detail: "Flight \(total) pts · \(rares) of 5 rare skies",
+                           detail: "Flight \(total) pts · \(rares) of \(raresAppeared) rare skies",
                            won: rares >= 3)
     }
 
@@ -919,6 +999,9 @@ struct SevenSkiesFlightView: View {
     /// The recorded personal best when the flight began; the HUD
     /// shows the live max of it and the current score.
     let personalBest: Int
+    /// The bank level being flown (level banks, 2026-12-04),
+    /// shown as a HUD chip like every other readout.
+    let level: Int
     let safeTopInset: CGFloat
     let bottomInset: CGFloat
     let reduceMotion: Bool
@@ -1001,6 +1084,7 @@ struct SevenSkiesFlightView: View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
                 hudChip("SCORE \(engine.score)")
+                hudChip("LEVEL \(level)")
                 hudChip("STAGE \(engine.stage + 1)")
             }
             Spacer()
