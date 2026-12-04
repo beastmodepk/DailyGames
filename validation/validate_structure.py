@@ -1017,7 +1017,13 @@ check("Enable registry (GameAccess): OptionalGame carries its universe + enable-
       and "case .oddOne, .twinTwo: return false" in access_src,
       "")
 
-odd_src = open(os.path.join(ROOT, "DailyGames", "OddOneGame.swift")).read()
+# Odd One was removed completely on 2026-12-04 (user's order;
+# NO park copy — git history is its archive): its source file
+# is GONE from the app on purpose. The removal check below pins
+# the absence + the tombstones; nothing may read the file any
+# more. (SeededShuffle, the shared helper its file used to
+# hold, was extracted to SeededShuffle.swift first.)
+odd_exists = os.path.exists(os.path.join(ROOT, "DailyGames", "OddOneGame.swift"))
 # Twin Two was parked/removed on 2026-12-04: its source file is
 # GONE from the app on purpose (the living copy is in
 # ~/workspace/twin-two-parked). The removal check below pins the
@@ -1060,9 +1066,7 @@ check("Free games: refusal keyed on the games count — canPlay(game:on:) consul
       and "PremiumAccess.recordPlayed(game: .rareSix, date:" in rs_src
       and "PremiumAccess.canPlay(game: .rareSix, on:" in rs_src
       and "PremiumAccess.recordPlayed(game: .rareSeven, date:" in skies_src
-      and "PremiumAccess.canPlay(game: .rareSeven, on:" in skies_src
-      and "PremiumAccess.recordPlayed(game: .oddOne, date:" in odd_src
-      and "PremiumAccess.canPlay(game: .oddOne, on:" in odd_src,
+      and "PremiumAccess.canPlay(game: .rareSeven, on:" in skies_src,
       "")
 check("Free games: migration derives the pool from proven per-game records (recorded flags, Group Four progress dates, finished-game history) behind a one-time flag",
       "migratePlayedGamesIfNeeded" in wg_src
@@ -1152,9 +1156,6 @@ check("Reminders merge: scheduling covers every game id, derived from enablement
       and "ReminderSettings" not in scheduler_src
       and "isDraftFiveFinished" in reminders_src and "isRareSixFinished" in reminders_src
       and "isSevenSkiesFinished" in reminders_src
-      and "isOddOneFinished" in reminders_src
-      and "Odd One is ready" in reminders_src
-      and "GameAccess.isEnabled(.oddOne)" in reminders_src
       and "Draft Five is ready" in reminders_src and "Rare Six is ready" in reminders_src
       and "Seven Skies is ready" in reminders_src
       and "isRooftopRunnerFinished" in reminders_src and "isStackTowerFinished" in reminders_src
@@ -1166,8 +1167,7 @@ check("Reminders merge: enabling a game primes permission (Profile toggle path),
       "ReminderScheduler.requestPermissionThenSync()" in access_src
       and "ReminderScheduler.cancelRemainingToday(for: .draftFive)" in df_src
       and "ReminderScheduler.cancelRemainingToday(for: .rareSix)" in rs_src
-      and "ReminderScheduler.cancelRemainingToday(for: .rareSeven)" in skies_src
-      and "ReminderScheduler.cancelRemainingToday(for: .oddOne)" in odd_src,
+      and "ReminderScheduler.cancelRemainingToday(for: .rareSeven)" in skies_src,
       "")
 
 # Menu (user-approved LIST, 2026-12-03 — supersedes the arc
@@ -1188,7 +1188,7 @@ check("Menu (Universes, 2026-12-04 + the same-day reversal): navigation is group
       and "menuNavRow(.account)" in content_src
       and "TabView(selection: $selectedTab)" in content_src,
       "")
-check("Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scroll/wheel state, no fan geometry or fan views anywhere; the tab bar is hidden on every tab's root content (x12 tabs — Home, 2 hubs, 8 games, Account; was x13 before Twin Two's removal on 2026-12-04 — the per-tab rule from the double-menu regression)",
+check("Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scroll/wheel state, no fan geometry or fan views anywhere; the tab bar is hidden on every tab's root content (x11 tabs — Home, 2 hubs, 7 games, Account; was x12 before Odd One's removal on 2026-12-04, x13 before Twin Two's — the per-tab rule from the double-menu regression)",
       "useWheel" not in content_src
       and "wheelPosition" not in content_src
       and "wheelBar" not in content_src
@@ -1198,7 +1198,7 @@ check("Menu: the wheel strip, the tab pill AND the arc fan are GONE — no scrol
       and "fanSpots" not in content_src
       and "FanItemView" not in content_src
       and "fanOverlay" not in content_src
-      and content_src.count(".toolbar(.hidden, for: .tabBar)") == 12,
+      and content_src.count(".toolbar(.hidden, for: .tabBar)") == 11,
       "")
 check("Menu bar: the closed bar is a layout participant under the TabView — current game LEFT + MENU pill RIGHT, NO next-game chip; bottom inset is a 10pt breathing gap; Seven Skies adds the closed bar's footprint (+42)",
       "menuBar(safeBottom:" in content_src
@@ -1276,8 +1276,7 @@ check("Headings off: no game-title heading on any game screen (Group Four / Draf
       'Text("Group Four")' not in conn_src
       and 'Text("Draft Five")' not in draft_src_full
       and 'Text("Rare Six")' not in rs_src_full
-      and 'Text("Seven Skies")' not in skies_src_full
-      and 'Text("Odd One")' not in odd_src,
+      and 'Text("Seven Skies")' not in skies_src_full,
       "")
 check("Shared date: exactly one @State selectedDate in ContentView, bound into all five games; no game keeps its own date state; every game screen opens with the shared pager",
       content_src.count("@State private var selectedDate") == 1
@@ -1317,8 +1316,7 @@ check("Date headings aligned: every game root is full-height + TOP-anchored; Sev
       and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in rs_src_full
       and ".frame(maxWidth: .infinity, maxHeight: .infinity)" not in rs_src_full.replace(
           ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)", "")
-      and ".padding(.top, safeTopInset + ChromeInsets.topGap)" in swift_block(skies_src_full, "private var stateColumn")
-      and ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)" in odd_src,
+      and ".padding(.top, safeTopInset + ChromeInsets.topGap)" in swift_block(skies_src_full, "private var stateColumn"),
       "")
 
 # Date at the VERY TOP (user, 2026-12-02: "we need to bring
@@ -1346,16 +1344,16 @@ check("Date headings aligned: every game root is full-height + TOP-anchored; Sev
 # reporters + hosting tests asserting the pager's measured
 # minY within 8pt of the safe-area top in every game), pinned
 # here so they can never be dropped silently.
-check("Date at the very top: one minimal shared top gap (ChromeInsets.topGap = 6) drives the scaffold inset for all ten padded tabs (Home, hubs, games — Universes count, minus Twin Two, removed 2026-12-04) and Seven Skies' overlaid pager alike",
+check("Date at the very top: one minimal shared top gap (ChromeInsets.topGap = 6) drives the scaffold inset for all nine padded tabs (Home, hubs, games — Universes count, minus Twin Two and Odd One, both removed 2026-12-04) and Seven Skies' overlaid pager alike",
       "static let topGap: CGFloat = 6" in content_src
       and "resolvedSafeTop(geometryTop: geometryTop) + ChromeInsets.topGap" in content_src
-      and content_src.count("resolvedTopInset(geometryTop: proxy.safeAreaInsets.top)") == 10
+      and content_src.count("resolvedTopInset(geometryTop: proxy.safeAreaInsets.top)") == 9
       and ".padding(.top, safeTopInset + ChromeInsets.topGap)" in swift_block(skies_src_full, "private var stateColumn")
       and "safeTopInset + 24" not in skies_src_full,
       "")
 check("Date at the very top (2026-12-03 fix): every tab ignores the safe area via the ONE gameTabChrome helper (container inset defeated — no double-count), and MEASUREMENT tests pin the pager's real frame in every game",
       "func gameTabChrome(top: CGFloat, bottom: CGFloat)" in content_src
-      and content_src.count(".gameTabChrome(top:") == 10
+      and content_src.count(".gameTabChrome(top:") == 9
       and ".ignoresSafeArea(edges: [.top, .bottom])" in swift_block(content_src, "func gameTabChrome")
       and "enum LayoutMetrics" in content_src
       and "LayoutMetrics.reportPager(minY:" in content_src
@@ -1421,36 +1419,11 @@ check("Word Trio: date pager ABOVE the Easy/Medium/Hard selector in the header",
       < wt_body.index("\n            header\n"),
       "")
 
-# Odd One (ported from the Muse prototype, 2026-12-03): joins
-# the suite with the full integration surface — opt-in case
-# defaulting OFF, tab + fan items + deep links, widget status
-# row, merged reminders, free-games pool counting, onboarding
-# row at the TOP of the picker, and its own dedicated stress
-# bed. Twin Two joined the same day and was parked/removed on
-# 2026-12-04 — its check below is a REMOVAL check now.
-oo_puzzles = []
-for m in re.finditer(r'OddOnePuzzle\(group: \[(.*?)\],\s*connection: "(.*?)",\s*'
-                     r'impostor: "(.*?)",\s*fakeConnection: "(.*?)"\)', odd_src, re.S):
-    oo_puzzles.append((re.findall(r'"(.*?)"', m.group(1)), m.group(2), m.group(3), m.group(4)))
-oo_audit_ok = len(oo_puzzles) == 14
-for group, connection, impostor, fake in oo_puzzles:
-    oo_audit_ok = oo_audit_ok and len(group) == 4 and impostor not in group \
-        and len(set(group + [impostor])) == 5 and bool(connection) and bool(fake)
-check("Odd One puzzles: 14 authored puzzles x (4 group + 1 impostor), exactly one impostor each, connection + fake connection present",
-      oo_audit_ok, f"puzzles={len(oo_puzzles)}")
-check("Odd One anchors: puzzle 0 = planets/Pluto, puzzle 11 = seasons/Monsoon (2026-11-30, dayNumber 20787 % 14), puzzle 13 = coastal states/Arizona",
-      len(oo_puzzles) == 14 and oo_puzzles[0][2] == "Pluto"
-      and oo_puzzles[11][2] == "Monsoon" and oo_puzzles[13][2] == "Arizona", "")
-check("Odd One engine: rotation abs(dayNumber) % 14, FNV-1a + mulberry32 seeded shuffle over '<date>|oddOne', 100 points, select-then-confirm lock-in, reveal (connection + alibi) only after the pick, own progress + recorded keys",
-      "abs(day) % puzzles.count" in odd_src
-      and "2166136261" in odd_src and "0x6D2B79F5" in odd_src
-      and 'fnv1a("\\(GameCalendar.key(for: date))|oddOne")' in odd_src
-      and "static let points = 100" in odd_src
-      and "Lock it in" in odd_src and "The impostor's alibi" in odd_src
-      and ".oddone.\\(GameCalendar.key(for: date))" in odd_src
-      and ".oddone.recorded." in odd_src
-      and "testOddOneWordOrderParityWithMuse" in tests_src,
-      "")
+# Odd One (ported from the Muse prototype, 2026-12-03) was
+# REMOVED COMPLETELY on 2026-12-04 at the user's order — no
+# park copy (unlike Twin Two); git history is its archive.
+# Its removal check sits next to Twin Two's, below.
+
 check("Twin Two REMOVED (parked 2026-12-04 in ~/workspace/twin-two-parked): no game file, no stress bed in the app gate, no reference to its types anywhere, and NO surface wires it — no tab, no menu/hub/Home entry, no Account toggle, no onboarding row, no deep link, no widget status row, no reminder wiring; the enum cases stay as TOMBSTONES (raw values reserved, never reused) so saved pools, enable flags, history-derived migration and scheduled-notification ids keep their meaning",
       not twin_exists
       and not os.path.exists(os.path.join(ROOT, "validation", "stress_twin_two.py"))
@@ -1474,14 +1447,32 @@ check("Twin Two REMOVED (parked 2026-12-04 in ~/workspace/twin-two-parked): no g
       and '"twintwo.recorded."' in wg_src and 'entry.game == "Twin Two"' in wg_src
       and "func testTwinTwoMatcher" not in tests_src and "func testTwinTwoScoring" not in tests_src,
       "")
-check("Odd One wiring: opt-in case (title, summary, OFF default), tab + fan nav order (after Seven Skies, before Account), deep link, widget status row",
-      'case .oddOne: return "Odd One"' in access_src
-      and 'case .oddOne: return "Five words, four belong — spot the impostor. One pick decides the day."' in access_src
-      and 'Label("Odd One", systemImage: "eye.fill")' in content_src
-      and 'case "oddOne":' in content_src
-      and "if gamePrefs.isEnabled(.oddOne) { items.append(.oddOne) }" in content_src
-      and 'id: "oddOne", title: "Odd One"' in daily_src
-      and "OddOneProgress.load" in daily_src,
+check("Odd One REMOVED COMPLETELY (2026-12-04, user's order — NO park copy, git history is the archive): no game file, no stress bed in the app gate, no reference to its types anywhere, and NO surface wires it — no tab, no menu/hub/Home entry, no Account toggle, no Home setup row, no deep link, no widget status row, no reminder wiring; the enum cases stay as TOMBSTONES (raw values reserved, never reused) so saved pools, enable flags, history-derived migration and scheduled-notification ids keep their meaning; SeededShuffle, the shared helper its file held, survives in its own file",
+      not odd_exists
+      and not os.path.exists(os.path.join(ROOT, "validation", "stress_odd_one.py"))
+      and "OddOneView" not in all_src and "OddOneProgress" not in all_src
+      and "OddOneData" not in all_src and "OddOnePuzzle" not in all_src
+      and "OddOneDayState" not in all_src
+      and "enum SeededShuffle" in all_src
+      and 'Label("Odd One", systemImage: "eye.fill")' not in content_src
+      and 'case "oddOne":' not in content_src
+      and "items.append(.oddOne)" not in content_src
+      and "tabs.append(.oddOne)" not in content_src
+      and 'title: "Odd One"' not in content_src
+      and "optionalGameRow(.oddOne)" not in acct_src
+      and 'id: "oddOne"' not in daily_src
+      and "GameAccess.isEnabled(.oddOne)" not in daily_src
+      and "isOddOneFinished" not in reminders_src
+      and "Odd One is ready" not in reminders_src
+      and "GameAccess.isEnabled(.oddOne)" not in reminders_src
+      and "cancelRemainingToday(for: .oddOne)" not in all_src
+      and "case .oddOne, .twinTwo: return false" in access_src
+      and "case oddOne, twinTwo, groupFour, draftFive, rareSix, rareSeven, rooftopRunner, stackTower" in access_src
+      and "case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven, rooftopRunner, stackTower" in wg_src
+      and "case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven, rooftopRunner, stackTower" in reminders_src
+      and '"oddone.recorded."' in wg_src and 'entry.game == "Odd One"' in wg_src
+      and "PlayedGame.oddOne.rawValue" in open(os.path.join(ROOT, "DailyGamesTests", "NewGamesTests.swift")).read()
+      and "func testOddOne" not in tests_src,
       "")
 
 # Account page (user-confirmed layout, 2026-12-03): "Account"
@@ -1533,16 +1524,17 @@ check("Price: $3/year EVERYWHERE — no $3/month or $3/mo string anywhere in the
 # Numeric order (the user's rule, 2026-12-03): the games' names
 # carry their numbers — Odd One 1, Twin Two 2, Word Trio 3, Group
 # Four 4, Draft Five 5, Rare Six 6, Seven Skies 7 — and every list
-# of games runs 1-7: the Account games list (OptionalGame case
-# order + Word Trio slotted at 3), the fan menu (navItems),
-# Home's first-open setup groups (pinned above), and the
-# widget status rows.
+# of games runs in that order: the Account games list (OptionalGame
+# case order + Word Trio slotted at 3), the fan menu (navItems),
+# Home's first-open setup groups (pinned above), and the widget
+# status rows. Slots 1 and 2 are tombstones since 2026-12-04
+# (Odd One and Twin Two removed), so the live lists run 3-7.
 _nav = content_src[content_src.index("private var wordMenuItems"):content_src.index("private func optionalGame")]
 _nav_order = [_nav.index(f"items.append(.{t})") for t in
-              ["oddOne", "wordTrio", "groupFour", "draftFive", "rareSix", "rareSeven", "rooftopRunner", "stackTower"]]
+              ["wordTrio", "groupFour", "draftFive", "rareSix", "rareSeven", "rooftopRunner", "stackTower"]]
 _daily_order = [daily_src.index(f'id: "{t}"') for t in
-                ["oddOne", "wordTrio", "groupFour", "draftFive", "rareSix", "rareSeven"]]
-check("Numeric order 1-7 + Arcade: OptionalGame cases declared 1,2,4,5,6,7 then the two Arcade games appended; the grouped menu appends word games 1-7 then arcade (Seven Skies, Rooftop Runner, Stack Tower); Account groups its rows by universe with Daily Word slotted at 3; widget status rows built 1-7",
+                ["wordTrio", "groupFour", "draftFive", "rareSix", "rareSeven"]]
+check("Numeric order 3-7 + Arcade (slots 1-2 tombstoned): OptionalGame cases declared 1,2,4,5,6,7 then the two Arcade games appended; the grouped menu appends word games 3-7 then arcade (Seven Skies, Rooftop Runner, Stack Tower); Account groups its rows by universe with Daily Word slotted at 3; widget status rows built 3-7",
       "case oddOne, twinTwo, groupFour, draftFive, rareSix, rareSeven, rooftopRunner, stackTower" in access_src
       and "wordTrioRow" in acct_src
       and _nav_order == sorted(_nav_order)
@@ -1748,9 +1740,10 @@ if failed:
 #   Draft Five  validation/stress_draft_five.py  (5,000 actions)
 #   Seven Skies validation/stress_seven_skies.py (5,000 schedules)
 #   Rare Six    validation/stress_rare_six.py    (5,000 prompt plays)
-#   Odd One     validation/stress_odd_one.py     (5,000 pick checks)
 # (Twin Two's bed left the gate with the game on 2026-12-04; the
-# living copy runs in ~/workspace/twin-two-parked.)
+# living copy runs in ~/workspace/twin-two-parked. Odd One's bed
+# left the gate with the game the same day — removed completely,
+# no park; git history is its archive.)
 # Default behavior is unchanged: fast structural checks only. The
 # push rule requires validate_structure.py --full (all five beds
 # green) + both green GitHub workflows before any push counts as done.
@@ -1762,7 +1755,6 @@ if "--full" in sys.argv:
         ("Draft Five", "stress_draft_five.py"),
         ("Seven Skies", "stress_seven_skies.py"),
         ("Rare Six", "stress_rare_six.py"),
-        ("Odd One", "stress_odd_one.py"),
         ("Free games model", "stress_free_games.py"),
         ("Rooftop Runner", "stress_rooftop_runner.py"),
         ("Stack Tower", "stress_stack_tower.py"),
