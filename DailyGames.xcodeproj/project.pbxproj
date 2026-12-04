@@ -29,6 +29,7 @@
 		D20000000000000000000035 /* StackTowerGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000035 /* StackTowerGame.swift */; };
 		D20000000000000000000036 /* RooftopRunnerGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000036 /* RooftopRunnerGame.swift */; };
 		D20000000000000000000037 /* ArcadeLevels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000037 /* ArcadeLevels.swift */; };
+		D20000000000000000000038 /* SeededShuffle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000038 /* SeededShuffle.swift */; };
 		D20000000000000000000025 /* DraftFiveGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000025 /* DraftFiveGame.swift */; };
 		D20000000000000000000029 /* ProGames.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000029 /* ProGames.swift */; };
 		D20000000000000000000026 /* GameAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000026 /* GameAccess.swift */; };
@@ -100,6 +101,7 @@
 		D10000000000000000000035 /* StackTowerGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StackTowerGame.swift; sourceTree = "<group>"; };
 		D10000000000000000000036 /* RooftopRunnerGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RooftopRunnerGame.swift; sourceTree = "<group>"; };
 		D10000000000000000000037 /* ArcadeLevels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArcadeLevels.swift; sourceTree = "<group>"; };
+		D10000000000000000000038 /* SeededShuffle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeededShuffle.swift; sourceTree = "<group>"; };
 		D10000000000000000000025 /* DraftFiveGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftFiveGame.swift; sourceTree = "<group>"; };
 		D10000000000000000000029 /* ProGames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProGames.swift; sourceTree = "<group>"; };
 		D10000000000000000000026 /* GameAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameAccess.swift; sourceTree = "<group>"; };
@@ -187,6 +189,7 @@
 				D10000000000000000000035 /* StackTowerGame.swift */,
 				D10000000000000000000036 /* RooftopRunnerGame.swift */,
 				D10000000000000000000037 /* ArcadeLevels.swift */,
+				D10000000000000000000038 /* SeededShuffle.swift */,
 				D10000000000000000000025 /* DraftFiveGame.swift */,
 				D10000000000000000000026 /* GameAccess.swift */,
 				D10000000000000000000027 /* GlassStyle.swift */,
@@ -384,6 +387,7 @@
 				D20000000000000000000035 /* StackTowerGame.swift in Sources */,
 				D20000000000000000000036 /* RooftopRunnerGame.swift in Sources */,
 				D20000000000000000000037 /* ArcadeLevels.swift in Sources */,
+				D20000000000000000000038 /* SeededShuffle.swift in Sources */,
 				D20000000000000000000025 /* DraftFiveGame.swift in Sources */,
 				D20000000000000000000026 /* GameAccess.swift in Sources */,
 				D20000000000000000000027 /* GlassStyle.swift in Sources */,
