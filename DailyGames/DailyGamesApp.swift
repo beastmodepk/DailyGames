@@ -50,7 +50,7 @@ enum FreshStartReset {
 }
 
 @main
-struct SaySplitApp: App {
+struct DailyGamesApp: App {
     @StateObject private var auth = AuthManager()
     @Environment(\.scenePhase) private var scenePhase
     /// First-run onboarding gate (see OnboardingGate): true only

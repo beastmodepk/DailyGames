@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		D20000000000000000000001 /* SaySplitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000001 /* SaySplitApp.swift */; };
+		D20000000000000000000001 /* DailyGamesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000001 /* DailyGamesApp.swift */; };
 		D20000000000000000000002 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002 /* Models.swift */; };
 		D20000000000000000000003 /* CoreLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000003 /* CoreLogic.swift */; };
 		D20000000000000000000004 /* CommandParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000004 /* CommandParser.swift */; };
@@ -37,9 +37,9 @@
 		D20000000000000000000018 /* AuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000018 /* AuthManager.swift */; };
 		D20000000000000000000019 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000019 /* AccountView.swift */; };
 		D20000000000000000000012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000012 /* Assets.xcassets */; };
-		D40000000000000000000001 /* SaySplitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000001 /* SaySplitTests.swift */; };
-		E20000000000000000000001 /* WordGamesWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = E10000000000000000000001 /* WordGamesWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		E20000000000000000000002 /* WordGamesWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000011 /* WordGamesWidget.swift */; };
+		D40000000000000000000001 /* DailyGamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000001 /* DailyGamesTests.swift */; };
+		E20000000000000000000001 /* DailyGamesWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = E10000000000000000000001 /* DailyGamesWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E20000000000000000000002 /* DailyGamesWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000011 /* DailyGamesWidget.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -48,14 +48,14 @@
 			containerPortal = A10000000000000000000001 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = A20000000000000000000001;
-			remoteInfo = SaySplit;
+			remoteInfo = DailyGames;
 		};
 		A50000000000000000000003 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A10000000000000000000001 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = A20000000000000000000003;
-			remoteInfo = WordGamesWidget;
+			remoteInfo = DailyGamesWidget;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -66,7 +66,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				E20000000000000000000001 /* WordGamesWidget.appex in Embed App Extensions */,
+				E20000000000000000000001 /* DailyGamesWidget.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -74,7 +74,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		D10000000000000000000001 /* SaySplitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaySplitApp.swift; sourceTree = "<group>"; };
+		D10000000000000000000001 /* DailyGamesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyGamesApp.swift; sourceTree = "<group>"; };
 		D10000000000000000000002 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		D10000000000000000000003 /* CoreLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreLogic.swift; sourceTree = "<group>"; };
 		D10000000000000000000004 /* CommandParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandParser.swift; sourceTree = "<group>"; };
@@ -103,16 +103,16 @@
 		D10000000000000000000017 /* ConnectionsGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionsGame.swift; sourceTree = "<group>"; };
 		D10000000000000000000018 /* AuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthManager.swift; sourceTree = "<group>"; };
 		D10000000000000000000019 /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
-		D10000000000000000000020 /* SaySplit.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SaySplit.entitlements; sourceTree = "<group>"; };
+		D10000000000000000000020 /* DailyGames.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DailyGames.entitlements; sourceTree = "<group>"; };
 		D10000000000000000000012 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D10000000000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		D10000000000000000000090 /* SaySplit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SaySplit.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		D30000000000000000000001 /* SaySplitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaySplitTests.swift; sourceTree = "<group>"; };
-		D30000000000000000000090 /* SaySplitTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SaySplitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		E10000000000000000000001 /* WordGamesWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WordGamesWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		E10000000000000000000011 /* WordGamesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordGamesWidget.swift; sourceTree = "<group>"; };
+		D10000000000000000000090 /* DailyGames.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DailyGames.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D30000000000000000000001 /* DailyGamesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyGamesTests.swift; sourceTree = "<group>"; };
+		D30000000000000000000090 /* DailyGamesTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DailyGamesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E10000000000000000000001 /* DailyGamesWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DailyGamesWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E10000000000000000000011 /* DailyGamesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyGamesWidget.swift; sourceTree = "<group>"; };
 		E10000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		E10000000000000000000013 /* WordGamesWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WordGamesWidget.entitlements; sourceTree = "<group>"; };
+		E10000000000000000000013 /* DailyGamesWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DailyGamesWidget.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -143,17 +143,17 @@
 		A10000000000000000000002 = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000004 /* SaySplit */,
-				A10000000000000000000005 /* SaySplitTests */,
-				E10000000000000000000002 /* WordGamesWidget */,
+				A10000000000000000000004 /* DailyGames */,
+				A10000000000000000000005 /* DailyGamesTests */,
+				E10000000000000000000002 /* DailyGamesWidget */,
 				A10000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		A10000000000000000000004 /* SaySplit */ = {
+		A10000000000000000000004 /* DailyGames */ = {
 			isa = PBXGroup;
 			children = (
-				D10000000000000000000001 /* SaySplitApp.swift */,
+				D10000000000000000000001 /* DailyGamesApp.swift */,
 				D10000000000000000000002 /* Models.swift */,
 				D10000000000000000000003 /* CoreLogic.swift */,
 				D10000000000000000000004 /* CommandParser.swift */,
@@ -182,47 +182,47 @@
 				D10000000000000000000027 /* GlassStyle.swift */,
 				D10000000000000000000028 /* DailyStatus.swift */,
 				D10000000000000000000029 /* ProGames.swift */,
-				D10000000000000000000020 /* SaySplit.entitlements */,
+				D10000000000000000000020 /* DailyGames.entitlements */,
 				D10000000000000000000012 /* Assets.xcassets */,
 				D10000000000000000000013 /* Info.plist */,
 			);
-			path = SaySplit;
+			path = DailyGames;
 			sourceTree = "<group>";
 		};
-		A10000000000000000000005 /* SaySplitTests */ = {
+		A10000000000000000000005 /* DailyGamesTests */ = {
 			isa = PBXGroup;
 			children = (
-				D30000000000000000000001 /* SaySplitTests.swift */,
+				D30000000000000000000001 /* DailyGamesTests.swift */,
 			);
-			path = SaySplitTests;
+			path = DailyGamesTests;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				D10000000000000000000090 /* SaySplit.app */,
-				D30000000000000000000090 /* SaySplitTests.xctest */,
-				E10000000000000000000001 /* WordGamesWidget.appex */,
+				D10000000000000000000090 /* DailyGames.app */,
+				D30000000000000000000090 /* DailyGamesTests.xctest */,
+				E10000000000000000000001 /* DailyGamesWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		E10000000000000000000002 /* WordGamesWidget */ = {
+		E10000000000000000000002 /* DailyGamesWidget */ = {
 			isa = PBXGroup;
 			children = (
-				E10000000000000000000011 /* WordGamesWidget.swift */,
-				E10000000000000000000013 /* WordGamesWidget.entitlements */,
+				E10000000000000000000011 /* DailyGamesWidget.swift */,
+				E10000000000000000000013 /* DailyGamesWidget.entitlements */,
 				E10000000000000000000012 /* Info.plist */,
 			);
-			path = WordGamesWidget;
+			path = DailyGamesWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A20000000000000000000001 /* SaySplit */ = {
+		A20000000000000000000001 /* DailyGames */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A30000000000000000000002 /* Build configuration list for PBXNativeTarget "SaySplit" */;
+			buildConfigurationList = A30000000000000000000002 /* Build configuration list for PBXNativeTarget "DailyGames" */;
 			buildPhases = (
 				A40000000000000000000001 /* Sources */,
 				A40000000000000000000002 /* Frameworks */,
@@ -234,14 +234,14 @@
 			dependencies = (
 				A50000000000000000000004 /* PBXTargetDependency */,
 			);
-			name = SaySplit;
-			productName = SaySplit;
-			productReference = D10000000000000000000090 /* SaySplit.app */;
+			name = DailyGames;
+			productName = DailyGames;
+			productReference = D10000000000000000000090 /* DailyGames.app */;
 			productType = "com.apple.product-type.application";
 		};
-		A20000000000000000000002 /* SaySplitTests */ = {
+		A20000000000000000000002 /* DailyGamesTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A30000000000000000000003 /* Build configuration list for PBXNativeTarget "SaySplitTests" */;
+			buildConfigurationList = A30000000000000000000003 /* Build configuration list for PBXNativeTarget "DailyGamesTests" */;
 			buildPhases = (
 				A40000000000000000000004 /* Sources */,
 				A40000000000000000000005 /* Frameworks */,
@@ -252,14 +252,14 @@
 			dependencies = (
 				A50000000000000000000002 /* PBXTargetDependency */,
 			);
-			name = SaySplitTests;
-			productName = SaySplitTests;
-			productReference = D30000000000000000000090 /* SaySplitTests.xctest */;
+			name = DailyGamesTests;
+			productName = DailyGamesTests;
+			productReference = D30000000000000000000090 /* DailyGamesTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		A20000000000000000000003 /* WordGamesWidget */ = {
+		A20000000000000000000003 /* DailyGamesWidget */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A30000000000000000000004 /* Build configuration list for PBXNativeTarget "WordGamesWidget" */;
+			buildConfigurationList = A30000000000000000000004 /* Build configuration list for PBXNativeTarget "DailyGamesWidget" */;
 			buildPhases = (
 				A40000000000000000000007 /* Sources */,
 				A40000000000000000000008 /* Frameworks */,
@@ -269,9 +269,9 @@
 			);
 			dependencies = (
 			);
-			name = WordGamesWidget;
-			productName = WordGamesWidget;
-			productReference = E10000000000000000000001 /* WordGamesWidget.appex */;
+			name = DailyGamesWidget;
+			productName = DailyGamesWidget;
+			productReference = E10000000000000000000001 /* DailyGamesWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -296,7 +296,7 @@
 					};
 				};
 			};
-			buildConfigurationList = A30000000000000000000001 /* Build configuration list for PBXProject "SaySplit" */;
+			buildConfigurationList = A30000000000000000000001 /* Build configuration list for PBXProject "DailyGames" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -309,9 +309,9 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				A20000000000000000000001 /* SaySplit */,
-				A20000000000000000000002 /* SaySplitTests */,
-				A20000000000000000000003 /* WordGamesWidget */,
+				A20000000000000000000001 /* DailyGames */,
+				A20000000000000000000002 /* DailyGamesTests */,
+				A20000000000000000000003 /* DailyGamesWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -346,7 +346,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D20000000000000000000001 /* SaySplitApp.swift in Sources */,
+				D20000000000000000000001 /* DailyGamesApp.swift in Sources */,
 				D20000000000000000000002 /* Models.swift in Sources */,
 				D20000000000000000000003 /* CoreLogic.swift in Sources */,
 				D20000000000000000000004 /* CommandParser.swift in Sources */,
@@ -382,7 +382,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D40000000000000000000001 /* SaySplitTests.swift in Sources */,
+				D40000000000000000000001 /* DailyGamesTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -390,7 +390,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E20000000000000000000002 /* WordGamesWidget.swift in Sources */,
+				E20000000000000000000002 /* DailyGamesWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -399,12 +399,12 @@
 /* Begin PBXTargetDependency section */
 		A50000000000000000000002 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = A20000000000000000000001 /* SaySplit */;
+			target = A20000000000000000000001 /* DailyGames */;
 			targetProxy = A50000000000000000000001 /* PBXContainerItemProxy */;
 		};
 		A50000000000000000000004 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = A20000000000000000000003 /* WordGamesWidget */;
+			target = A20000000000000000000003 /* DailyGamesWidget */;
 			targetProxy = A50000000000000000000003 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -439,13 +439,13 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
-				CODE_SIGN_ENTITLEMENTS = SaySplit/SaySplit.entitlements;
-				INFOPLIST_FILE = SaySplit/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = DailyGames/DailyGames.entitlements;
+				INFOPLIST_FILE = DailyGames/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				ENABLE_TESTABILITY = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.saysplit;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.dailygames;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -461,12 +461,12 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
-				CODE_SIGN_ENTITLEMENTS = SaySplit/SaySplit.entitlements;
-				INFOPLIST_FILE = SaySplit/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = DailyGames/DailyGames.entitlements;
+				INFOPLIST_FILE = DailyGames/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.saysplit;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.dailygames;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -484,11 +484,11 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.saysplit.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.dailygames.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SaySplit.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SaySplit";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DailyGames.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DailyGames";
 			};
 			name = Debug;
 		};
@@ -503,11 +503,11 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.saysplit.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.dailygames.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SaySplit.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SaySplit";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DailyGames.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DailyGames";
 			};
 			name = Release;
 		};
@@ -515,16 +515,16 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = WordGamesWidget/WordGamesWidget.entitlements;
+				CODE_SIGN_ENTITLEMENTS = DailyGamesWidget/DailyGamesWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = WordGamesWidget/Info.plist;
+				INFOPLIST_FILE = DailyGamesWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.saysplit.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.dailygames.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -536,16 +536,16 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = WordGamesWidget/WordGamesWidget.entitlements;
+				CODE_SIGN_ENTITLEMENTS = DailyGamesWidget/DailyGamesWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = WordGamesWidget/Info.plist;
+				INFOPLIST_FILE = DailyGamesWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.saysplit.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parthey.dailygames.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -556,7 +556,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A30000000000000000000001 /* Build configuration list for PBXProject "SaySplit" */ = {
+		A30000000000000000000001 /* Build configuration list for PBXProject "DailyGames" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A30000000000000000000011 /* Debug */,
@@ -565,7 +565,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A30000000000000000000002 /* Build configuration list for PBXNativeTarget "SaySplit" */ = {
+		A30000000000000000000002 /* Build configuration list for PBXNativeTarget "DailyGames" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A30000000000000000000021 /* Debug */,
@@ -574,7 +574,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A30000000000000000000003 /* Build configuration list for PBXNativeTarget "SaySplitTests" */ = {
+		A30000000000000000000003 /* Build configuration list for PBXNativeTarget "DailyGamesTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A30000000000000000000031 /* Debug */,
@@ -583,7 +583,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A30000000000000000000004 /* Build configuration list for PBXNativeTarget "WordGamesWidget" */ = {
+		A30000000000000000000004 /* Build configuration list for PBXNativeTarget "DailyGamesWidget" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A30000000000000000000041 /* Debug */,

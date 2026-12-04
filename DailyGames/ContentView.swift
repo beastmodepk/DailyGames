@@ -108,7 +108,7 @@ import AuthenticationServices
 /// and the shared keyboard report their real global frames,
 /// and unit tests host the real scaffold at a real device size
 /// and assert the pager's measured minY sits within 8pt of the
-/// safe-area top in every game (see SaySplitTests).
+/// safe-area top in every game (see DailyGamesTests).
 
 /// The ONE gap between the safe area and the top of every game
 /// screen (user's order, 2026-12-02: "bring the dates all the

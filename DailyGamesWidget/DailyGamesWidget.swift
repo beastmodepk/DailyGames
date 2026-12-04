@@ -1,12 +1,12 @@
 import WidgetKit
 import SwiftUI
 
-// Word Games home-screen widget (Item 7): today's status across
+// Daily Games home-screen widget (Item 7): today's status across
 // the user's ENABLED games, and a tap-through into the app on the
 // game's own tab.
 //
 // The widget reads the daily-status record the app publishes into
-// the App Group container (see SaySplit/DailyStatus.swift — the
+// the App Group container (see DailyGames/DailyStatus.swift — the
 // JSON shape, group id and key are shared by convention; keep the
 // two sides in sync). It never computes game state itself.
 //
@@ -37,7 +37,7 @@ private struct WidgetSnapshot: Codable, Equatable {
 }
 
 private enum WidgetStatusReader {
-    static let appGroupID = "group.com.parthey.saysplit"
+    static let appGroupID = "group.com.parthey.dailygames"
     static let recordKey = "dailyStatus.v1"
 
     private static func todayKey() -> String {
@@ -206,9 +206,9 @@ private struct MediumView: View {
 }
 
 @main
-struct WordGamesWidget: Widget {
+struct DailyGamesWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "WordGamesWidget", provider: Provider()) { entry in
+        StaticConfiguration(kind: "DailyGamesWidget", provider: Provider()) { entry in
             WidgetRootView(entry: entry)
                 .containerBackground(Color(red: 0.043, green: 0.043, blue: 0.043), for: .widget)
         }

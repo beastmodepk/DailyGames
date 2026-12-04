@@ -1,9 +1,9 @@
 import XCTest
 import SwiftUI
 import UIKit
-@testable import SaySplit
+@testable import DailyGames
 
-final class SaySplitTests: XCTestCase {
+final class DailyGamesTests: XCTestCase {
 
     // MARK: - Word evaluation
 

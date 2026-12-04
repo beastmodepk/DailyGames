@@ -5,7 +5,7 @@ import WidgetKit
 ///
 /// The widget extension cannot read the app's UserDefaults, so the
 /// app publishes a tiny daily-status record into the shared App
-/// Group container ("group.com.parthey.saysplit"): today's date,
+/// Group container ("group.com.parthey.dailygames"): today's date,
 /// the current account's namespace key, and one done/not-done flag
 /// per game the user has ENABLED (Word Trio always; the optional
 /// games follow their Profile toggles — a disabled game simply
@@ -22,7 +22,7 @@ import WidgetKit
 /// the widget's timelines; the widget additionally refreshes
 /// itself at local midnight rollover.
 enum DailyStatusStore {
-    static let appGroupID = "group.com.parthey.saysplit"
+    static let appGroupID = "group.com.parthey.dailygames"
     static let recordKey = "dailyStatus.v1"
 
     struct GameStatus: Codable, Equatable {

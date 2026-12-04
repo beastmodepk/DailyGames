@@ -16,9 +16,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "A20000000000000000000001"
-               BuildableName = "SaySplit.app"
-               BlueprintName = "SaySplit"
-               ReferencedContainer = "container:SaySplit.xcodeproj">
+               BuildableName = "DailyGames.app"
+               BlueprintName = "DailyGames"
+               ReferencedContainer = "container:DailyGames.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
          <BuildActionEntry
@@ -30,9 +30,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "A20000000000000000000003"
-               BuildableName = "WordGamesWidget.appex"
-               BlueprintName = "WordGamesWidget"
-               ReferencedContainer = "container:SaySplit.xcodeproj">
+               BuildableName = "DailyGamesWidget.appex"
+               BlueprintName = "DailyGamesWidget"
+               ReferencedContainer = "container:DailyGames.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
          <BuildActionEntry
@@ -44,9 +44,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "A20000000000000000000002"
-               BuildableName = "SaySplitTests.xctest"
-               BlueprintName = "SaySplitTests"
-               ReferencedContainer = "container:SaySplit.xcodeproj">
+               BuildableName = "DailyGamesTests.xctest"
+               BlueprintName = "DailyGamesTests"
+               ReferencedContainer = "container:DailyGames.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -64,9 +64,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "A20000000000000000000002"
-               BuildableName = "SaySplitTests.xctest"
-               BlueprintName = "SaySplitTests"
-               ReferencedContainer = "container:SaySplit.xcodeproj">
+               BuildableName = "DailyGamesTests.xctest"
+               BlueprintName = "DailyGamesTests"
+               ReferencedContainer = "container:DailyGames.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -86,9 +86,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A20000000000000000000001"
-            BuildableName = "SaySplit.app"
-            BlueprintName = "SaySplit"
-            ReferencedContainer = "container:SaySplit.xcodeproj">
+            BuildableName = "DailyGames.app"
+            BlueprintName = "DailyGames"
+            ReferencedContainer = "container:DailyGames.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -103,9 +103,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A20000000000000000000001"
-            BuildableName = "SaySplit.app"
-            BlueprintName = "SaySplit"
-            ReferencedContainer = "container:SaySplit.xcodeproj">
+            BuildableName = "DailyGames.app"
+            BlueprintName = "DailyGames"
+            ReferencedContainer = "container:DailyGames.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

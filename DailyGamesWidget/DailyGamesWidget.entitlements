@@ -4,11 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.parthey.saysplit</string>
-	</array>
-	<key>com.apple.developer.applesignin</key>
-	<array>
-		<string>Default</string>
+		<string>group.com.parthey.dailygames</string>
 	</array>
 </dict>
 </plist>
