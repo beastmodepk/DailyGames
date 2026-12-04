@@ -30,14 +30,25 @@ import SwiftUI
 /// more. Reviving the game means restoring those surfaces (see
 /// the park's PARKED.md), not this enum.
 ///
+/// ODD ONE — REMOVED COMPLETELY (2026-12-04): the game left
+/// the app at the user's order, with NO park copy (unlike Twin
+/// Two) — git history is its archive. The `oddOne` CASE STAYS
+/// as a tombstone on the same terms as Twin Two's: raw value
+/// reserved forever (never reused by another game) so stored
+/// enable flags ("acct.<account>.games.enabled.oddOne") keep
+/// their meaning, and its title/summary/default branches below
+/// stay so the switches remain exhaustive — UNREACHABLE: no
+/// toggle row, picker row or any other surface references the
+/// case any more.
+///
 /// ORDER (the user's rule, 2026-12-03): the games' names carry
 /// their numbers — Odd One = 1, Twin Two = 2, Word Trio = 3,
 /// Group Four = 4, Draft Five = 5, Rare Six = 6, Seven Skies = 7
 /// — and every list of games runs in that numeric order. This
 /// enum's case order IS the Account games list order (with the
 /// always-on Word Trio slotted at 3 by AccountView), so the
-/// cases are declared 1, 2, 4, 5, 6, 7 here (2 = the Twin Two
-/// tombstone above).
+/// cases are declared 1, 2, 4, 5, 6, 7 here (1 and 2 = the Odd
+/// One and Twin Two tombstones above).
 ///
 /// UNIVERSES (2026-12-04): Rooftop Runner and Stack Tower join
 /// as ARCADE games (Seven Skies' universe) — appended after the
@@ -81,6 +92,35 @@ enum OptionalGame: String, CaseIterable, Identifiable {
         switch self {
         case .groupFour: return true
         case .draftFive, .rareSix, .rareSeven, .oddOne, .twinTwo, .rooftopRunner, .stackTower: return false
+        }
+    }
+
+    /// The two universes (Universes build, 2026-12-04): every
+    /// grouped game list — the Account Games card, Home's
+    /// first-open setup mode — partitions the registry by this,
+    /// so the groups can never drift from the registry itself.
+    enum Universe {
+        case word, arcade
+    }
+
+    var universe: Universe {
+        switch self {
+        case .oddOne, .twinTwo, .groupFour, .draftFive, .rareSix: return .word
+        case .rareSeven, .rooftopRunner, .stackTower: return .arcade
+        }
+    }
+
+    /// Whether the game appears on the enable surfaces (the
+    /// Account toggles, Home's first-open setup mode). False
+    /// ONLY for tombstones: Twin Two was parked / removed
+    /// (2026-12-04) and its case stays solely so stored flags
+    /// keep their meaning — no surface may offer it. A future
+    /// removal tombstones its case the same way: keep the case,
+    /// flip this to false, delete the surfaces.
+    var appearsOnEnableSurfaces: Bool {
+        switch self {
+        case .twinTwo: return false
+        case .oddOne, .groupFour, .draftFive, .rareSix, .rareSeven, .rooftopRunner, .stackTower: return true
         }
     }
 }

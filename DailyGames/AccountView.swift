@@ -114,8 +114,8 @@ struct AccountView: View {
     /// The Games card (collapsible, closed by default — the
     /// user's confirmed Account layout, 2026-12-03): the games
     /// are enabled here, per account, in the 1-7 numeric order
-    /// (Odd One, Word Trio, Group Four, Draft Five,
-    /// Rare Six, Seven Skies — slot 2, Twin Two, was parked /
+    /// (Word Trio, Group Four, Draft Five, Rare Six, Seven
+    /// Skies — slots 1 and 2, Odd One and Twin Two, were both
     /// removed 2026-12-04); a disabled game leaves the fan
     /// menu entirely and its progress waits untouched until it's
     /// switched back on. Enabling is free — Pro is separate.
@@ -141,19 +141,17 @@ struct AccountView: View {
 
             if gamesExpanded {
                 // UNIVERSES grouping (2026-12-04): the toggles
-                // are grouped by universe — WORD GAMES // (Odd
-                // One, Daily Word locked-on, In Common,
-                // Draft Five, Rare Six), then ARCADE // (Seven
-                // Skies, Rooftop Runner, Stack Tower). One Pro
-                // still covers both universes (the Pro section
-                // above is stated once).
+                // are grouped by universe — WORD GAMES // (Daily
+                // Word locked-on, In Common, Draft Five, Rare
+                // Six), then ARCADE // (Seven Skies, Rooftop
+                // Runner, Stack Tower). One Pro still covers
+                // both universes (the Pro section above is
+                // stated once).
                 VStack(spacing: 0) {
                     MicroLabel(text: "Word Games //")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 10)
                         .padding(.bottom, 2)
-                    optionalGameRow(.oddOne)
-                    Divider()
                     wordTrioRow
                     Divider()
                     optionalGameRow(.groupFour)
@@ -179,7 +177,8 @@ struct AccountView: View {
 
     /// Word Trio's row: always playable, locked on — its
     /// reminders ride along like everyone's. It sits at position
-    /// 3 in the numeric order, between Odd One and Group Four.
+    /// 3 in the numeric order, heading the word games list
+    /// (slots 1 and 2 were removed with their games).
     private var wordTrioRow: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {

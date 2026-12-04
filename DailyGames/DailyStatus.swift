@@ -42,17 +42,13 @@ enum DailyStatusStore {
     /// stores the games and the reminder planner already read.
     static func todaysSnapshot() -> Snapshot {
         let today = Date()
-        // Numeric order (the user's rule, 2026-12-03): Odd One 1,
-        // Word Trio 3, Group Four 4, Draft Five 5, Rare Six 6,
-        // Seven Skies 7 — the widget lists them in exactly this
-        // order. (Slot 2 was Twin Two, parked/removed 2026-12-04;
-        // its "twinTwo" status id is retired with it, never
-        // reused.)
+        // Numeric order (the user's rule, 2026-12-03): Word
+        // Trio 3, Group Four 4, Draft Five 5, Rare Six 6, Seven
+        // Skies 7 — the widget lists them in exactly this order.
+        // (Slots 1 and 2 were Odd One and Twin Two, both removed
+        // 2026-12-04; their "oddOne" / "twinTwo" status ids are
+        // retired with them, never reused.)
         var games: [GameStatus] = []
-        if GameAccess.isEnabled(.oddOne) {
-            games.append(GameStatus(id: "oddOne", title: "Odd One",
-                                    done: OddOneProgress.load(date: today).decided))
-        }
         games.append(GameStatus(id: "wordTrio", title: "Word Trio",
                                 done: ReminderCompletion.isWordTrioFinished(on: today)))
         if GameAccess.isEnabled(.groupFour) {

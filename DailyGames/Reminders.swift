@@ -18,6 +18,17 @@ import UserNotifications
 /// enabled-games set no longer reference it, so it can never be
 /// planned again; its toggleLabel branch stays only so the
 /// switch remains exhaustive.
+///
+/// ODD ONE — REMOVED COMPLETELY (2026-12-04, user's order; NO
+/// park copy — git history is its archive): same tombstone deal
+/// as Twin Two. The `oddOne` case stays — its raw value lives
+/// inside already-scheduled notification identifiers
+/// ("reminder.oddOne.<date>.<hour>") on players' devices and is
+/// reserved forever, never reused. The planner, the completion
+/// check, the body copy and the enabled-games set no longer
+/// reference it, so it can never be planned again; its
+/// toggleLabel branch stays only so the switch remains
+/// exhaustive.
 enum ReminderGame: String, CaseIterable, Identifiable {
     case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven, rooftopRunner, stackTower
     var id: String { rawValue }
@@ -53,7 +64,6 @@ enum ReminderGame: String, CaseIterable, Identifiable {
     static let draftFiveBody = "Draft Five is ready — draft today's lineup against the House. 🏆"
     static let rareSixBody = "Rare Six is ready — 6 new prompts. 💎"
     static let sevenSkiesBody = "Seven Skies is ready — a calm 60-second flight. ✈️"
-    static let oddOneBody = "Odd One is ready — spot today's impostor. 🕵️"
     static let rooftopRunnerBody = "Rooftop Runner is ready — jump the gaps, grab the dots. 🏃"
     static let stackTowerBody = "Stack Tower is ready — one tap, stack it high. 🧱"
 }
@@ -128,10 +138,6 @@ enum ReminderCompletion {
         SevenSkiesProgress.hasRecordedFlight(date: date)
     }
 
-    static func isOddOneFinished(on date: Date) -> Bool {
-        OddOneProgress.load(date: date).decided
-    }
-
     static func isRooftopRunnerFinished(on date: Date) -> Bool {
         RooftopRunnerProgress.hasRecordedRun(date: date)
     }
@@ -166,7 +172,6 @@ enum ReminderPlanner {
                      isDraftFiveFinished: (Date) -> Bool = { _ in true },
                      isRareSixFinished: (Date) -> Bool = { _ in true },
                      isSevenSkiesFinished: (Date) -> Bool = { _ in true },
-                     isOddOneFinished: (Date) -> Bool = { _ in true },
                      isRooftopRunnerFinished: (Date) -> Bool = { _ in true },
                      isStackTowerFinished: (Date) -> Bool = { _ in true }) -> [PlannedReminder] {
         guard !enabled.isEmpty else { return [] }
@@ -192,9 +197,6 @@ enum ReminderPlanner {
             }
             if enabled.contains(.rareSeven), !isSevenSkiesFinished(day) {
                 bodies.append((.rareSeven, ReminderGame.sevenSkiesBody))
-            }
-            if enabled.contains(.oddOne), !isOddOneFinished(day) {
-                bodies.append((.oddOne, ReminderGame.oddOneBody))
             }
             if enabled.contains(.rooftopRunner), !isRooftopRunnerFinished(day) {
                 bodies.append((.rooftopRunner, ReminderGame.rooftopRunnerBody))
@@ -224,7 +226,6 @@ enum ReminderPlanner {
              isDraftFiveFinished: ReminderCompletion.isDraftFiveFinished(on:),
              isRareSixFinished: ReminderCompletion.isRareSixFinished(on:),
              isSevenSkiesFinished: ReminderCompletion.isSevenSkiesFinished(on:),
-             isOddOneFinished: ReminderCompletion.isOddOneFinished(on:),
              isRooftopRunnerFinished: ReminderCompletion.isRooftopRunnerFinished(on:),
              isStackTowerFinished: ReminderCompletion.isStackTowerFinished(on:))
     }
@@ -257,7 +258,6 @@ enum ReminderScheduler {
         if GameAccess.isEnabled(.draftFive) { games.insert(.draftFive) }
         if GameAccess.isEnabled(.rareSix) { games.insert(.rareSix) }
         if GameAccess.isEnabled(.rareSeven) { games.insert(.rareSeven) }
-        if GameAccess.isEnabled(.oddOne) { games.insert(.oddOne) }
         if GameAccess.isEnabled(.rooftopRunner) { games.insert(.rooftopRunner) }
         if GameAccess.isEnabled(.stackTower) { games.insert(.stackTower) }
         return games
