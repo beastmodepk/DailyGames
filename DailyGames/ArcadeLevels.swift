@@ -46,7 +46,7 @@ import Foundation
 
 /// The three Arcade games that own level banks. Raw values are
 /// storage ids (rotation keys) — never rename them.
-enum ArcadeLevelGame: String, CaseIterable {
+enum ArcadeLevelGame: String, CaseIterable, Codable {
     case sevenSkies
     case rooftopRunner
     case stackTower
