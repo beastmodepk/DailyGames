@@ -246,11 +246,22 @@ struct WordleView: View {
     private func boardLayout(availableWidth: CGFloat, availableHeight: CGFloat) -> (tileSide: CGFloat, keyboardHeight: CGFloat) {
         let widthCap = (availableWidth - 24) / 5
         // The group's fixed parts besides tiles and keyboard:
-        // grid spacing 5 × 6 = 30, the two 14pt group spacings,
-        // the reserved 24pt status slot. (The accounting the
-        // 2026-12-02 fix shipped and the device screenshots
-        // verified.)
-        let fixedParts: CGFloat = 30 + 14 + 24 + 14
+        // grid spacing 5 × 6 = 30, ALL THREE 14pt group
+        // spacings (Spacer–grid, grid–status, status–keyboard —
+        // gameGroup's VStack(spacing: 14) has four children,
+        // hence three gaps), and the reserved 24pt status slot.
+        // PASS 4 (2026-12-04): this accounting used to count
+        // only TWO group spacings, so the group stood 14pt
+        // taller than its region and gameGroup's .frame —
+        // centre-aligned by default — split the excess 7 above
+        // and 7 below the region: the keyboard landed a
+        // measured 7pt BELOW the region's bottom edge (the
+        // pinning test's internal gap read −7 against the
+        // accounted 0, CI run 47360675855). With all three
+        // spacings counted the group fits its region exactly
+        // and the keyboard's bottom edge IS the region's
+        // bottom edge, as gameGroup's comment claims.
+        let fixedParts: CGFloat = 30 + 14 + 14 + 14 + 24
         let room = availableHeight - fixedParts
         let keyboardHeight: CGFloat = 3 * 68 + 14
         let tileSide = max(26, min(widthCap, (room - keyboardHeight) / 6))
