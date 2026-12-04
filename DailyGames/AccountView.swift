@@ -114,8 +114,9 @@ struct AccountView: View {
     /// The Games card (collapsible, closed by default — the
     /// user's confirmed Account layout, 2026-12-03): the games
     /// are enabled here, per account, in the 1-7 numeric order
-    /// (Odd One, Twin Two, Word Trio, Group Four, Draft Five,
-    /// Rare Six, Seven Skies); a disabled game leaves the fan
+    /// (Odd One, Word Trio, Group Four, Draft Five,
+    /// Rare Six, Seven Skies — slot 2, Twin Two, was parked /
+    /// removed 2026-12-04); a disabled game leaves the fan
     /// menu entirely and its progress waits untouched until it's
     /// switched back on. Enabling is free — Pro is separate.
     ///
@@ -141,7 +142,7 @@ struct AccountView: View {
             if gamesExpanded {
                 // UNIVERSES grouping (2026-12-04): the toggles
                 // are grouped by universe — WORD GAMES // (Odd
-                // One, Twin Two, Daily Word locked-on, In Common,
+                // One, Daily Word locked-on, In Common,
                 // Draft Five, Rare Six), then ARCADE // (Seven
                 // Skies, Rooftop Runner, Stack Tower). One Pro
                 // still covers both universes (the Pro section
@@ -152,8 +153,6 @@ struct AccountView: View {
                         .padding(.top, 10)
                         .padding(.bottom, 2)
                     optionalGameRow(.oddOne)
-                    Divider()
-                    optionalGameRow(.twinTwo)
                     Divider()
                     wordTrioRow
                     Divider()
@@ -180,7 +179,7 @@ struct AccountView: View {
 
     /// Word Trio's row: always playable, locked on — its
     /// reminders ride along like everyone's. It sits at position
-    /// 3 in the numeric order, between Twin Two and Group Four.
+    /// 3 in the numeric order, between Odd One and Group Four.
     private var wordTrioRow: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {

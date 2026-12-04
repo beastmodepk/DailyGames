@@ -18,13 +18,26 @@ import SwiftUI
 /// Odd One and Twin Two joined last (ported from their Muse
 /// prototypes), defaulting OFF like every new game.
 ///
+/// TWIN TWO — PARKED / REMOVED (2026-12-04): the game left the
+/// app at the user's order and is preserved in
+/// ~/workspace/twin-two-parked. The `twinTwo` CASE STAYS as a
+/// tombstone: its raw value is reserved forever (never reused
+/// by another game) so stored enable flags
+/// ("acct.<account>.games.enabled.twinTwo") keep their meaning,
+/// and its title/summary/default branches below stay so the
+/// switches remain exhaustive — they are UNREACHABLE: no toggle
+/// row, picker row or any other surface references the case any
+/// more. Reviving the game means restoring those surfaces (see
+/// the park's PARKED.md), not this enum.
+///
 /// ORDER (the user's rule, 2026-12-03): the games' names carry
 /// their numbers — Odd One = 1, Twin Two = 2, Word Trio = 3,
 /// Group Four = 4, Draft Five = 5, Rare Six = 6, Seven Skies = 7
 /// — and every list of games runs in that numeric order. This
 /// enum's case order IS the Account games list order (with the
 /// always-on Word Trio slotted at 3 by AccountView), so the
-/// cases are declared 1, 2, 4, 5, 6, 7 here.
+/// cases are declared 1, 2, 4, 5, 6, 7 here (2 = the Twin Two
+/// tombstone above).
 ///
 /// UNIVERSES (2026-12-04): Rooftop Runner and Stack Tower join
 /// as ARCADE games (Seven Skies' universe) — appended after the

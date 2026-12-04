@@ -17,6 +17,10 @@ final class NewGamesTests: XCTestCase {
         // must never change or existing accounts lose their
         // counted games.
         XCTAssertEqual(PlayedGame.oddOne.rawValue, "oddOne")
+        // Twin Two was parked/removed on 2026-12-04; its case is
+        // a tombstone and this pin is now the guarantee that the
+        // reserved raw value is never reused or changed, so old
+        // pools containing "twinTwo|<date>" entries stay valid.
         XCTAssertEqual(PlayedGame.twinTwo.rawValue, "twinTwo")
         XCTAssertEqual(PlayedGame.wordTrio.rawValue, "wordTrio")
         XCTAssertEqual(PlayedGame.groupFour.rawValue, "groupFour")

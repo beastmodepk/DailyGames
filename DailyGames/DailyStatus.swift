@@ -43,17 +43,15 @@ enum DailyStatusStore {
     static func todaysSnapshot() -> Snapshot {
         let today = Date()
         // Numeric order (the user's rule, 2026-12-03): Odd One 1,
-        // Twin Two 2, Word Trio 3, Group Four 4, Draft Five 5,
-        // Rare Six 6, Seven Skies 7 — the widget lists them in
-        // exactly this order.
+        // Word Trio 3, Group Four 4, Draft Five 5, Rare Six 6,
+        // Seven Skies 7 — the widget lists them in exactly this
+        // order. (Slot 2 was Twin Two, parked/removed 2026-12-04;
+        // its "twinTwo" status id is retired with it, never
+        // reused.)
         var games: [GameStatus] = []
         if GameAccess.isEnabled(.oddOne) {
             games.append(GameStatus(id: "oddOne", title: "Odd One",
                                     done: OddOneProgress.load(date: today).decided))
-        }
-        if GameAccess.isEnabled(.twinTwo) {
-            games.append(GameStatus(id: "twinTwo", title: "Twin Two",
-                                    done: TwinTwoProgress.load(date: today).finished))
         }
         games.append(GameStatus(id: "wordTrio", title: "Word Trio",
                                 done: ReminderCompletion.isWordTrioFinished(on: today)))
