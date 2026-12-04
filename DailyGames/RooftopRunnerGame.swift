@@ -9,17 +9,29 @@ import SwiftUI
 // through one collects it (+25). Spikes on a roof end the run;
 // falling into a gap ends the run.
 //
-// SAME COURSE FOR EVERYONE: the course is deterministic from the
-// date via ONE seeded generator, implemented identically here
-// (Swift) and in the Python reference in
-// validation/stress_rooftop_runner.py; the stress bed pins the
-// generation invariants and the physics over 5,000 date seeds.
+// SAME COURSE FOR EVERYONE — RETIRED 2026-12-04 (the user's
+// level bank order): the course used to be deterministic from
+// the date via ONE seeded generator. A run now runs a BANK
+// LEVEL's course (ArcadeLevels): the level's fixed seed and its
+// ramped ranges through the SAME generator core, dealt fresh
+// every play by the per-account rotation — a new course every
+// run instead of the same one all day. The date path survives
+// below (the classic settings at full width), and the generator
+// is implemented identically here (Swift) and in the Python
+// reference in validation/stress_rooftop_runner.py; the stress
+// bed pins the generation invariants and the physics over 5,000
+// date seeds, plus the 15 level courses exactly.
 //
 // GENERATOR SPEC: PRNG LCG, state = (1664525*state + 1013904223)
-// mod 2^32, seeded with dayNumber; randBelow(n) advances once and
-// returns state % n. All course geometry is generated in integer
+// mod 2^32, seeded with dayNumber (date path) or the level's
+// seed (bank path); randBelow(n) advances once and returns
+// state % n. All course geometry is generated in integer
 // TENTHS of a metre (then divided by 10) so Swift and the Python
-// reference agree exactly. 40 buildings per course:
+// reference agree exactly. The ranges below are the CLASSIC
+// (widest) settings; a bank level narrows the gap roll, the
+// roof-step roll and the spike threshold (see
+// ArcadeLevels.rooftopLevel) but never exceeds them. 40
+// buildings per course:
 //   building 0 — the safe start: startX 0, width 18.0, roofY 8.0,
 //     no spikes, no rolls consumed.
 //   building i (1...39) —
@@ -164,8 +176,46 @@ struct RooftopCourse: Equatable {
 enum RooftopCourseGenerator {
     static let buildingCount = 40
 
+    /// The classic date-course settings — the widest ranges the
+    /// generator ever runs. Bank level 15's spec equals these;
+    /// no level exceeds them (ArcadeLevels.rooftopLevel).
+    static let classicGapRoll = 25
+    static let classicStepHalf = 15
+    static let classicSpikeThreshold = 4
+
     static func course(dayNumber: Int) -> RooftopCourse {
-        var state: UInt32 = UInt32(truncatingIfNeeded: dayNumber)
+        course(seed: dayNumber, gapRoll: classicGapRoll,
+               stepHalf: classicStepHalf, spikeThreshold: classicSpikeThreshold)
+    }
+
+    /// A bank level's course (ArcadeLevels): the level's fixed
+    /// seed and its ramped ranges through the same core.
+    static func course(level: Int) -> RooftopCourse {
+        let spec = ArcadeLevels.rooftopLevel(level)
+        return course(seed: spec.seed, gapRoll: spec.gapRoll,
+                      stepHalf: spec.stepHalf, spikeThreshold: spec.spikeThreshold)
+    }
+
+    /// The generator core. Geometry is rolled in integer TENTHS
+    /// (so Swift and the Python reference agree exactly on the
+    /// rolls), then placed as Doubles — with one correction:
+    ///
+    /// THE ULP CLAMP (CI epsilon failure, universes push
+    /// 8603d7d): the model derives a gap by SUBTRACTING Doubles
+    /// (next.startX - prev.endX), and that subtraction can land
+    /// an ulp outside the generated range — the unit tests
+    /// caught gaps of 5.400000000000006 and 2.999999999999943
+    /// against the strict [3.0, 5.4] invariant. So after
+    /// placing each building the generator recomputes the
+    /// DERIVED gap and roof step from the model's own Doubles
+    /// (prevEndX / prevRoofY below) and nudges startX / roofY
+    /// by ulps (nextUp / nextDown) until both hold EXACTLY.
+    /// The nudges are ~1e-13 m — physics and scoring never see
+    /// them, and the coins are placed from the integer tenths
+    /// regardless — the invariants hold by construction, not
+    /// by tolerance. The stress bed mirrors the clamp.
+    static func course(seed: Int, gapRoll: Int, stepHalf: Int, spikeThreshold: Int) -> RooftopCourse {
+        var state: UInt32 = UInt32(truncatingIfNeeded: seed)
         func randBelow(_ n: Int) -> Int {
             state = state &* 1664525 &+ 1013904223
             return Int(state % UInt32(n))
@@ -178,16 +228,23 @@ enum RooftopCourseGenerator {
         var prevRoofT = 80            // tenths: roofY 8.0
         buildings.append(RooftopBuilding(index: 0, startX: 0, width: 18.0,
                                          roofY: 8.0, spikeOffset: nil, spikeWidth: 0))
+        // The model's own Doubles for the previous building —
+        // the clamp derives gaps/steps exactly as the model
+        // (and the unit-test invariants) compute them.
+        var prevEndX = 18.0           // building 0's startX + width
+        var prevRoofY = 8.0           // building 0's roofY
+        let maxGap = Double(30 + gapRoll - 1) / 10.0
+        let maxStep = Double(stepHalf) / 10.0
 
         for i in 1..<buildingCount {
-            let gapT = 30 + randBelow(25)
-            let roofT = min(140, max(40, prevRoofT + randBelow(31) - 15))
+            let gapT = 30 + randBelow(gapRoll)
+            let roofT = min(140, max(40, prevRoofT + randBelow(2 * stepHalf + 1) - stepHalf))
             let widthT = 90 + randBelow(71)
             let startT = prevEndT + gapT
 
             var spikeOffset: Double? = nil
             var spikeWidth: Double = 0
-            if randBelow(10) < 4 {
+            if randBelow(10) < spikeThreshold {
                 let spikeWidthT = 9 + randBelow(7)
                 let maxOffsetT = widthT - spikeWidthT - 50
                 let spikeOffsetT = 25 + randBelow(maxOffsetT - 25 + 1)
@@ -195,13 +252,32 @@ enum RooftopCourseGenerator {
                 spikeWidth = Double(spikeWidthT) / 10.0
             }
 
+            var startX = Double(startT) / 10.0
+            var roofY = Double(roofT) / 10.0
+            // THE ULP CLAMP (see the core's doc comment): the
+            // derived gap must lie in [3.0, maxGap] and the
+            // derived roof step within maxStep — exactly.
+            let derivedGap = startX - prevEndX
+            if derivedGap < 3.0 {
+                startX = prevEndX + 3.0
+                while startX - prevEndX < 3.0 { startX = startX.nextUp }
+            } else if derivedGap > maxGap {
+                startX = prevEndX + maxGap
+                while startX - prevEndX > maxGap { startX = startX.nextDown }
+            }
+            while abs(roofY - prevRoofY) > maxStep {
+                roofY = roofY > prevRoofY ? roofY.nextDown : roofY.nextUp
+            }
+
             let building = RooftopBuilding(index: i,
-                                           startX: Double(startT) / 10.0,
+                                           startX: startX,
                                            width: Double(widthT) / 10.0,
-                                           roofY: Double(roofT) / 10.0,
+                                           roofY: roofY,
                                            spikeOffset: spikeOffset,
                                            spikeWidth: spikeWidth)
             buildings.append(building)
+            prevEndX = building.startX + building.width
+            prevRoofY = building.roofY
 
             // Coins arc over the gap just crossed (between the
             // previous building's end and this building's start).
