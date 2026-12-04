@@ -362,6 +362,33 @@ final class NewGamesTests: XCTestCase {
         XCTAssertFalse(logic.isOver)
     }
 
+    /// The redesign's WIDTH readout: the moving block's width
+    /// in sixteenths of the run's starting width — full width
+    /// reads 16 with the bar full; the 0.75 trim (a drop centred
+    /// 0.25 off the base) reads 12 with the bar at 75%, exactly
+    /// as the approved preview's frame shows.
+    func testStackTowerWidthReadoutInSixteenths() {
+        var logic = StackTowerLogic()
+        XCTAssertEqual(logic.widthFraction, 1.0, accuracy: 1e-12)
+        XCTAssertEqual(logic.widthUnits, 16)
+        let outcome = logic.drop(atPosition: 0.25)
+        XCTAssertEqual(outcome, .placed(newWidth: 0.75, newOffset: 0.125))
+        XCTAssertEqual(logic.widthFraction, 0.75, accuracy: 1e-12)
+        XCTAssertEqual(logic.widthUnits, 12)
+        // A perfect keeps the width — the readout holds.
+        XCTAssertEqual(logic.drop(atPosition: 0.125), .perfect)
+        XCTAssertEqual(logic.widthUnits, 12)
+        // Under a level config the fraction is against THAT
+        // level's starting width, not the base 1.0.
+        let spec = ArcadeLevels.stackTowerLevel(15)
+        var hard = StackTowerLogic(config: .init(startWidth: spec.startWidth,
+                                                 baseSpeed: spec.baseSpeed,
+                                                 speedPerFloor: spec.speedPerFloor,
+                                                 maxSpeed: StackTowerLogic.maxSpeed))
+        XCTAssertEqual(hard.widthFraction, 1.0, accuracy: 1e-12)
+        XCTAssertEqual(hard.widthUnits, 16)
+    }
+
     func testStackMissEndsTheRun() {
         var logic = StackTowerLogic()
         let outcome = logic.drop(atPosition: 1.05)   // fully past the base's right edge

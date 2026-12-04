@@ -189,6 +189,19 @@ struct StackTowerLogic: Equatable {
     var movingWidth: Double { topBlock.width }
     var currentSpeed: Double { config.speed(forFloor: floors) }
 
+    /// The WIDTH readout (the redesign, 2026-12-04): the moving
+    /// block's width as a fraction of the run's STARTING width
+    /// (1.0 on the first floor, shrinking as overhangs trim the
+    /// block), and the readout's number — that fraction in
+    /// sixteenths, so a block at 75% of its start reads
+    /// "WIDTH 12" beside a bar filled to 75%.
+    var widthFraction: Double {
+        config.startWidth > 0 ? movingWidth / config.startWidth : 0
+    }
+    var widthUnits: Int {
+        max(1, Int((16 * widthFraction).rounded()))
+    }
+
     /// The moving block's centre at `time` seconds into the
     /// CURRENT floor (the view restarts the floor clock after
     /// every placed block, so a speed-up never teleports the
@@ -384,6 +397,15 @@ struct StackTowerView: View {
     /// While the clock is before this instant, the tower's top
     /// block flashes red — the perfect-drop celebration.
     @State private var perfectFlashUntil = Date.distantPast
+    /// The redesign's PERFECT streak (2026-12-04): consecutive
+    /// perfect drops this run — the score header's pill shows
+    /// it while it lives; a trimmed drop resets it to zero.
+    @State private var perfectStreak = 0
+    /// The redesign's feedback word: "PERFECT!" or "GOOD",
+    /// flashed above the moving block on each drop while the
+    /// clock is before `feedbackUntil`.
+    @State private var feedbackWord = ""
+    @State private var feedbackUntil = Date.distantPast
     @State private var canPlay = true
     @State private var freeGamesLeft = PremiumAccess.freeGamesLeft
     /// Level banks (2026-12-04): the level the NEXT run will
@@ -517,12 +539,17 @@ struct StackTowerView: View {
     }
 
     /// The playing-state chrome, floating over the full-bleed
-    /// scene: the HUD under the pager, and the DROP button +
-    /// hint at the bottom of the screen.
+    /// scene (the redesign, 2026-12-04 — the approved preview):
+    /// the big centred score under the pager, and at the
+    /// bottom the WIDTH readout over the DROP button + hint.
+    /// The old corner-chip HUD (FLOORS / PERFECT / LEVEL /
+    /// BEST) is gone — the level and best live on the briefing
+    /// now, the streak pill rides under the score.
     private var playingChrome: some View {
         VStack(spacing: 12) {
-            hud
+            scoreHeader
             Spacer(minLength: 0)
+            widthReadout
             Button {
                 dropNow()
             } label: {
@@ -539,24 +566,55 @@ struct StackTowerView: View {
         }
     }
 
-    /// The mono HUD: FLOORS / PERFECT ×n / LEVEL / BEST.
-    private var hud: some View {
-        HStack(spacing: 8) {
-            hudChip("FLOORS \(logic.floors)")
-            hudChip("PERFECT ×\(logic.perfects)")
-            hudChip("LEVEL \(activeLevel)")
-            Spacer(minLength: 0)
-            hudChip("BEST \(max(personalBest, logic.floors))")
+    /// The big centred score: the floor count, large, with its
+    /// FLOORS label — and, while a perfect streak lives, the
+    /// red PERFECT ×n pill under it.
+    private var scoreHeader: some View {
+        VStack(spacing: 4) {
+            Text("\(logic.floors)")
+                .font(.system(size: 52, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.white)
+            Text("FLOORS")
+                .font(AppTheme.mono(12, weight: .bold))
+                .tracking(3)
+                .foregroundStyle(Color.white.opacity(0.6))
+            if perfectStreak > 0 {
+                Text("PERFECT ×\(perfectStreak)")
+                    .font(AppTheme.mono(12, weight: .bold))
+                    .foregroundStyle(AppTheme.red)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .dottedSurface(cornerRadius: 999)
+                    .padding(.top, 4)
+            }
         }
+        .allowsHitTesting(false)
     }
 
-    private func hudChip(_ text: String) -> some View {
-        Text(text)
-            .font(AppTheme.mono(12, weight: .bold))
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .dottedSurface(cornerRadius: 999)
+    /// The WIDTH readout, above the DROP button (in the
+    /// preview it sits above the bottom bar): "WIDTH n" — the
+    /// moving block's width in sixteenths of the run's starting
+    /// width — with a slim bar filled to the same fraction,
+    /// shrinking as overhangs trim the block.
+    private var widthReadout: some View {
+        HStack(spacing: 10) {
+            Text("WIDTH \(logic.widthUnits)")
+                .font(AppTheme.mono(12, weight: .bold))
+                .foregroundStyle(Color.white)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .stroke(Color.white.opacity(0.35),
+                                style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    Capsule()
+                        .fill(AppTheme.red)
+                        .frame(width: max(3, geo.size.width
+                                            * CGFloat(logic.widthFraction)))
+                }
+            }
+            .frame(height: 7)
+        }
+        .allowsHitTesting(false)
     }
 
     /// The tower scene, FULL-BLEED. TimelineView drives the
@@ -603,8 +661,9 @@ struct StackTowerView: View {
         // The tower stands on the bottom of the TAB FRAME (in
         // oversized-layer coordinates: the frame's top sits at
         // topOverflow), its ground line clearing the floating
-        // DROP button + hint at the frame's bottom edge.
-        let baseY = topOverflow + size.height - 118   // bottom of the lowest drawn block
+        // WIDTH readout + DROP button + hint at the frame's
+        // bottom edge.
+        let baseY = topOverflow + size.height - 148   // bottom of the lowest drawn block
         let elapsed = now.timeIntervalSince(floorStartedAt)
         let movingPos = logic.movingPosition(atTime: elapsed)
         let flashing = now < perfectFlashUntil
@@ -615,8 +674,32 @@ struct StackTowerView: View {
                 .fill(AppTheme.background)
                 .frame(width: size.width,
                        height: size.height + topOverflow + 220)
+            // The stack-zone guides (the redesign, 2026-12-04):
+            // dotted verticals on the BASE block's edges — the
+            // span every block must land inside — so alignment
+            // is readable at a glance before the tap.
+            let base = logic.tower[0]
+            ForEach([base.left, base.right], id: \.self) { edge in
+                Path { path in
+                    let x = centreX + CGFloat(edge) * pointsPerUnit
+                    path.move(to: CGPoint(x: x, y: topOverflow + 176))
+                    path.addLine(to: CGPoint(x: x, y: baseY + 8))
+                }
+                .stroke(Color.white.opacity(0.30),
+                        style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
+            }
             // The moving block, sliding above the tower's top.
             let movingY = baseY - CGFloat(visible.count) * (blockHeight + blockGap) - 30
+            // The feedback word (the redesign): PERFECT! / GOOD,
+            // flashed in red just above the moving block after
+            // each drop, gone once its instant passes.
+            if now < feedbackUntil && !feedbackWord.isEmpty {
+                Text(feedbackWord)
+                    .font(AppTheme.mono(17, weight: .bold))
+                    .foregroundStyle(AppTheme.red)
+                    .frame(width: size.width)
+                    .offset(y: movingY - 38)
+            }
             RoundedRectangle(cornerRadius: 4)
                 .fill(Color.white)
                 .frame(width: CGFloat(logic.movingWidth) * pointsPerUnit,
@@ -696,6 +779,9 @@ struct StackTowerView: View {
     private func loadDay() {
         phase = .ready
         logic = StackTowerLogic()
+        perfectStreak = 0
+        feedbackWord = ""
+        feedbackUntil = Date.distantPast
         lastRun = nil
         lastRunSetBest = false
         lastRunAttempt = nil
@@ -743,6 +829,9 @@ struct StackTowerView: View {
         lastRunSetDailyBest = false
         floorStartedAt = Date()
         perfectFlashUntil = Date.distantPast
+        perfectStreak = 0
+        feedbackWord = ""
+        feedbackUntil = Date.distantPast
         phase = .playing
     }
 
@@ -750,14 +839,23 @@ struct StackTowerView: View {
     /// clock and hand it to the pure logic. A placed block starts
     /// a new floor (clock reset, faster slide); a perfect also
     /// arms the red flash; a miss ends the run and records it.
+    /// The redesign rides along: a perfect grows the streak and
+    /// flashes PERFECT!, a trimmed drop clears the streak and
+    /// flashes GOOD.
     private func dropNow() {
         guard phase == .playing else { return }
         let pos = logic.movingPosition(atTime: Date().timeIntervalSince(floorStartedAt))
         switch logic.drop(atPosition: pos) {
         case .perfect:
+            perfectStreak += 1
+            feedbackWord = "PERFECT!"
+            feedbackUntil = Date().addingTimeInterval(0.6)
             perfectFlashUntil = Date().addingTimeInterval(0.35)
             floorStartedAt = Date()
         case .placed:
+            perfectStreak = 0
+            feedbackWord = "GOOD"
+            feedbackUntil = Date().addingTimeInterval(0.6)
             floorStartedAt = Date()
         case .missed:
             finishRun()
