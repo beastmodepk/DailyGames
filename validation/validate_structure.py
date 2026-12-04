@@ -1791,16 +1791,34 @@ check("Arcade level banks: 15 ramped levels per game + per-account shuffled-bloc
       and "func testRooftopBuildingKindsDeterministicAndVaried" in newtests_src
       and "func testRooftopStairsChainBeyondTheSingleStepCap" in newtests_src,
       "")
-check("Arcade daily attempts (the user's order, 2026-12-04: 3 recorded plays a day per Arcade game, the day's high score counts): ONE shared rule — ArcadeAttemptStore + ArcadeRecordOutcome in ArcadeLevels.swift (maxRecordedPerDay = 3; a pre-store first-play recording counts as slot 1 via the hasRecord derivation); all three progress stores claim a slot through it and return the outcome, storing only a claiming play that beats the day's best; all three views surface PLAY n OF 3 on the start state and PLAY n OF 3 — RECORDED / NEW DAILY BEST on the end screen; the shared free-games pool still counts the game+date ONCE (PremiumAccess.recordPlayed is idempotent per game+date, so recorded plays 2 and 3 never recount — pinned by the existing PremiumAccess unit test and the free-games bed); unit tests pin the cap, the legacy derivation, best-of-3 for Rooftop + Stack Tower, and the rewritten Seven Skies recording-rule test pins slots + daily best + practice 4th for flights",
+check("Arcade daily attempts — HARD CAP (the user's orders, 2026-12-04: 3 plays a day per Arcade game, the day's high score counts; 'When we allow users to play just 3 games, that is it. Do not let them play but not count the score'): ONE shared rule — ArcadeAttemptStore + ArcadeRecordOutcome in ArcadeLevels.swift (maxRecordedPerDay = 3; a pre-store first-play recording counts as slot 1 via the hasRecord derivation; the outcome has ONE case, .recorded — there is no unrecorded outcome); a play may only BEGIN by claiming a slot: all three views' start functions guard on ArcadeAttemptStore.claimAttempt BEFORE any engine/phase exists, and each progress store's record takes the claimed attempt, storing the play only when it beats the day's best; briefings hide the start button when playsExhausted and the status reads 3 OF 3 PLAYS USED — COME BACK TOMORROW; end screens swap Play Again for the used-up block (playsUsedUpView) after the 3rd play; the word practice appears NOWHERE in the four sources; the shared free-games pool still counts the game+date ONCE (PremiumAccess.recordPlayed is idempotent per game+date, so recorded plays 2 and 3 never recount — pinned by the existing PremiumAccess unit test and the free-games bed); unit tests pin the cap for EVERY game (claims 1-2-3 then refused, a refusal changes nothing, attemptsLeft 0 = the views' used-up condition), the legacy derivation, claim-then-record best-of-3 for Rooftop + Stack Tower, and the Seven Skies recording-rule test pins claim-at-takeoff slots + daily best + the refused fourth claim",
       "enum ArcadeAttemptStore" in arcade_src
       and "static let maxRecordedPerDay = 3" in arcade_src
       and "enum ArcadeRecordOutcome" in arcade_src
-      and "ArcadeAttemptStore.claimAttempt" in skies_src
-      and "ArcadeAttemptStore.claimAttempt" in runner_src
-      and "ArcadeAttemptStore.claimAttempt" in tower_src
-      and "-> ArcadeRecordOutcome" in skies_src
-      and "-> ArcadeRecordOutcome" in runner_src
-      and "-> ArcadeRecordOutcome" in tower_src
+      and "case recorded(attempt: Int, setDailyBest: Bool)" in arcade_src
+      and "guard let attempt = ArcadeAttemptStore.claimAttempt(" in skies_src
+      and "guard let attempt = ArcadeAttemptStore.claimAttempt(" in runner_src
+      and "guard let attempt = ArcadeAttemptStore.claimAttempt(" in tower_src
+      and "date: Date, attempt: Int) -> ArcadeRecordOutcome" in skies_src
+      and "date: Date, attempt: Int) -> ArcadeRecordOutcome" in runner_src
+      and "date: Date, attempt: Int) -> ArcadeRecordOutcome" in tower_src
+      and "playsExhausted" in skies_src
+      and "playsExhausted" in runner_src
+      and "playsExhausted" in tower_src
+      and "if !playsExhausted {" in skies_src
+      and "if !playsExhausted {" in runner_src
+      and "if !playsExhausted {" in tower_src
+      and "if playsExhausted {" in skies_src
+      and "if playsExhausted {" in runner_src
+      and "if playsExhausted {" in tower_src
+      and "playsUsedUpView" in skies_src
+      and "playsUsedUpView" in runner_src
+      and "playsUsedUpView" in tower_src
+      and "COME BACK TOMORROW" in skies_src
+      and "COME BACK TOMORROW" in runner_src
+      and "COME BACK TOMORROW" in tower_src
+      and ".practice" not in arcade_src + skies_src + runner_src + tower_src
+      and "practice" not in (arcade_src + skies_src + runner_src + tower_src).lower()
       and "NEW DAILY BEST" in skies_src
       and "NEW DAILY BEST" in runner_src
       and "NEW DAILY BEST" in tower_src
@@ -1812,7 +1830,9 @@ check("Arcade daily attempts (the user's order, 2026-12-04: 3 recorded plays a d
       and "func testArcadeAttemptsLegacyRecordCountsAsFirst" in arcade_tests_src
       and "func testRooftopDailyBestOfThreeAttempts" in arcade_tests_src
       and "func testStackTowerDailyBestOfThreeAttempts" in arcade_tests_src
-      and "func testSevenSkiesRecordingRule" in tests_src,
+      and "func testSevenSkiesRecordingRule" in tests_src
+      and "no fourth play" in arcade_tests_src
+      and "the fourth claim is refused" in tests_src,
       "")
 check("Sleek finish (v3): AppTheme gains the panel/hairline tokens + sleekSurface; the shell surfaces use it (Home doors, hub rows, menu-adjacent cards, Account cards, onboarding rows, lock card) while the dotted stroke survives as the accent (pager pill + rules)",
       "static let panel = Color(red: 0.075, green: 0.075, blue: 0.086)" in glass_src
