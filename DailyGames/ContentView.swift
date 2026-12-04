@@ -1,9 +1,10 @@
 import SwiftUI
 import AuthenticationServices
 
-/// Word Games root: seven games in one app — Odd One, Twin Two,
+/// Word Games root: the games in one app — Odd One,
 /// Word Trio, Group Four, Draft Five, Rare Six, Seven Skies (the
-/// numeric order, 1-7) — plus Account. Each game screen carries
+/// numeric order; slot 2, Twin Two, was parked/removed
+/// 2026-12-04) — plus Account. Each game screen carries
 /// its own header and date pager. (Word Trio's header is just its
 /// Easy/Medium/Hard selector — it has no title; the tab bar names
 /// it — and its pager sits ABOVE the selector, per the user's
@@ -217,7 +218,7 @@ struct ContentView: View {
     /// internal default (see header comment).
     enum Tab: Hashable {
         case home, wordHub, arcadeHub
-        case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo
+        case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne
         case rooftopRunner, stackTower, account
 
         var title: String {
@@ -231,7 +232,6 @@ struct ContentView: View {
             case .rareSix: return "Rare Six"
             case .rareSeven: return "Seven Skies"
             case .oddOne: return "Odd One"
-            case .twinTwo: return "Twin Two"
             case .rooftopRunner: return "Rooftop Runner"
             case .stackTower: return "Stack Tower"
             case .account: return "Account"
@@ -249,7 +249,6 @@ struct ContentView: View {
             case .rareSix: return "text.badge.star"
             case .rareSeven: return "airplane"
             case .oddOne: return "eye.fill"
-            case .twinTwo: return "person.2.fill"
             case .rooftopRunner: return "figure.run"
             case .stackTower: return "rectangle.stack.fill"
             case .account: return "person.circle"
@@ -272,7 +271,6 @@ struct ContentView: View {
             case .rareSix: return "RARE_SIX"
             case .rareSeven: return "SEVEN_SKIES"
             case .oddOne: return "ODD_ONE"
-            case .twinTwo: return "TWIN_TWO"
             case .rooftopRunner: return "ROOFTOP_RUNNER"
             case .stackTower: return "STACK_TOWER"
             case .account: return "ACCOUNT"
@@ -295,14 +293,14 @@ struct ContentView: View {
     @State private var menuOpen = false
 
     /// The WORD GAMES universe's navigation items, in the
-    /// canonical 1-7 numeric order (the user's rule, 2026-12-03):
-    /// Odd One 1, Twin Two 2, Daily Word 3, In Common 4, Draft
-    /// Five 5, Rare Six 6. A disabled game appears nowhere in
+    /// canonical numeric order (the user's rule, 2026-12-03):
+    /// Odd One 1, Daily Word 3, In Common 4, Draft
+    /// Five 5, Rare Six 6 (slot 2, Twin Two, parked/removed
+    /// 2026-12-04). A disabled game appears nowhere in
     /// navigation (the same rule the tabs always had).
     private var wordMenuItems: [Tab] {
         var items: [Tab] = []
         if gamePrefs.isEnabled(.oddOne) { items.append(.oddOne) }
-        if gamePrefs.isEnabled(.twinTwo) { items.append(.twinTwo) }
         items.append(.wordTrio)
         if gamePrefs.isEnabled(.groupFour) { items.append(.groupFour) }
         if gamePrefs.isEnabled(.draftFive) { items.append(.draftFive) }
@@ -337,7 +335,6 @@ struct ContentView: View {
         case .rareSix: return .rareSix
         case .rareSeven: return .rareSeven
         case .oddOne: return .oddOne
-        case .twinTwo: return .twinTwo
         case .rooftopRunner: return .rooftopRunner
         case .stackTower: return .stackTower
         case .wordTrio, .account, .home, .wordHub, .arcadeHub: return nil
@@ -372,8 +369,6 @@ struct ContentView: View {
             selectedTab = gamePrefs.isEnabled(.rareSeven) ? .rareSeven : .account
         case "oddOne":
             selectedTab = gamePrefs.isEnabled(.oddOne) ? .oddOne : .account
-        case "twinTwo":
-            selectedTab = gamePrefs.isEnabled(.twinTwo) ? .twinTwo : .account
         case "rooftopRunner":
             selectedTab = gamePrefs.isEnabled(.rooftopRunner) ? .rooftopRunner : .account
         case "stackTower":
@@ -524,15 +519,6 @@ struct ContentView: View {
                     .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.oddOne)
                         .tabItem { Label("Odd One", systemImage: "eye.fill") }
-                }
-                if gamePrefs.isEnabled(.twinTwo) {
-                    TwinTwoView(selectedDate: $selectedDate)
-                        .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
-                                       bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
-                        .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
-                    .toolbar(.hidden, for: .tabBar)
-                        .tag(Tab.twinTwo)
-                        .tabItem { Label("Twin Two", systemImage: "person.2.fill") }
                 }
                 if gamePrefs.isEnabled(.rooftopRunner) {
                     RooftopRunnerView(selectedDate: $selectedDate)
@@ -1101,8 +1087,8 @@ enum OnboardingGate {
 ///      bullets, or "Skip for now" to continue as guest. There is
 ///      NO email field anywhere in this flow — email login was
 ///      removed from the design.
-///   3. Games picker — all seven games, in the approved order
-///      (Odd One and Twin Two at the TOP, then Word Trio
+///   3. Games picker — all the games, in the approved order
+///      (Odd One at the TOP, then Word Trio
 ///      pre-ticked, Group Four, Draft Five, Rare Six, Seven
 ///      Skies); picks write into the same per-account enable
 ///      settings the Profile toggles use.
@@ -1119,7 +1105,7 @@ struct OnboardingView: View {
     @State private var wordTrioPicked = true
     @State private var picks: [OptionalGame: Bool] = [
         .groupFour: false, .draftFive: false, .rareSix: false, .rareSeven: false,
-        .oddOne: false, .twinTwo: false, .rooftopRunner: false, .stackTower: false,
+        .oddOne: false, .rooftopRunner: false, .stackTower: false,
     ]
 
     /// The Dot Matrix accent: the one red, shared with the app
@@ -1321,7 +1307,7 @@ struct OnboardingView: View {
     }
 
     /// The WORD GAMES universe, in the approved order: Odd One
-    /// and Twin Two at the top, then Daily Word (pre-ticked),
+    /// at the top, then Daily Word (pre-ticked),
     /// In Common, Draft Five, Rare Six. (Renamed 2026-12-04:
     /// Word Trio → Daily Word, Group Four → In Common — display
     /// names only.)
@@ -1329,9 +1315,6 @@ struct OnboardingView: View {
         GameRow(id: "oddOne", emoji: "🕵️", title: "Odd One",
                 blurb: "5 words — four belong, one is an impostor.",
                 game: .oddOne),
-        GameRow(id: "twinTwo", emoji: "👯", title: "Twin Two",
-                blurb: "One prompt, two answers. Scores add up.",
-                game: .twinTwo),
         GameRow(id: "wordTrio", emoji: "🔤", title: "Daily Word",
                 blurb: "Three words a day — Easy, Medium and Hard. Six guesses for each.",
                 game: nil),
@@ -1538,7 +1521,6 @@ struct OnboardingView: View {
 private func universeGameDone(_ tab: ContentView.Tab, on date: Date) -> Bool {
     switch tab {
     case .oddOne: return OddOneProgress.load(date: date).decided
-    case .twinTwo: return TwinTwoProgress.load(date: date).finished
     case .wordTrio: return ReminderCompletion.isWordTrioFinished(on: date)
     case .groupFour: return ReminderCompletion.isGroupFourFinished(on: date)
     case .draftFive: return DraftFiveProgress.load(date: date).finished
@@ -1632,7 +1614,6 @@ struct HomeView: View {
     private var wordTabs: [ContentView.Tab] {
         var tabs: [ContentView.Tab] = []
         if gamePrefs.isEnabled(.oddOne) { tabs.append(.oddOne) }
-        if gamePrefs.isEnabled(.twinTwo) { tabs.append(.twinTwo) }
         tabs.append(.wordTrio)
         if gamePrefs.isEnabled(.groupFour) { tabs.append(.groupFour) }
         if gamePrefs.isEnabled(.draftFive) { tabs.append(.draftFive) }
@@ -1680,7 +1661,7 @@ struct HomeView: View {
         return door(
             title: Text("WORD ") + Text("GAMES").foregroundColor(AppTheme.red),
             blurb: "The daily word puzzles. One set a day, every day.",
-            gamesList: "DAILY WORD · IN COMMON\nDRAFT FIVE · RARE SIX\nODD ONE · TWIN TWO",
+            gamesList: "DAILY WORD · IN COMMON\nDRAFT FIVE · RARE SIX\nODD ONE",
             tag: "\(done) OF \(wordTabs.count) DONE TODAY",
             tagRed: false,
             enterFilled: true,
@@ -1769,9 +1750,6 @@ struct WordGamesHubView: View {
         var specs: [RowSpec] = []
         if gamePrefs.isEnabled(.oddOne) {
             specs.append(RowSpec(tab: .oddOne, game: .oddOne, blurb: "Spot the impostor"))
-        }
-        if gamePrefs.isEnabled(.twinTwo) {
-            specs.append(RowSpec(tab: .twinTwo, game: .twinTwo, blurb: "Two answers, one prompt"))
         }
         specs.append(RowSpec(tab: .wordTrio, game: nil, blurb: "Today's word, three levels"))
         if gamePrefs.isEnabled(.groupFour) {
