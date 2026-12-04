@@ -10,12 +10,24 @@ import SwiftUI
 // MATCHING RULES (identical in both games, and in Muse):
 //   1. Exact / alias match first, after normalising case, surrounding
 //      whitespace and punctuation.
-//   2. Fuzzy match second, with the anti-exploit guardrail: at most
+//   2. Core-name match second: a canonical carrying a generic
+//      leading word ("Mount", "The") or trailing descriptor
+//      ("National Park", "Desert", "Falls", "Ocean", "Sea",
+//      "Bridge", "Tea", "Berry", "National Monument") also matches
+//      its stripped CORE — "Acadia" for "Acadia National Park",
+//      "Rainier" for "Mount Rainier" — and the reverse, a long
+//      typed form against a short canonical ("Mount Denali" for
+//      "Denali"). Guards: the core must be at least 4 characters,
+//      a core shared by two entries in the bank is refused rather
+//      than guessed, and the descriptor alone never matches.
+//      ("Mt" typed for "Mount" is expanded before matching.)
+//   3. Fuzzy match last, with the anti-exploit guardrail: at most
 //      ONE edit (insertion, deletion or substitution), the FIRST
 //      LETTER may never change, and a typed answer of 3 letters or
 //      fewer never fuzzy-matches (so a short typed word can never be
 //      stretched into a different long answer, and typing the same
-//      short word everywhere earns nothing).
+//      short word everywhere earns nothing). Core names (rule 2)
+//      are fuzzy forms too, so a typo of the short form still lands.
 
 /// Rarity tiers: the rarer the answer, the more it scores.
 enum RarityTier: Int, CaseIterable, Equatable {
@@ -95,26 +107,112 @@ enum AnswerMatcher {
         return collapsed
     }
 
+    /// Generic leading words a player naturally drops (or adds):
+    /// "Mount Rainier" is answered "Rainier", "Denali" is answered
+    /// "Mount Denali", "The Frog Prince" is answered "Frog Prince".
+    private static let leadingDescriptors = ["mount", "the"]
+
+    /// Generic trailing descriptors a player naturally drops (or
+    /// adds): "Acadia National Park" is answered "Acadia", "Sahara
+    /// Desert" is answered "Sahara", "Niagara Falls" is answered
+    /// "Niagara". The descriptor alone is never a form — stripping
+    /// must leave a core of at least 4 characters (see coreName).
+    private static let trailingDescriptors = [
+        "national park", "national monument", "desert", "falls",
+        "ocean", "sea", "bridge", "tea", "berry",
+    ]
+
+    /// The core name of an already-normalised string: the string
+    /// with one generic leading word and/or one generic trailing
+    /// descriptor stripped, or nil when nothing strips or the
+    /// remainder is shorter than 4 characters (so "Mount Aso"
+    /// yields no core — its bank carries the explicit alias "Aso"
+    /// instead — and a bare descriptor can never be a core).
+    static func coreName(of normalized: String) -> String? {
+        var core = normalized
+        for descriptor in leadingDescriptors {
+            if core.hasPrefix(descriptor + " ") {
+                core = String(core.dropFirst(descriptor.count + 1))
+                break
+            }
+        }
+        for descriptor in trailingDescriptors {
+            if core.hasSuffix(" " + descriptor) {
+                core = String(core.dropLast(descriptor.count + 1))
+                break
+            }
+        }
+        guard core != normalized, core.count >= 4 else { return nil }
+        return core
+    }
+
     /// The bank entry a typed answer scores as, or nil when it is not
     /// a known correct answer in this bank. Exact/alias matches win
-    /// over fuzzy ones; a fuzzy match must be unambiguous (if one-edit
-    /// neighbours point at two different bank entries, it is refused
-    /// rather than guessed).
+    /// over core-name matches, which win over fuzzy ones; core-name
+    /// and fuzzy matches must both be unambiguous (if they point at
+    /// two different bank entries, the answer is refused rather
+    /// than guessed).
     static func match(_ typed: String, in bank: [BankedAnswer]) -> BankedAnswer? {
         let target = normalize(typed)
         guard !target.isEmpty else { return nil }
 
-        for entry in bank {
-            if normalize(entry.canonical) == target { return entry }
-            if entry.aliases.contains(where: { normalize($0) == target }) { return entry }
+        // Typed forms: what the player typed, plus the "Mt"
+        // abbreviation expanded ("Mt Rainier" is "Mount Rainier").
+        var typedForms = [target]
+        if target.hasPrefix("mt ") {
+            typedForms.append("mount " + String(target.dropFirst(3)))
         }
 
-        // Fuzzy guardrail: never for short words, never changing the
-        // first letter, at most one edit.
+        let canonicals = bank.map { normalize($0.canonical) }
+        let cores = bank.map { coreName(of: normalize($0.canonical)) }
+        // A core shared by two entries in the bank is poisoned:
+        // matches through it are refused, never guessed (the same
+        // discipline as the fuzzy ambiguity rule).
+        var coreCounts: [String: Int] = [:]
+        for core in cores.compactMap({ $0 }) {
+            coreCounts[core, default: 0] += 1
+        }
+        func liveCore(_ index: Int) -> String? {
+            guard let core = cores[index], coreCounts[core] == 1 else { return nil }
+            return core
+        }
+
+        // 1. Exact / alias match.
+        for form in typedForms {
+            for (index, entry) in bank.enumerated() {
+                if canonicals[index] == form { return entry }
+                if entry.aliases.contains(where: { normalize($0) == form }) { return entry }
+            }
+        }
+
+        // 2. Core-name match: the typed answer is an entry's core
+        // ("Acadia"), or the typed answer's own core is an entry's
+        // canonical ("Mount Denali" -> "Denali") or core (the same
+        // place named with a different generic descriptor).
+        var coreHits: [BankedAnswer] = []
+        for (index, entry) in bank.enumerated() {
+            let entryCore = liveCore(index)
+            var hit = false
+            for form in typedForms {
+                if let entryCore, form == entryCore { hit = true }
+                if let typedCore = coreName(of: form) {
+                    if typedCore == canonicals[index] { hit = true }
+                    if let entryCore, typedCore == entryCore { hit = true }
+                }
+            }
+            if hit { coreHits.append(entry) }
+        }
+        if coreHits.count == 1 { return coreHits[0] }
+        if coreHits.count > 1 { return nil }
+
+        // 3. Fuzzy guardrail: never for short words, never changing
+        // the first letter, at most one edit. Live core names are
+        // fuzzy forms too, so a typo of the short form still lands.
         guard target.count > 3 else { return nil }
         var found: BankedAnswer?
-        for entry in bank {
-            let forms = [entry.canonical] + entry.aliases
+        for (index, entry) in bank.enumerated() {
+            var forms = [entry.canonical] + entry.aliases
+            if let core = liveCore(index) { forms.append(core) }
             for form in forms {
                 let candidate = normalize(form)
                 guard candidate.first == target.first else { continue }
