@@ -112,15 +112,16 @@ enum OptionalGame: String, CaseIterable, Identifiable {
 
     /// Whether the game appears on the enable surfaces (the
     /// Account toggles, Home's first-open setup mode). False
-    /// ONLY for tombstones: Twin Two was parked / removed
-    /// (2026-12-04) and its case stays solely so stored flags
-    /// keep their meaning — no surface may offer it. A future
-    /// removal tombstones its case the same way: keep the case,
-    /// flip this to false, delete the surfaces.
+    /// ONLY for tombstones: Twin Two was parked / removed and
+    /// Odd One removed completely (both 2026-12-04); their
+    /// cases stay solely so stored flags keep their meaning —
+    /// no surface may offer them. A future removal tombstones
+    /// its case the same way: keep the case, flip this to
+    /// false, delete the surfaces.
     var appearsOnEnableSurfaces: Bool {
         switch self {
-        case .twinTwo: return false
-        case .oddOne, .groupFour, .draftFive, .rareSix, .rareSeven, .rooftopRunner, .stackTower: return true
+        case .oddOne, .twinTwo: return false
+        case .groupFour, .draftFive, .rareSix, .rareSeven, .rooftopRunner, .stackTower: return true
         }
     }
 }
