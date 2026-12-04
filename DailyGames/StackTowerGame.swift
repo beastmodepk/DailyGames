@@ -481,9 +481,9 @@ struct StackTowerView: View {
     /// The BRIEFING — Seven Skies' briefing pattern, component
     /// for component, in Stack Tower's own words: the game
     /// name, the drawn motif (the mini tower), the how-to, the
-    /// player's best, the LEVEL line, the PLAY n OF 3 status,
-    /// and the one big red start button. The run starts ONLY
-    /// from that button.
+    /// stat chips (BEST / LEVEL / PLAY n OF 3 — the redesign's
+    /// polish, 2026-12-04), and the one big red start button.
+    /// The run starts ONLY from that button.
     private var briefingView: some View {
         VStack(spacing: 14) {
             Spacer(minLength: 0)
@@ -494,18 +494,19 @@ struct StackTowerView: View {
                 .foregroundStyle(Color.white.opacity(0.75))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 8)
-            if personalBest > 0 {
-                Text("Your best tower: \(personalBest) floors")
-                    .font(.headline)
-                    .foregroundStyle(Color.white)
+            briefingStatChips
+            if playsExhausted {
+                Text(attemptsStatusText)
+                    .font(AppTheme.mono(11, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.6))
+                    .multilineTextAlignment(.center)
+            } else {
+                Text("Best of the day is your score. A new tower every game — each game deals the next of 15 setups.")
+                    .font(AppTheme.mono(11))
+                    .foregroundStyle(Color.white.opacity(0.5))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
             }
-            Text("LEVEL \(dealtLevel) — a new tower every game")
-                .font(AppTheme.mono(11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.6))
-            Text(attemptsStatusText)
-                .font(AppTheme.mono(11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.6))
-                .multilineTextAlignment(.center)
             if !playsExhausted {
                 Button {
                     startRun()
@@ -519,6 +520,33 @@ struct StackTowerView: View {
             }
             Spacer(minLength: 0)
         }
+    }
+
+    /// The briefing's stat chips (the redesign, 2026-12-04 —
+    /// the approved preview): BEST n FLOORS · LEVEL n · PLAY
+    /// n OF 3 as a row of dotted chips, replacing the loose
+    /// best / level / status text lines. PLAY reads the NEXT
+    /// play's number, capped at the day's 3.
+    private var briefingStatChips: some View {
+        HStack(spacing: 8) {
+            statChip("BEST", "\(personalBest) FLOORS")
+            statChip("LEVEL", "\(dealtLevel)")
+            statChip("PLAY", "\(min(attemptsUsedToday + 1, ArcadeAttemptStore.maxRecordedPerDay)) OF \(ArcadeAttemptStore.maxRecordedPerDay)")
+        }
+    }
+
+    private func statChip(_ label: String, _ value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(label)
+                .font(AppTheme.mono(9, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.5))
+            Text(value)
+                .font(AppTheme.mono(13, weight: .bold))
+                .foregroundStyle(Color.white)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .dottedSurface(cornerRadius: 10)
     }
 
     /// A static dotted preview of a small tower on the briefing
