@@ -9,18 +9,20 @@ import UserNotifications
 /// a game that is OFF gets none. Word Trio is always on, so its
 /// reminders always ride along.
 enum ReminderGame: String, CaseIterable, Identifiable {
-    case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven
+    case oddOne, twinTwo, wordTrio, groupFour, draftFive, rareSix, rareSeven, rooftopRunner, stackTower
     var id: String { rawValue }
 
     var toggleLabel: String {
         switch self {
-        case .wordTrio: return "Word Trio"
-        case .groupFour: return "Group Four"
+        case .wordTrio: return "Daily Word"
+        case .groupFour: return "In Common"
         case .draftFive: return "Draft Five"
         case .rareSix: return "Rare Six"
         case .rareSeven: return "Seven Skies"
         case .oddOne: return "Odd One"
         case .twinTwo: return "Twin Two"
+        case .rooftopRunner: return "Rooftop Runner"
+        case .stackTower: return "Stack Tower"
         }
     }
 
@@ -34,15 +36,17 @@ enum ReminderGame: String, CaseIterable, Identifiable {
         default: list = names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
         }
         let verb = names.count == 1 ? "is" : "are"
-        return "Word Trio: \(list) \(verb) still unfinished today. 🟩"
+        return "Daily Word: \(list) \(verb) still unfinished today. 🟩"
     }
 
-    static let groupFourBody = "Group Four is still unfinished today — sixteen words, four groups of four. 🧩"
+    static let groupFourBody = "In Common is still unfinished today — sixteen words, four groups of four. 🧩"
     static let draftFiveBody = "Draft Five is ready — draft today's lineup against the House. 🏆"
     static let rareSixBody = "Rare Six is ready — 6 new prompts. 💎"
     static let sevenSkiesBody = "Seven Skies is ready — a calm 60-second flight. ✈️"
     static let oddOneBody = "Odd One is ready — spot today's impostor. 🕵️"
     static let twinTwoBody = "Twin Two is ready — one prompt, two answers. 👯"
+    static let rooftopRunnerBody = "Rooftop Runner is ready — jump the gaps, grab the dots. 🏃"
+    static let stackTowerBody = "Stack Tower is ready — one tap, stack it high. 🧱"
 }
 
 // MARK: - Settings (LEGACY — kept, no longer consulted)
@@ -122,6 +126,14 @@ enum ReminderCompletion {
     static func isTwinTwoFinished(on date: Date) -> Bool {
         TwinTwoProgress.load(date: date).finished
     }
+
+    static func isRooftopRunnerFinished(on date: Date) -> Bool {
+        RooftopRunnerProgress.hasRecordedRun(date: date)
+    }
+
+    static func isStackTowerFinished(on date: Date) -> Bool {
+        StackTowerProgress.hasRecordedRun(date: date)
+    }
 }
 
 // MARK: - Planner (pure, unit-tested)
@@ -150,7 +162,9 @@ enum ReminderPlanner {
                      isRareSixFinished: (Date) -> Bool = { _ in true },
                      isSevenSkiesFinished: (Date) -> Bool = { _ in true },
                      isOddOneFinished: (Date) -> Bool = { _ in true },
-                     isTwinTwoFinished: (Date) -> Bool = { _ in true }) -> [PlannedReminder] {
+                     isTwinTwoFinished: (Date) -> Bool = { _ in true },
+                     isRooftopRunnerFinished: (Date) -> Bool = { _ in true },
+                     isStackTowerFinished: (Date) -> Bool = { _ in true }) -> [PlannedReminder] {
         guard !enabled.isEmpty else { return [] }
         var planned: [PlannedReminder] = []
         let start = calendar.startOfDay(for: now)
@@ -181,6 +195,12 @@ enum ReminderPlanner {
             if enabled.contains(.twinTwo), !isTwinTwoFinished(day) {
                 bodies.append((.twinTwo, ReminderGame.twinTwoBody))
             }
+            if enabled.contains(.rooftopRunner), !isRooftopRunnerFinished(day) {
+                bodies.append((.rooftopRunner, ReminderGame.rooftopRunnerBody))
+            }
+            if enabled.contains(.stackTower), !isStackTowerFinished(day) {
+                bodies.append((.stackTower, ReminderGame.stackTowerBody))
+            }
             for (game, body) in bodies {
                 for hour in hours {
                     var comps = calendar.dateComponents([.year, .month, .day], from: day)
@@ -204,7 +224,9 @@ enum ReminderPlanner {
              isRareSixFinished: ReminderCompletion.isRareSixFinished(on:),
              isSevenSkiesFinished: ReminderCompletion.isSevenSkiesFinished(on:),
              isOddOneFinished: ReminderCompletion.isOddOneFinished(on:),
-             isTwinTwoFinished: ReminderCompletion.isTwinTwoFinished(on:))
+             isTwinTwoFinished: ReminderCompletion.isTwinTwoFinished(on:),
+             isRooftopRunnerFinished: ReminderCompletion.isRooftopRunnerFinished(on:),
+             isStackTowerFinished: ReminderCompletion.isStackTowerFinished(on:))
     }
 
     static func identifier(game: ReminderGame, fireDate: Date, calendar: Calendar = .current) -> String {
@@ -237,6 +259,8 @@ enum ReminderScheduler {
         if GameAccess.isEnabled(.rareSeven) { games.insert(.rareSeven) }
         if GameAccess.isEnabled(.oddOne) { games.insert(.oddOne) }
         if GameAccess.isEnabled(.twinTwo) { games.insert(.twinTwo) }
+        if GameAccess.isEnabled(.rooftopRunner) { games.insert(.rooftopRunner) }
+        if GameAccess.isEnabled(.stackTower) { games.insert(.stackTower) }
         return games
     }
 
