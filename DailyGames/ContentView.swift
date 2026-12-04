@@ -215,24 +215,34 @@ extension View {
 struct ContentView: View {
     /// The tabs; selection is explicit state, never TabView's
     /// internal default (see header comment).
-    private enum Tab: Hashable {
-        case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo, account
+    enum Tab: Hashable {
+        case home, wordHub, arcadeHub
+        case wordTrio, groupFour, draftFive, rareSix, rareSeven, oddOne, twinTwo
+        case rooftopRunner, stackTower, account
 
         var title: String {
             switch self {
-            case .wordTrio: return "Word Trio"
-            case .groupFour: return "Group Four"
+            case .home: return "Home"
+            case .wordHub: return "Word Games"
+            case .arcadeHub: return "Arcade"
+            case .wordTrio: return "Daily Word"
+            case .groupFour: return "In Common"
             case .draftFive: return "Draft Five"
             case .rareSix: return "Rare Six"
             case .rareSeven: return "Seven Skies"
             case .oddOne: return "Odd One"
             case .twinTwo: return "Twin Two"
+            case .rooftopRunner: return "Rooftop Runner"
+            case .stackTower: return "Stack Tower"
             case .account: return "Account"
             }
         }
 
         var icon: String {
             switch self {
+            case .home: return "house.fill"
+            case .wordHub: return "textformat.abc"
+            case .arcadeHub: return "gamecontroller.fill"
             case .wordTrio: return "square.grid.3x3.fill"
             case .groupFour: return "square.grid.2x2.fill"
             case .draftFive: return "list.number"
@@ -240,6 +250,8 @@ struct ContentView: View {
             case .rareSeven: return "airplane"
             case .oddOne: return "eye.fill"
             case .twinTwo: return "person.2.fill"
+            case .rooftopRunner: return "figure.run"
+            case .stackTower: return "rectangle.stack.fill"
             case .account: return "person.circle"
             }
         }
@@ -251,13 +263,18 @@ struct ContentView: View {
         /// accessibility labels keep the plain titles.
         var monoTitle: String {
             switch self {
-            case .wordTrio: return "WORD_TRIO"
-            case .groupFour: return "GROUP_FOUR"
+            case .home: return "HOME"
+            case .wordHub: return "WORD_GAMES"
+            case .arcadeHub: return "ARCADE"
+            case .wordTrio: return "DAILY_WORD"
+            case .groupFour: return "IN_COMMON"
             case .draftFive: return "DRAFT_FIVE"
             case .rareSix: return "RARE_SIX"
             case .rareSeven: return "SEVEN_SKIES"
             case .oddOne: return "ODD_ONE"
             case .twinTwo: return "TWIN_TWO"
+            case .rooftopRunner: return "ROOFTOP_RUNNER"
+            case .stackTower: return "STACK_TOWER"
             case .account: return "ACCOUNT"
             }
         }
@@ -265,7 +282,7 @@ struct ContentView: View {
 
     @EnvironmentObject private var auth: AuthManager
     @StateObject private var gamePrefs = GamePreferences()
-    @State private var selectedTab: Tab = .wordTrio
+    @State private var selectedTab: Tab = .home
     @State private var selectedDate: Date = GameCalendar.today
     @State private var windowTopInset: CGFloat = 0
     @State private var windowBottomInset: CGFloat = 0
@@ -277,13 +294,12 @@ struct ContentView: View {
     /// written by a row tap or a deep link.
     @State private var menuOpen = false
 
-    /// The navigation items in order: Word Trio, the enabled
-    /// optional games, Account LAST. A disabled game appears in
-    /// neither nav mode (the same rule the tabs always had).
-    private var navItems: [Tab] {
-        // Numeric order (the user's rule, 2026-12-03): Odd One 1,
-        // Twin Two 2, Word Trio 3, Group Four 4, Draft Five 5,
-        // Rare Six 6, Seven Skies 7 — Account last, as always.
+    /// The WORD GAMES universe's navigation items, in the
+    /// canonical 1-7 numeric order (the user's rule, 2026-12-03):
+    /// Odd One 1, Twin Two 2, Daily Word 3, In Common 4, Draft
+    /// Five 5, Rare Six 6. A disabled game appears nowhere in
+    /// navigation (the same rule the tabs always had).
+    private var wordMenuItems: [Tab] {
         var items: [Tab] = []
         if gamePrefs.isEnabled(.oddOne) { items.append(.oddOne) }
         if gamePrefs.isEnabled(.twinTwo) { items.append(.twinTwo) }
@@ -291,10 +307,25 @@ struct ContentView: View {
         if gamePrefs.isEnabled(.groupFour) { items.append(.groupFour) }
         if gamePrefs.isEnabled(.draftFive) { items.append(.draftFive) }
         if gamePrefs.isEnabled(.rareSix) { items.append(.rareSix) }
-        if gamePrefs.isEnabled(.rareSeven) { items.append(.rareSeven) }
-        items.append(.account)
         return items
     }
+
+    /// The ARCADE universe's navigation items: Seven Skies,
+    /// Rooftop Runner, Stack Tower — enabled games only.
+    private var arcadeMenuItems: [Tab] {
+        var items: [Tab] = []
+        if gamePrefs.isEnabled(.rareSeven) { items.append(.rareSeven) }
+        if gamePrefs.isEnabled(.rooftopRunner) { items.append(.rooftopRunner) }
+        if gamePrefs.isEnabled(.stackTower) { items.append(.stackTower) }
+        return items
+    }
+
+    /// Every game tab in universe order (word games, then
+    /// arcade). The MENU sheet renders the two groups under
+    /// their universe headings; Home and Account are NOT menu
+    /// items (the user's order, 2026-12-04: the menu shows just
+    /// the two universes — Account lives on Home and the hubs).
+    private var navItems: [Tab] { wordMenuItems + arcadeMenuItems }
 
     /// Maps a tab to its optional game, for the selection guard.
     private func optionalGame(for tab: Tab) -> OptionalGame? {
@@ -305,7 +336,9 @@ struct ContentView: View {
         case .rareSeven: return .rareSeven
         case .oddOne: return .oddOne
         case .twinTwo: return .twinTwo
-        case .wordTrio, .account: return nil
+        case .rooftopRunner: return .rooftopRunner
+        case .stackTower: return .stackTower
+        case .wordTrio, .account, .home, .wordHub, .arcadeHub: return nil
         }
     }
 
@@ -316,7 +349,11 @@ struct ContentView: View {
     private func handleDeepLink(_ url: URL) {
         guard url.scheme == "wordgames" else { return }
         if url.host == "home" {
-            selectedTab = .wordTrio
+            selectedTab = .home
+            return
+        }
+        if url.host == "hub" {
+            selectedTab = url.lastPathComponent == "arcade" ? .arcadeHub : .wordHub
             return
         }
         guard url.host == "game" else { return }
@@ -335,6 +372,10 @@ struct ContentView: View {
             selectedTab = gamePrefs.isEnabled(.oddOne) ? .oddOne : .account
         case "twinTwo":
             selectedTab = gamePrefs.isEnabled(.twinTwo) ? .twinTwo : .account
+        case "rooftopRunner":
+            selectedTab = gamePrefs.isEnabled(.rooftopRunner) ? .rooftopRunner : .account
+        case "stackTower":
+            selectedTab = gamePrefs.isEnabled(.stackTower) ? .stackTower : .account
         default:
             selectedTab = .account
         }
@@ -342,7 +383,9 @@ struct ContentView: View {
 
     private func guardSelectedTab() {
         if let game = optionalGame(for: selectedTab), !gamePrefs.isEnabled(game) {
-            selectedTab = .wordTrio
+            // Universes: the fallback is Home (the root), which
+            // always exists and leads everywhere.
+            selectedTab = .home
         }
     }
 
@@ -384,13 +427,45 @@ struct ContentView: View {
             ZStack {
             VStack(spacing: 0) {
             TabView(selection: $selectedTab) {
+                // UNIVERSES root (2026-12-04): the app opens on
+                // Home — the universe picker — and each universe
+                // has a hub. The game tabs below are unchanged;
+                // Home and the hubs are how the user reaches them
+                // (the MENU sheet jumps straight to a game).
+                HomeView(selectedDate: $selectedDate, gamePrefs: gamePrefs) { tab in
+                    selectedTab = tab
+                }
+                    .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                   bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                    .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(.hidden, for: .tabBar)
+                    .tag(Tab.home)
+                    .tabItem { Label("Home", systemImage: "house.fill") }
+                WordGamesHubView(selectedDate: $selectedDate, gamePrefs: gamePrefs) { tab in
+                    selectedTab = tab
+                }
+                    .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                   bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                    .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(.hidden, for: .tabBar)
+                    .tag(Tab.wordHub)
+                    .tabItem { Label("Word Games", systemImage: "textformat.abc") }
+                ArcadeHubView(selectedDate: $selectedDate, gamePrefs: gamePrefs) { tab in
+                    selectedTab = tab
+                }
+                    .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                   bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                    .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(.hidden, for: .tabBar)
+                    .tag(Tab.arcadeHub)
+                    .tabItem { Label("Arcade", systemImage: "gamecontroller.fill") }
                 WordleView(selectedDate: $selectedDate)
                     .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
                                    bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
                     .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(.hidden, for: .tabBar)
                     .tag(Tab.wordTrio)
-                    .tabItem { Label("Word Trio", systemImage: "square.grid.3x3.fill") }
+                    .tabItem { Label("Daily Word", systemImage: "square.grid.3x3.fill") }
                 // Optional games exist as tabs ONLY while enabled
                 // in Profile (Item 6): a disabled game leaves no
                 // placeholder tab. Word Trio and Account always show.
@@ -401,7 +476,7 @@ struct ContentView: View {
                         .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
                     .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.groupFour)
-                        .tabItem { Label("Group Four", systemImage: "square.grid.2x2.fill") }
+                        .tabItem { Label("In Common", systemImage: "square.grid.2x2.fill") }
                 }
                 if gamePrefs.isEnabled(.draftFive) {
                     DraftFiveView(selectedDate: $selectedDate)
@@ -456,6 +531,24 @@ struct ContentView: View {
                     .toolbar(.hidden, for: .tabBar)
                         .tag(Tab.twinTwo)
                         .tabItem { Label("Twin Two", systemImage: "person.2.fill") }
+                }
+                if gamePrefs.isEnabled(.rooftopRunner) {
+                    RooftopRunnerView(selectedDate: $selectedDate)
+                        .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                       bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(.hidden, for: .tabBar)
+                        .tag(Tab.rooftopRunner)
+                        .tabItem { Label("Rooftop Runner", systemImage: "figure.run") }
+                }
+                if gamePrefs.isEnabled(.stackTower) {
+                    StackTowerView(selectedDate: $selectedDate)
+                        .gameTabChrome(top: resolvedTopInset(geometryTop: proxy.safeAreaInsets.top),
+                                       bottom: resolvedBottomInset(geometryBottom: proxy.safeAreaInsets.bottom))
+                        .id(auth.storageKey + "|" + GameCalendar.key(for: selectedDate))
+                    .toolbar(.hidden, for: .tabBar)
+                        .tag(Tab.stackTower)
+                        .tabItem { Label("Stack Tower", systemImage: "rectangle.stack.fill") }
                 }
                 AccountView()
                     .environmentObject(gamePrefs)
@@ -597,13 +690,14 @@ struct ContentView: View {
         }
     }
 
-    /// The open menu (Dot Matrix chrome): a BOTTOM SHEET that
-    /// slides UP over a dimming scrim — a plain LIST, replacing
-    /// the retired arc fan wholesale. Rows are the enabled
-    /// games in the canonical 1–7 order with Account last
-    /// (navItems, the same list the fan used); each row is the
-    /// game's icon + mono name ONLY — no numbering, no "1/7"
-    /// tags, no extra labels (the user's order). The current
+    /// The open menu (Dot Matrix chrome, Universes revision
+    /// 2026-12-04): a BOTTOM SHEET that slides UP over a dimming
+    /// scrim — a plain LIST grouped by UNIVERSE: WORD GAMES //
+    /// (enabled word games in the canonical 1–7 order), then
+    /// ARCADE // (enabled arcade games). Each row is the game's
+    /// icon + mono name ONLY — no numbering, no "1/7" tags, no
+    /// extra labels. There is NO Home row and NO Account row
+    /// (the user's order: just the two universes). The current
     /// game is highlighted in the one red. A row tap writes
     /// selectedTab and closes; a scrim tap closes with no
     /// change; any selection change closes an open sheet.
@@ -615,9 +709,19 @@ struct ContentView: View {
                     .transition(.opacity)
                     .onTapGesture { closeMenu() }
 
-                VStack(spacing: 0) {
+                // UNIVERSES menu (the user's order, 2026-12-04):
+                // the sheet shows JUST the two universes — the
+                // word games under WORD GAMES //, the arcade
+                // games under ARCADE //. No "go to home" row, no
+                // Account row. (Account is reached from Home and
+                // the hubs.)
+                VStack(alignment: .leading, spacing: 0) {
                     DottedRule()
-                    ForEach(Array(navItems.enumerated()), id: \.element) { index, tab in
+                    MicroLabel(text: "Word Games //")
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                        .padding(.bottom, 6)
+                    ForEach(wordMenuItems, id: \.self) { tab in
                         Button {
                             selectedTab = tab
                             closeMenu()
@@ -626,9 +730,21 @@ struct ContentView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(tab.title)
-                        if index < navItems.count - 1 {
-                            DottedRule(color: AppTheme.dotted.opacity(0.6))
-                                .padding(.horizontal, 14)
+                    }
+                    if !arcadeMenuItems.isEmpty {
+                        MicroLabel(text: "Arcade //")
+                            .padding(.horizontal, 14)
+                            .padding(.top, 10)
+                            .padding(.bottom, 6)
+                        ForEach(arcadeMenuItems, id: \.self) { tab in
+                            Button {
+                                selectedTab = tab
+                                closeMenu()
+                            } label: {
+                                menuRowFace(tab: tab)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(tab.title)
                         }
                     }
                 }
@@ -883,7 +999,7 @@ struct ProLockView: View {
                 .multilineTextAlignment(.center)
         }
         .padding(20)
-        .dottedSurface(cornerRadius: 14)
+        .sleekSurface(cornerRadius: 16)
     }
 }
 
@@ -953,7 +1069,7 @@ struct OnboardingView: View {
     @State private var wordTrioPicked = true
     @State private var picks: [OptionalGame: Bool] = [
         .groupFour: false, .draftFive: false, .rareSix: false, .rareSeven: false,
-        .oddOne: false, .twinTwo: false,
+        .oddOne: false, .twinTwo: false, .rooftopRunner: false, .stackTower: false,
     ]
 
     /// The Dot Matrix accent: the one red, shared with the app
@@ -1154,20 +1270,22 @@ struct OnboardingView: View {
         let game: OptionalGame?   // nil = Word Trio (always on underneath)
     }
 
-    /// All seven games, in the approved order: Odd One and Twin
-    /// Two at the top, then Word Trio (pre-ticked), Group Four,
-    /// Draft Five, Rare Six, Seven Skies.
-    private let gameRows: [GameRow] = [
+    /// The WORD GAMES universe, in the approved order: Odd One
+    /// and Twin Two at the top, then Daily Word (pre-ticked),
+    /// In Common, Draft Five, Rare Six. (Renamed 2026-12-04:
+    /// Word Trio → Daily Word, Group Four → In Common — display
+    /// names only.)
+    private let wordGameRows: [GameRow] = [
         GameRow(id: "oddOne", emoji: "🕵️", title: "Odd One",
                 blurb: "5 words — four belong, one is an impostor.",
                 game: .oddOne),
         GameRow(id: "twinTwo", emoji: "👯", title: "Twin Two",
                 blurb: "One prompt, two answers. Scores add up.",
                 game: .twinTwo),
-        GameRow(id: "wordTrio", emoji: "🔤", title: "Word Trio",
+        GameRow(id: "wordTrio", emoji: "🔤", title: "Daily Word",
                 blurb: "Three words a day — Easy, Medium and Hard. Six guesses for each.",
                 game: nil),
-        GameRow(id: "groupFour", emoji: "🧩", title: "Group Four",
+        GameRow(id: "groupFour", emoji: "🧩", title: "In Common",
                 blurb: "Sixteen words hide four secret groups of four. Sort them out.",
                 game: .groupFour),
         GameRow(id: "draftFive", emoji: "🏆", title: "Draft Five",
@@ -1176,10 +1294,25 @@ struct OnboardingView: View {
         GameRow(id: "rareSix", emoji: "💎", title: "Rare Six",
                 blurb: "Six prompts, 25 seconds each. The rarer your answer, the bigger the score.",
                 game: .rareSix),
+    ]
+
+    /// The ARCADE universe: Seven Skies, then the two new games
+    /// (Universes build, 2026-12-04).
+    private let arcadeGameRows: [GameRow] = [
         GameRow(id: "rareSeven", emoji: "✈️", title: "Seven Skies",
                 blurb: "A calm 60-second flight. Steer the plane and catch the rarest skies.",
                 game: .rareSeven),
+        GameRow(id: "rooftopRunner", emoji: "🏃", title: "Rooftop Runner",
+                blurb: "Run the rooftops — jump the gaps, grab the red dots, dodge the spikes.",
+                game: .rooftopRunner),
+        GameRow(id: "stackTower", emoji: "🧱", title: "Stack Tower",
+                blurb: "Drop the sliding block. Stack it high — and keep it wide.",
+                game: .stackTower),
     ]
+
+    /// Every picker row, word universe first (the finish flow
+    /// and the lineup read this flat list).
+    private var gameRows: [GameRow] { wordGameRows + arcadeGameRows }
 
     private func isPicked(_ row: GameRow) -> Bool {
         if let game = row.game { return picks[game] ?? false }
@@ -1209,8 +1342,15 @@ struct OnboardingView: View {
                 .padding(.bottom, 16)
 
             ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(gameRows) { row in
+                VStack(alignment: .leading, spacing: 8) {
+                    MicroLabel(text: "Word Games //")
+                        .padding(.top, 2)
+                    ForEach(wordGameRows) { row in
+                        gameRowButton(row)
+                    }
+                    MicroLabel(text: "Arcade //")
+                        .padding(.top, 10)
+                    ForEach(arcadeGameRows) { row in
                         gameRowButton(row)
                     }
                 }
@@ -1251,7 +1391,7 @@ struct OnboardingView: View {
                 .padding(.top, 2)
             }
             .padding(12)
-            .dottedSurface(cornerRadius: 12)
+            .sleekSurface(cornerRadius: 14)
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.primary)
@@ -1268,7 +1408,7 @@ struct OnboardingView: View {
         for row in gameRows where isPicked(row) {
             titles.append("\(row.emoji) \(row.title)")
         }
-        if titles.isEmpty { titles.append("🔤 Word Trio") }
+        if titles.isEmpty { titles.append("🔤 Daily Word") }
         return titles
     }
 
@@ -1336,5 +1476,426 @@ struct OnboardingView: View {
             ReminderScheduler.sync()
         }
         step = 3
+    }
+}
+
+// MARK: - Universes: Home + hubs (2026-12-04)
+
+/// Done-state for one game tab on a date — the same per-game
+/// progress stores the reminders and the widget already read,
+/// so Home, the hubs and the notifications can never disagree
+/// about what "done today" means.
+private func universeGameDone(_ tab: ContentView.Tab, on date: Date) -> Bool {
+    switch tab {
+    case .oddOne: return OddOneProgress.load(date: date).decided
+    case .twinTwo: return TwinTwoProgress.load(date: date).finished
+    case .wordTrio: return ReminderCompletion.isWordTrioFinished(on: date)
+    case .groupFour: return ReminderCompletion.isGroupFourFinished(on: date)
+    case .draftFive: return DraftFiveProgress.load(date: date).finished
+    case .rareSix: return RareSixProgress.load(date: date).finished
+    case .rareSeven: return SevenSkiesProgress.hasRecordedFlight(date: date)
+    case .rooftopRunner: return RooftopRunnerProgress.hasRecordedRun(date: date)
+    case .stackTower: return StackTowerProgress.hasRecordedRun(date: date)
+    case .home, .wordHub, .arcadeHub, .account: return false
+    }
+}
+
+/// The small ACCOUNT entry carried by Home and both hubs (the
+/// judgment call of the Universes build): the MENU sheet shows
+/// just the two universes at the user's order, so Account —
+/// which must stay reachable — lives here instead.
+private struct AccountEntryRow: View {
+    let go: (ContentView.Tab) -> Void
+
+    var body: some View {
+        Button { go(.account) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "person.circle")
+                    .font(.system(size: 15, weight: .semibold))
+                Text("ACCOUNT")
+                    .font(AppTheme.mono(12, weight: .bold))
+                    .tracking(2)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(AppTheme.dimText)
+            }
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .sleekSurface(cornerRadius: 14)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Account")
+    }
+}
+
+/// The universe switcher pill (hub chrome): a segmented
+/// WORD GAMES | ARCADE control — the current universe filled
+/// in the one red, the other quiet; tapping it jumps universes.
+private struct UniverseSwitcher: View {
+    let current: ContentView.Tab   // .wordHub or .arcadeHub
+    let go: (ContentView.Tab) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            segment("WORD GAMES", tab: .wordHub)
+            segment("ARCADE", tab: .arcadeHub)
+        }
+        .padding(4)
+        .background(AppTheme.panel, in: Capsule())
+        .overlay(Capsule().strokeBorder(AppTheme.hairline, lineWidth: 1))
+    }
+
+    private func segment(_ title: String, tab: ContentView.Tab) -> some View {
+        let isOn = tab == current
+        return Button { go(tab) } label: {
+            Text(title)
+                .font(AppTheme.mono(11, weight: .bold))
+                .tracking(2)
+                .foregroundStyle(Color.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(isOn ? AppTheme.red : Color.clear, in: Capsule())
+                .shadow(color: isOn ? AppTheme.redGlow : .clear, radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+        .opacity(isOn ? 1 : 0.55)
+        .accessibilityLabel(title)
+    }
+}
+
+/// One hub game row (sleek finish): name + blurb on the left,
+/// the state on the right — DONE ✓ in green or PLAY in grey
+/// for word games; BEST <score> for arcade games.
+private struct HubGameRow: View {
+    let title: String
+    let blurb: String
+    let stateText: String
+    let done: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline)
+                    Text(blurb)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.secondary)
+                }
+                Spacer(minLength: 0)
+                Text(stateText)
+                    .font(AppTheme.mono(10.5, weight: .bold))
+                    .tracking(1)
+                    .foregroundStyle(done ? AppTheme.green : AppTheme.dimText)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
+            .sleekSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+}
+
+/// HOME (new root, Universes 2026-12-04): the shared date
+/// pager on top, the DAILY_GAMES mark, then the two universe
+/// doors with their live status — WORD GAMES (with "N of M
+/// done today") and ARCADE (with its live games count) — each
+/// with its ENTER. The bottom bar names this tab HOME.
+struct HomeView: View {
+    @Binding var selectedDate: Date
+    @ObservedObject var gamePrefs: GamePreferences
+    let go: (ContentView.Tab) -> Void
+
+    private var wordTabs: [ContentView.Tab] {
+        var tabs: [ContentView.Tab] = []
+        if gamePrefs.isEnabled(.oddOne) { tabs.append(.oddOne) }
+        if gamePrefs.isEnabled(.twinTwo) { tabs.append(.twinTwo) }
+        tabs.append(.wordTrio)
+        if gamePrefs.isEnabled(.groupFour) { tabs.append(.groupFour) }
+        if gamePrefs.isEnabled(.draftFive) { tabs.append(.draftFive) }
+        if gamePrefs.isEnabled(.rareSix) { tabs.append(.rareSix) }
+        return tabs
+    }
+
+    private var arcadeTabs: [ContentView.Tab] {
+        var tabs: [ContentView.Tab] = []
+        if gamePrefs.isEnabled(.rareSeven) { tabs.append(.rareSeven) }
+        if gamePrefs.isEnabled(.rooftopRunner) { tabs.append(.rooftopRunner) }
+        if gamePrefs.isEnabled(.stackTower) { tabs.append(.stackTower) }
+        return tabs
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DatePagerView(selectedDate: $selectedDate)
+
+            DotMatrixMark(size: 44)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 16)
+            Text("DAILY\(Text("_").foregroundColor(AppTheme.red))GAMES")
+                .font(AppTheme.mono(15, weight: .bold))
+                .tracking(3)
+                .padding(.top, 8)
+            Text("PICK YOUR UNIVERSE")
+                .font(AppTheme.mono(10))
+                .tracking(2.5)
+                .foregroundStyle(AppTheme.dimText)
+                .padding(.top, 4)
+                .padding(.bottom, 14)
+
+            wordDoor
+            arcadeDoor
+
+            Spacer(minLength: 12)
+            AccountEntryRow(go: go)
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var wordDoor: some View {
+        let done = wordTabs.filter { universeGameDone($0, on: selectedDate) }.count
+        return door(
+            title: Text("WORD ") + Text("GAMES").foregroundColor(AppTheme.red),
+            blurb: "The daily word puzzles. One set a day, every day.",
+            gamesList: "DAILY WORD · IN COMMON\nDRAFT FIVE · RARE SIX\nODD ONE · TWIN TWO",
+            tag: "\(done) OF \(wordTabs.count) DONE TODAY",
+            tagRed: false,
+            enterFilled: true,
+            tab: .wordHub)
+    }
+
+    private var arcadeDoor: some View {
+        door(
+            title: Text("ARCADE"),
+            blurb: "Fast hands, high scores. Play any time, chase the board.",
+            gamesList: "SEVEN SKIES · ROOFTOP RUNNER\nSTACK TOWER",
+            tag: arcadeTabs.isEmpty ? "ALL OFF — TURN ON IN ACCOUNT" : "\(arcadeTabs.count) GAME\(arcadeTabs.count == 1 ? "" : "S") LIVE",
+            tagRed: true,
+            enterFilled: false,
+            tab: .arcadeHub)
+    }
+
+    private func door(title: Text, blurb: String, gamesList: String, tag: String,
+                      tagRed: Bool, enterFilled: Bool, tab: ContentView.Tab) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            title
+                .font(.system(size: 17, weight: .bold))
+                .tracking(1.5)
+            Text(blurb)
+                .font(.subheadline)
+                .foregroundStyle(Color.secondary)
+                .padding(.top, 5)
+            Text(gamesList)
+                .font(AppTheme.mono(10.5))
+                .tracking(1.2)
+                .lineSpacing(5)
+                .foregroundStyle(Color.white.opacity(0.85))
+                .padding(.top, 9)
+            Text(tag)
+                .font(AppTheme.mono(9.5, weight: .bold))
+                .tracking(2)
+                .foregroundStyle(tagRed ? AppTheme.red : AppTheme.dimText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .overlay(
+                    Capsule().strokeBorder(tagRed ? AppTheme.red.opacity(0.6) : AppTheme.dotted,
+                                           style: AppTheme.dottedStroke)
+                )
+                .padding(.top, 11)
+            Button { go(tab) } label: {
+                Text("ENTER")
+                    .font(AppTheme.mono(11, weight: .bold))
+                    .tracking(3)
+                    .foregroundStyle(enterFilled ? Color.white : AppTheme.red)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(enterFilled ? AppTheme.red : AppTheme.red.opacity(0.08),
+                                in: Capsule())
+                    .overlay(
+                        Capsule().strokeBorder(enterFilled ? Color.clear : AppTheme.red.opacity(0.65),
+                                               lineWidth: 1)
+                    )
+                    .shadow(color: enterFilled ? AppTheme.redGlow : .clear, radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
+            .accessibilityLabel("Enter \(tab.title)")
+        }
+        .padding(15)
+        .sleekSurface(cornerRadius: 20)
+        .padding(.bottom, 12)
+    }
+}
+
+/// The WORD GAMES hub: universe switcher on top, then the
+/// enabled word games as rows with done/play state for the
+/// shared date. Disabled games simply aren't listed (the rule
+/// every nav surface follows).
+struct WordGamesHubView: View {
+    @Binding var selectedDate: Date
+    @ObservedObject var gamePrefs: GamePreferences
+    let go: (ContentView.Tab) -> Void
+
+    private struct RowSpec {
+        let tab: ContentView.Tab
+        let game: OptionalGame?
+        let blurb: String
+    }
+
+    private var rows: [RowSpec] {
+        var specs: [RowSpec] = []
+        if gamePrefs.isEnabled(.oddOne) {
+            specs.append(RowSpec(tab: .oddOne, game: .oddOne, blurb: "Spot the impostor"))
+        }
+        if gamePrefs.isEnabled(.twinTwo) {
+            specs.append(RowSpec(tab: .twinTwo, game: .twinTwo, blurb: "Two answers, one prompt"))
+        }
+        specs.append(RowSpec(tab: .wordTrio, game: nil, blurb: "Today's word, three levels"))
+        if gamePrefs.isEnabled(.groupFour) {
+            specs.append(RowSpec(tab: .groupFour, game: .groupFour, blurb: "Sort the sixteen words"))
+        }
+        if gamePrefs.isEnabled(.draftFive) {
+            specs.append(RowSpec(tab: .draftFive, game: .draftFive, blurb: "Draft against the House"))
+        }
+        if gamePrefs.isEnabled(.rareSix) {
+            specs.append(RowSpec(tab: .rareSix, game: .rareSix, blurb: "Rare answers pay more"))
+        }
+        return specs
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DatePagerView(selectedDate: $selectedDate)
+            MicroLabel(text: "Universe //")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+            UniverseSwitcher(current: .wordHub, go: go)
+                .padding(.bottom, 12)
+            ForEach(rows, id: \.tab) { spec in
+                let done = universeGameDone(spec.tab, on: selectedDate)
+                HubGameRow(title: spec.tab.title, blurb: spec.blurb,
+                           stateText: done ? "DONE ✓" : "PLAY", done: done) {
+                    go(spec.tab)
+                }
+                .padding(.bottom, 9)
+            }
+            Spacer(minLength: 12)
+            AccountEntryRow(go: go)
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// The ARCADE hub: universe switcher on top, Seven Skies as
+/// the hero card (best / today's recorded flight + TAKE OFF),
+/// then Rooftop Runner and Stack Tower rows with their bests.
+struct ArcadeHubView: View {
+    @Binding var selectedDate: Date
+    @ObservedObject var gamePrefs: GamePreferences
+    let go: (ContentView.Tab) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DatePagerView(selectedDate: $selectedDate)
+            MicroLabel(text: "Universe //")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+            UniverseSwitcher(current: .arcadeHub, go: go)
+                .padding(.bottom, 12)
+
+            if gamePrefs.isEnabled(.rareSeven) {
+                skiesHero.padding(.bottom, 12)
+            }
+            if gamePrefs.isEnabled(.rooftopRunner) {
+                HubGameRow(title: "Rooftop Runner", blurb: "Run, jump, grab the red dots",
+                           stateText: bestText(RooftopRunnerProgress.personalBest()),
+                           done: false) { go(.rooftopRunner) }
+                    .padding(.bottom, 9)
+            }
+            if gamePrefs.isEnabled(.stackTower) {
+                HubGameRow(title: "Stack Tower", blurb: "One tap. Don't miss the tower",
+                           stateText: bestText(StackTowerProgress.personalBest()),
+                           done: false) { go(.stackTower) }
+                    .padding(.bottom, 9)
+            }
+            if !gamePrefs.isEnabled(.rareSeven), !gamePrefs.isEnabled(.rooftopRunner),
+               !gamePrefs.isEnabled(.stackTower) {
+                Text("No arcade games are on. Turn one on in Account — it takes one tap.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(15)
+                    .sleekSurface(cornerRadius: 16)
+                    .padding(.bottom, 12)
+            }
+
+            Spacer(minLength: 12)
+            AccountEntryRow(go: go)
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func bestText(_ best: Int) -> String {
+        best > 0 ? "BEST \(best)" : "PLAY"
+    }
+
+    private var skiesHero: some View {
+        let best = SevenSkiesProgress.personalBest()
+        let recorded = SevenSkiesProgress.load(date: selectedDate)
+        let todayTotal = recorded.map {
+            $0.total(schedule: SevenSkiesGenerator.schedule(for: selectedDate))
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("· ✦ · \(Text("✈").foregroundColor(AppTheme.red)) · ✦ ·")
+                .font(.system(size: 14))
+                .tracking(6)
+                .foregroundStyle(AppTheme.dimText)
+                .frame(maxWidth: .infinity)
+            Text("SEVEN SKIES")
+                .font(.system(size: 17, weight: .bold))
+                .tracking(1.5)
+                .padding(.top, 8)
+            Text("Sixty seconds in the night sky. Catch the rare clouds, dodge the storms.")
+                .font(.subheadline)
+                .foregroundStyle(Color.secondary)
+                .padding(.top, 5)
+            Text(todayTotal != nil ? "BEST: \(best) · TODAY: \(todayTotal!)" : (best > 0 ? "BEST: \(best)" : "NOT FLOWN YET"))
+                .font(AppTheme.mono(9.5, weight: .bold))
+                .tracking(2)
+                .foregroundStyle(AppTheme.dimText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .overlay(
+                    Capsule().strokeBorder(AppTheme.dotted, style: AppTheme.dottedStroke)
+                )
+                .padding(.top, 11)
+            Button { go(.rareSeven) } label: {
+                Text("TAKE OFF")
+                    .font(AppTheme.mono(11, weight: .bold))
+                    .tracking(3)
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(AppTheme.red, in: Capsule())
+                    .shadow(color: AppTheme.redGlow, radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
+            .accessibilityLabel("Play Seven Skies")
+        }
+        .padding(15)
+        .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(AppTheme.red.opacity(0.5), lineWidth: 1)
+        )
     }
 }
