@@ -61,6 +61,15 @@ hit can drop the plane a stage — intended, and covered by the
 prefix walk. The ladder is presentation pacing only: it never
 touches the generator, crossings or scoring above.
 
+LEVEL BANK (2026-12-04): the game now flies bank levels, not
+date skies. The bank section below mirrors ArcadeLevels: the
+parameterized generator core (seed + tier multiset) must agree
+with the date generator on the classic multiset; the 15 levels
+are deterministic, pairwise distinct, and ramped (storm count
+and rare count non-decreasing, specials exactly the level's
+multiset); and the dealing rotation (seeded shuffle of 1..15
+per cycle) deals every level exactly once per block.
+
 Seeded RNG 20261201, fully reproducible. Exit code 0 only if every
 check passes. Part of the per-game stress-bed push rule: see README
 "Build & run" — every game ships its own 5,000-case bed.
@@ -124,6 +133,123 @@ def generate(day_number):
 
 def encode(schedule):
     return ",".join(f"{t}-{tier}-{lane}-{k}" for t, tier, lane, k in schedule)
+
+
+# ----------------------------------------------------------------
+# Level bank (2026-12-04, the user's order: 15 levels saved up,
+# a NEW one dealt every play instead of the same sky all day).
+# Mirrors DailyGames/ArcadeLevels.swift + the level path of
+# SevenSkiesGenerator: a level's sky is the SAME generator core
+# run on the level's fixed seed with its ramped special-tier
+# multiset. Dealing mirrors ArcadeLevelRotation: a seeded
+# shuffle of 1..15 per cycle (SeededShuffle = FNV-1a +
+# mulberry32 Fisher-Yates), no repeat inside a block, fresh
+# shuffle on exhaustion.
+# ----------------------------------------------------------------
+
+def fnv1a(s):
+    h = 2166136261
+    for ch in s:
+        h ^= ord(ch)
+        h = (h * 16777619) & MASK
+    return h
+
+
+def mulberry32(seed):
+    state = seed & MASK
+
+    def nxt():
+        nonlocal state
+        state = (state + 0x6D2B79F5) & MASK
+        t = state
+        t = ((t ^ (t >> 15)) * (t | 1)) & MASK
+        t ^= (t + (((t ^ (t >> 7)) * (t | 61)) & MASK)) & MASK
+        return ((t ^ (t >> 14)) & MASK) / 4294967296.0
+
+    return nxt
+
+
+def seeded_shuffle(items, seed):
+    rand = mulberry32(seed)
+    arr = list(items)
+    for i in range(len(arr) - 1, 0, -1):
+        j = int(rand() * (i + 1))
+        arr[i], arr[j] = arr[j], arr[i]
+    return arr
+
+
+def check_dealing(fail, game_id, blocks=4):
+    """The rotation contract, per game: every cycle's order is a
+    permutation of 1..15 (no repeat inside a block), the same
+    cycle always deals the same order, and over whole blocks
+    every level is dealt exactly once per block."""
+    orders = []
+    for c in range(blocks):
+        order = seeded_shuffle(list(range(1, 16)),
+                               fnv1a(f"arcadelevels-{game_id}-cycle-{c}"))
+        if sorted(order) != list(range(1, 16)):
+            fail("dealing", f"{game_id} cycle {c}: not a permutation of 1..15")
+            return
+        orders.append(order)
+    again = seeded_shuffle(list(range(1, 16)),
+                           fnv1a(f"arcadelevels-{game_id}-cycle-0"))
+    if again != orders[0]:
+        fail("dealing", f"{game_id}: cycle-0 order is not deterministic")
+        return
+    tally = Counter(lv for order in orders for lv in order)
+    if any(tally[lv] != blocks for lv in range(1, 16)):
+        fail("dealing", f"{game_id}: uneven deal over {blocks} blocks")
+
+
+def seven_skies_level_tiers(level):
+    """ArcadeLevels.sevenSkiesLevel: storms 1->3, rares 2->4,
+    100s take half the rares (rounded down), 40s fill the rest."""
+    ramp = (level - 1) * 2 // 14
+    storms = 1 + ramp
+    rares = 2 + ramp
+    hundreds = rares // 2
+    eighty_fives = rares - hundreds
+    forties = 7 - storms - rares
+    return [40] * forties + [60] * storms + [85] * eighty_fives + [100] * hundreds
+
+
+def generate_level(seed, tiers_in):
+    """The generator core with an explicit seed + tier multiset
+    (the Swift schedule(seed:specialTiers:)). generate(day) above
+    is this with the classic multiset — the bank checks assert
+    the two agree on the fixture days."""
+    state = seed & MASK
+
+    def rand_below(n):
+        nonlocal state
+        state = (1664525 * state + 1013904223) & MASK
+        return state % n
+
+    tiers = list(tiers_in)
+    for i in range(len(tiers) - 1, 0, -1):
+        j = rand_below(i + 1)
+        tiers[i], tiers[j] = tiers[j], tiers[i]
+    specials = []
+    for i in range(len(tiers)):
+        spawn = 60 + i * 75 + rand_below(60)
+        lane = rand_below(5)
+        specials.append((spawn, tiers[i], lane, "S"))
+    commons = []
+    t = 10
+    while t < 590:
+        tier = 25 if rand_below(4) == 0 else 10
+        lane = rand_below(5)
+        commons.append((t, tier, lane, "C"))
+        t += 8 + rand_below(9)
+    spec_keys = {(s[0], s[2]) for s in specials}
+    fixed = []
+    for (t, tier, lane, k) in commons:
+        if (t, lane) in spec_keys:
+            lane = (lane + 1) % 5
+        fixed.append((t, tier, lane, k))
+    out = specials + fixed
+    out.sort(key=lambda e: (e[0], 0 if e[3] == "S" else 1))
+    return out
 
 
 def main():
@@ -265,11 +391,55 @@ def main():
             break
         prev_speed = speed
 
+    # Level bank (2026-12-04): the parameterized core must agree
+    # with the date generator on the classic multiset, and the 15
+    # bank levels must be 15 distinct, deterministic skies whose
+    # special multisets match the ramp (storms and rares rising,
+    # never falling), all inside the generator's invariants.
+    for day in FIXTURES:
+        if generate_level(day, SPECIAL_TIERS) != generate(day):
+            fail("level core parity", f"day {day}: parameterized core "
+                                      "disagrees with the date generator")
+            break
+    level_encodings = []
+    prev_storms, prev_rares = 0, 0
+    for level in range(1, 16):
+        tiers = seven_skies_level_tiers(level)
+        seed = fnv1a(f"sevenskies-level-{level}")
+        sched = generate_level(seed, tiers)
+        if sched != generate_level(seed, tiers):
+            fail("level determinism", f"level {level}")
+            break
+        specials = [e for e in sched if e[3] == "S"]
+        if sorted(e[1] for e in specials) != sorted(tiers):
+            fail("level specials", f"level {level}: "
+                                   f"{sorted(e[1] for e in specials)} != {sorted(tiers)}")
+            break
+        storms = sum(1 for e in specials if e[1] == 60)
+        rares = sum(1 for e in specials if e[1] >= 85)
+        if storms < prev_storms or rares < prev_rares:
+            fail("level ramp", f"level {level}: storms {storms} / rares {rares} fell")
+            break
+        prev_storms, prev_rares = storms, rares
+        if any(not (0 <= e[0] < 600) or not (0 <= e[2] <= 4)
+               or e[1] not in ALLOWED_TIERS for e in sched):
+            fail("level invariants", f"level {level}")
+            break
+        if sched != sorted(sched, key=lambda e: (e[0], 0 if e[3] == "S" else 1)):
+            fail("level sort", f"level {level}")
+            break
+        level_encodings.append(encode(sched))
+        counts["level bank"] += 1
+    if len(set(level_encodings)) != 15:
+        fail("level distinctness", f"{len(set(level_encodings))} distinct skies of 15")
+    check_dealing(fail, "sevenSkies")
+
     if failures:
         print(f"RESULT: FAIL — {len(failures)} failing check(s)")
         return 1
     print("Seven Skies stress bed:")
     print(f"  PASS  schedules  {counts['schedules']}")
+    print(f"  PASS  level bank  {counts['level bank']} levels, distinct + ramped, dealing rotation verified")
     print(f"  PASS  flight-scoring sims  {sim_checks}")
     print(f"  PASS  progression per-100  {counts['progression']} sims + 0..1000 score sweep")
     print(f"RESULT: PASS — {counts['schedules']}/5,000 schedule checks, "
