@@ -11,11 +11,17 @@
 > flight — catch rare clouds and storms, rarer catches score more.
 > Replay past days, sign in to keep your history.
 
-This app lives in the shell of a retired app Parthey replaced on
-2026-11-26. He will rename the repo / app himself later; until then the
-project, scheme, target and bundle ID keep their technical names
-(`SaySplit.xcodeproj`, scheme `SaySplit`, `com.parthey.saysplit`) — those
-names are plumbing only and say nothing about what the app does.
+This app began in the shell of a retired app Parthey replaced on
+2026-11-26. The identity round landed on 2026-12-04 (Parthey's order):
+the project, scheme, targets and bundle IDs now carry the app's real
+name — `DailyGames.xcodeproj`, scheme `DailyGames`, app bundle
+`com.parthey.dailygames` (widget `com.parthey.dailygames.widget`,
+tests `com.parthey.dailygames.tests`, App Group
+`group.com.parthey.dailygames`) — and the GitHub repo is
+`beastmodepk/DailyGames`. The Apple side is a NEW app identity, not a
+rename of the old record: the new IDs and a new App Store Connect
+record are registered in the portal as the owner gates in
+`docs/PUBLISHING.md` describe.
 
 ## The games
 
@@ -202,11 +208,13 @@ Playing never requires an account — signed-out play is stored as "guest".
 
 ## Build & run
 
-- Open `SaySplit.xcodeproj` (technical name, see top) in Xcode 26,
-  scheme `SaySplit`, run on an iOS 17+ simulator or device.
-- CI: `.github/workflows/build.yml` (unsigned build + unit tests on
-  macos-26) and `.github/workflows/release.yml` (signed archive →
-  TestFlight) run on push to `main`. See `docs/PUBLISHING.md`.
+- Open `DailyGames.xcodeproj` in Xcode 27, scheme `DailyGames`,
+  run on an iOS 17+ simulator or device.
+- CI: `.github/workflows/build.yml` (unsigned build + unit tests) and
+  `.github/workflows/release.yml` (signed archive → TestFlight) run
+  on push to `main`, both on the Xcode 27 image with Xcode 27.2
+  selected explicitly (the iOS 27 SDK pin, warning 90725). See
+  `docs/PUBLISHING.md`.
 - **Compile status:** structurally validated on Linux
   (`validation/validate_structure.py --full`, 52/52 structural checks
   — including exact-token audits of the Draft Five banks, the Pro
@@ -238,8 +246,8 @@ Playing never requires an account — signed-out play is stored as "guest".
 ## Project layout
 
 ```
-SaySplit/
-  SaySplitApp.swift         @main entry (name kept); owns AuthManager
+DailyGames/
+  DailyGamesApp.swift       @main entry; owns AuthManager
   ContentView.swift         TabView: Word Trio (always on) / the enabled
                             opt-in games / Account, the shared safe-area tab
                             scaffold, DatePagerView, ProLockView,
@@ -271,7 +279,7 @@ SaySplit/
                             Draft Five, Rare Six and Seven Skies
                             off until enabled)
   DailyStatus.swift         app → widget bridge: daily done/not-done record
-                            in the App Group (group.com.parthey.saysplit)
+                            in the App Group (group.com.parthey.dailygames)
   GlassStyle.swift          Liquid Glass surfaces (+ material fallback)
   AuthManager.swift         AuthProvider protocol (Apple live, Google/Email
                             stubbed), AuthManager, per-account GameHistory
@@ -280,13 +288,13 @@ SaySplit/
   Reminders.swift           per-game reminder toggles — Word Trio / Group
                             Four (both OFF by default), 9AM/1PM/7PM planner,
                             local-notification scheduler
-  SaySplit.entitlements     Sign in with Apple entitlement
-  Info.plist / Assets       app info + icon (names kept)
-WordGamesWidget/            home-screen widget extension (small: N of M done
+  DailyGames.entitlements   Sign in with Apple + App Group entitlements
+  Info.plist / Assets       app info + icon
+DailyGamesWidget/           home-screen widget extension (small: N of M done
                             today; medium: per-game rows, deep links into tabs)
-SaySplitTests/              evaluator, daily/date, progress, auth/history tests
+DailyGamesTests/            evaluator, daily/date, progress, auth/history tests
 docs/PUBLISHING.md          TestFlight pipeline + owner gates
 validation/                 structural validation + one 5,000-case stress
                             bed per game (five beds), logic trace
-.github/workflows/          build.yml + release.yml (names kept)
+.github/workflows/          build.yml + release.yml
 ```

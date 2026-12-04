@@ -1,4 +1,4 @@
-name: Build SaySplit (unsigned)
+name: Build DailyGames (unsigned)
 
 # Builds the app on a macOS runner with signing disabled, so a real
 # compile is reachable even though the project is authored on Linux.
@@ -46,8 +46,8 @@ jobs:
       - name: Build the app (no signing)
         run: |
           xcodebuild build \
-            -project SaySplit.xcodeproj \
-            -scheme SaySplit \
+            -project DailyGames.xcodeproj \
+            -scheme DailyGames \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO
@@ -57,8 +57,8 @@ jobs:
           set +e
           rm -rf /tmp/TestResults.xcresult
           xcodebuild test \
-            -project SaySplit.xcodeproj \
-            -scheme SaySplit \
+            -project DailyGames.xcodeproj \
+            -scheme DailyGames \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -resultBundlePath /tmp/TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO \
