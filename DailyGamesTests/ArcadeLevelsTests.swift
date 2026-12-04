@@ -281,4 +281,97 @@ final class ArcadeLevelsTests: XCTestCase {
         XCTAssertEqual(logic.drop(atPosition: 1.1), .missed)
         XCTAssertTrue(logic.isOver)
     }
+
+    // MARK: - Daily recorded plays (3 a day, best counts)
+
+    /// A date no other test records on (the progress and
+    /// attempts stores persist across the suite).
+    private func attemptsDate(_ day: Int) -> Date {
+        var comps = DateComponents(); comps.year = 2027; comps.month = 6; comps.day = day
+        return Calendar.current.date(from: comps)!
+    }
+
+    /// The cap: exactly 3 recorded slots per game per day —
+    /// claims return 1, 2, 3, then nil — and slots are per
+    /// game AND per date (another game, or another date,
+    /// starts fresh).
+    func testArcadeAttemptsCapAtThreePerDay() {
+        let date = attemptsDate(1)
+        XCTAssertEqual(ArcadeAttemptStore.maxRecordedPerDay, 3)
+        XCTAssertEqual(ArcadeAttemptStore.attemptsUsed(game: .stackTower, date: date, hasRecord: false), 0)
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .stackTower, date: date, hasRecord: false), 1)
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .stackTower, date: date, hasRecord: false), 2)
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .stackTower, date: date, hasRecord: false), 3)
+        XCTAssertNil(ArcadeAttemptStore.claimAttempt(game: .stackTower, date: date, hasRecord: false),
+                     "the fourth claim of the day must be refused — the play is practice")
+        XCTAssertEqual(ArcadeAttemptStore.attemptsUsed(game: .stackTower, date: date, hasRecord: false), 3)
+        XCTAssertEqual(ArcadeAttemptStore.attemptsLeft(game: .stackTower, date: date, hasRecord: false), 0)
+        // Per game: Rooftop Runner on the same date is untouched.
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .rooftopRunner, date: date, hasRecord: false), 1)
+        // Per date: Stack Tower the next day starts fresh.
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .stackTower, date: attemptsDate(2), hasRecord: false), 1)
+    }
+
+    /// Legacy: a recording made under the old first-play-only
+    /// rule has no attempts count stored, but the stored record
+    /// itself proves slot 1 was used — the day has 2 slots left,
+    /// not 3.
+    func testArcadeAttemptsLegacyRecordCountsAsFirst() {
+        let date = attemptsDate(3)
+        XCTAssertEqual(ArcadeAttemptStore.attemptsUsed(game: .sevenSkies, date: date, hasRecord: false), 0)
+        XCTAssertEqual(ArcadeAttemptStore.attemptsUsed(game: .sevenSkies, date: date, hasRecord: true), 1,
+                       "a pre-existing day record counts as the first recorded play")
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .sevenSkies, date: date, hasRecord: true), 2)
+        XCTAssertEqual(ArcadeAttemptStore.claimAttempt(game: .sevenSkies, date: date, hasRecord: true), 3)
+        XCTAssertNil(ArcadeAttemptStore.claimAttempt(game: .sevenSkies, date: date, hasRecord: true))
+    }
+
+    /// Rooftop Runner: the day's stored run is the BEST of the
+    /// 3 recorded runs; the 4th run of the day is practice even
+    /// when it outscores everything.
+    func testRooftopDailyBestOfThreeAttempts() {
+        let baseline = RooftopRunnerProgress.personalBest()
+        let date = attemptsDate(4)
+        XCTAssertNil(RooftopRunnerProgress.load(date: date))
+        let low = RooftopRun(distanceMetres: 100, dots: 0, endCause: "fall")    // 100 pts
+        let high = RooftopRun(distanceMetres: 200, dots: 2, endCause: "spike")  // 250 pts
+        let mid = RooftopRun(distanceMetres: 150, dots: 0, endCause: "fall")    // 150 pts
+        XCTAssertEqual(RooftopRunnerProgress.record(low, date: date),
+                       .recorded(attempt: 1, setDailyBest: false))
+        XCTAssertEqual(RooftopRunnerProgress.load(date: date), low)
+        XCTAssertEqual(RooftopRunnerProgress.record(high, date: date),
+                       .recorded(attempt: 2, setDailyBest: true))
+        XCTAssertEqual(RooftopRunnerProgress.load(date: date), high,
+                       "the better recorded run becomes the day's record")
+        XCTAssertEqual(RooftopRunnerProgress.record(mid, date: date),
+                       .recorded(attempt: 3, setDailyBest: false))
+        XCTAssertEqual(RooftopRunnerProgress.load(date: date), high,
+                       "a weaker recorded run leaves the daily best standing")
+        let huge = RooftopRun(distanceMetres: 900, dots: 4, endCause: "fall")   // 1,000 pts
+        XCTAssertEqual(RooftopRunnerProgress.record(huge, date: date), .practice,
+                       "a fourth run is practice even at 1,000 pts")
+        XCTAssertEqual(RooftopRunnerProgress.load(date: date), high)
+        XCTAssertEqual(RooftopRunnerProgress.personalBest(), max(baseline, high.score),
+                       "the personal best is the best RECORDED run — the practice 1,000 never landed")
+    }
+
+    /// Stack Tower: the same rule on floors — best of the 3
+    /// recorded runs is stored, the 4th is practice.
+    func testStackTowerDailyBestOfThreeAttempts() {
+        let date = attemptsDate(5)
+        XCTAssertNil(StackTowerProgress.load(date: date))
+        XCTAssertEqual(StackTowerProgress.record(StackTowerRun(floors: 5, perfects: 1), date: date),
+                       .recorded(attempt: 1, setDailyBest: false))
+        XCTAssertEqual(StackTowerProgress.record(StackTowerRun(floors: 12, perfects: 0), date: date),
+                       .recorded(attempt: 2, setDailyBest: true))
+        XCTAssertEqual(StackTowerProgress.load(date: date)?.floors, 12)
+        XCTAssertEqual(StackTowerProgress.record(StackTowerRun(floors: 7, perfects: 3), date: date),
+                       .recorded(attempt: 3, setDailyBest: false))
+        XCTAssertEqual(StackTowerProgress.load(date: date)?.floors, 12,
+                       "a weaker recorded run leaves the daily best standing")
+        XCTAssertEqual(StackTowerProgress.record(StackTowerRun(floors: 20, perfects: 0), date: date),
+                       .practice)
+        XCTAssertEqual(StackTowerProgress.load(date: date)?.floors, 12)
+        XCTAssertEqual(ArcadeAttemptStore.attemptsUsed(game: .stackTower, date: date, hasRecord: true), 3)
+    }
 }
