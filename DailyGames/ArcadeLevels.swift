@@ -30,12 +30,16 @@ import Foundation
 //                    [40, 40, 60, 60, 85, 85, 100].
 //   Rooftop Runner — a fixed course seed + generator ranges
 //                    (gap roll, roof-step half-range, spike
-//                    threshold) that widen with the level but
-//                    NEVER exceed the date-course generator's
-//                    proven envelope (gap 3.0...5.4 m, step
-//                    ±1.5 m, spikes on 40% of roofs) — so the
-//                    stress bed's per-transition bot proof for
-//                    the widest settings covers every level.
+//                    threshold, stair threshold) that widen with
+//                    the level but NEVER exceed the date-course
+//                    generator's proven envelope (gap 3.0...5.4 m,
+//                    step ±1.5 m, spikes on 40% of roofs, stairs
+//                    on ~30% of transitions) — so the stress
+//                    bed's per-transition bot proof for the
+//                    widest settings covers every level. Every
+//                    stair tread rises at most 0.8 m, under even
+//                    level 1's step cap, so the chained rises
+//                    stay inside the same proof.
 //   Stack Tower    — a config tuple: starting width narrows
 //                    (1.00 -> 0.72), base slide speed rises
 //                    (0.90 -> 1.32 u/s), the per-floor speed
@@ -81,6 +85,11 @@ struct RooftopLevelSpec: Equatable {
     let stepHalf: Int
     /// A roof carries spikes iff randBelow(10) < spikeThreshold.
     let spikeThreshold: Int
+    /// A transition becomes a stair run iff randBelow(10) <
+    /// stairThreshold (variety upgrade, 2026-12-04): gap ->
+    /// 2...3 treads of 0.4...0.8 m chained rises -> gap, the
+    /// total rise possibly exceeding the single-step cap.
+    let stairThreshold: Int
 }
 
 /// One Stack Tower level: the pure-logic config for a run.
@@ -133,8 +142,11 @@ enum ArcadeLevels {
 
     /// Gaps widen 3.0...4.2 m -> the full proven 3.0...5.4 m,
     /// roof steps ±0.9 m -> the full proven ±1.5 m, spike
-    /// frequency 20% -> the proven 40%. Level 15 IS the widest
-    /// date-course setting; no level ever exceeds it.
+    /// frequency 20% -> the proven 40%, and stair runs grow
+    /// from ~10% of transitions to the classic ~30% (variety
+    /// upgrade, 2026-12-04 — more frequent elevation changes
+    /// at higher levels). Level 15 IS the widest date-course
+    /// setting; no level ever exceeds it.
     static func rooftopLevel(_ level: Int) -> RooftopLevelSpec {
         let l = min(max(level, 1), levelCount)
         let span = levelCount - 1
@@ -143,7 +155,8 @@ enum ArcadeLevels {
             seed: Int(SeededShuffle.fnv1a("rooftop-level-\(l)")),
             gapRoll: 13 + (l - 1) * 12 / span,
             stepHalf: 9 + (l - 1) * 6 / span,
-            spikeThreshold: 2 + (l - 1) * 2 / span)
+            spikeThreshold: 2 + (l - 1) * 2 / span,
+            stairThreshold: 1 + (l - 1) * 2 / span)
     }
 
     // MARK: Stack Tower
