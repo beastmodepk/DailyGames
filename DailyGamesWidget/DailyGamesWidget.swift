@@ -139,7 +139,7 @@ private struct SmallView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 WidgetMark()
-                Text("Daily_Games")
+                Text("Daily Games")
                     .font(.system(size: 15, weight: .bold, design: .monospaced))
                     .foregroundStyle(Color.white)
             }
@@ -175,7 +175,7 @@ private struct MediumView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 WidgetMark()
-                Text("Daily_Games — today")
+                Text("Daily Games — today")
                     .font(.system(size: 15, weight: .bold, design: .monospaced))
                     .foregroundStyle(Color.white)
                 Spacer()

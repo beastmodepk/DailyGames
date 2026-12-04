@@ -52,7 +52,8 @@ import AuthenticationServices
 /// Dot Matrix list menu, 2026-12-03): the classic tab pill, the
 /// CoD wheel strip and the arc fan are all retired. The only
 /// navigation is the flush bottom bar under the TabView (see
-/// menuBar): HOME button LEFT, the current game's name
+/// menuBar): BACK button LEFT (one level up — game to its
+/// hub, hub to Home; none on Home), the current game's name
 /// CENTRED, red MENU pill RIGHT; tapping
 /// MENU slides a bottom-sheet LIST up over a scrim — enabled
 /// games in 1–7 order + Account, icon + mono name per row, no
@@ -272,32 +273,53 @@ struct ContentView: View {
         }
 
         /// The Dot Matrix chrome name: monospace, uppercase,
-        /// underscored — WORD_TRIO, SEVEN_SKIES, ACCOUNT. The
-        /// menu list's rows speak in this voice; the tab items
-        /// and the accessibility labels keep the plain titles.
-        /// (The bottom bar's centred name uses `barTitle`, the
-        /// spaced variant — see below.)
+        /// SPACED — DAILY WORD, SEVEN SKIES, ACCOUNT. The menu
+        /// list's rows speak in this voice; the tab items and
+        /// the accessibility labels keep the plain titles. (It
+        /// was underscored — DAILY_WORD — until the user's
+        /// no-underscores rule, 2026-12-04: no user-facing word
+        /// anywhere carries an underscore; internal ids and raw
+        /// values are unchanged. The bottom bar's centred name
+        /// uses `barTitle`, the same spaced values.)
         var monoTitle: String {
             switch self {
             case .home: return "HOME"
-            case .wordHub: return "WORD_GAMES"
+            case .wordHub: return "WORD GAMES"
             case .arcadeHub: return "ARCADE"
-            case .wordTrio: return "DAILY_WORD"
-            case .groupFour: return "IN_COMMON"
-            case .draftFive: return "DRAFT_FIVE"
-            case .rareSix: return "RARE_SIX"
-            case .rareSeven: return "SEVEN_SKIES"
-            case .rooftopRunner: return "ROOFTOP_RUNNER"
-            case .stackTower: return "STACK_TOWER"
+            case .wordTrio: return "DAILY WORD"
+            case .groupFour: return "IN COMMON"
+            case .draftFive: return "DRAFT FIVE"
+            case .rareSix: return "RARE SIX"
+            case .rareSeven: return "SEVEN SKIES"
+            case .rooftopRunner: return "ROOFTOP RUNNER"
+            case .stackTower: return "STACK TOWER"
             case .account: return "ACCOUNT"
+            }
+        }
+
+        /// The hierarchical parent — where the bottom bar's
+        /// BACK button goes (the user's navigation order,
+        /// 2026-12-04, replacing the bar's HOME button): a game
+        /// goes up to its universe's hub, a hub or Account goes
+        /// up to Home, and Home has no parent — the bar shows
+        /// no BACK there. Deep-linked games follow the same
+        /// mapping (a game always lands under its own hub).
+        var parent: Tab? {
+            switch self {
+            case .home: return nil
+            case .wordHub, .arcadeHub, .account: return .home
+            case .wordTrio, .groupFour, .draftFive, .rareSix: return .wordHub
+            case .rareSeven, .rooftopRunner, .stackTower: return .arcadeHub
             }
         }
 
         /// The bottom bar's centred name (the user's order,
         /// 2026-12-04): the mono name with SPACES instead of
-        /// underscores — DAILY WORD, SEVEN SKIES, ACCOUNT. Only
-        /// the bar speaks this way; the menu rows keep
-        /// `monoTitle`, and no internal id changes.
+        /// underscores — DAILY WORD, SEVEN SKIES, ACCOUNT.
+        /// Since the same-day no-underscores rule, `monoTitle`
+        /// speaks this way too; the two properties carry the
+        /// same spaced values for their own surfaces, and no
+        /// internal id changes.
         var barTitle: String {
             switch self {
             case .home: return "HOME"
@@ -322,7 +344,7 @@ struct ContentView: View {
     @State private var windowTopInset: CGFloat = 0
     @State private var windowBottomInset: CGFloat = 0
     /// The menu sheet: closed by default (the bar under the
-    /// TabView carries the HOME button, the centred current
+    /// TabView carries the BACK button, the centred current
     /// game's name and the MENU pill);
     /// true while the bottom-sheet list is up. There is
     /// deliberately NO other nav state — no strip offset, no
@@ -630,6 +652,21 @@ struct ContentView: View {
 
     // MARK: - Menu (the only navigation)
 
+    /// The bottom bar's BACK action (2026-12-04): with the
+    /// menu sheet open, one press closes the menu and nothing
+    /// else; otherwise it goes one level up — to the current
+    /// tab's parent (see Tab.parent). On Home there is no
+    /// parent and the bar shows no BACK button at all.
+    private func goBack() {
+        if menuOpen {
+            closeMenu()
+            return
+        }
+        if let parent = selectedTab.parent {
+            selectedTab = parent
+        }
+    }
+
     private func openMenu() {
         withAnimation(.easeOut(duration: 0.32)) { menuOpen = true }
     }
@@ -647,15 +684,18 @@ struct ContentView: View {
     /// It is STILL a layout participant under the TabView, never
     /// an overlay, so game content (keyboards included) always
     /// ends above it by construction. Three zones (the user's
-    /// order, 2026-12-04): LEFT = a HOME button (house icon +
-    /// HOME in the bar's mono) that writes selectedTab = .home
-    /// — on the Home screen itself it is a harmless no-op;
-    /// CENTRE = the current screen's mono name, centred in the
-    /// bar by an overlay so neither side's width can push it
-    /// off-centre (on Home it reads HOME); RIGHT = the red
-    /// MENU pill, unchanged. There is no next-game chip
-    /// (removed at the user's order) and no centre orb (the
-    /// fan it opened is gone with it).
+    /// orders, 2026-12-04): LEFT = a BACK button (chevron +
+    /// BACK in the bar's mono) that goes ONE LEVEL UP — game
+    /// to its universe's hub, hub/Account to Home — replacing
+    /// the HOME button that sat here earlier the same day; on
+    /// Home itself there is NO back button (the left side is
+    /// empty). With the menu sheet open, BACK closes the menu
+    /// first (see goBack). CENTRE = the current screen's mono
+    /// name, centred in the bar by an overlay so neither
+    /// side's width can push it off-centre (on Home it reads
+    /// HOME); RIGHT = the red MENU pill, unchanged. There is
+    /// no next-game chip (removed at the user's order) and no
+    /// centre orb (the fan it opened is gone with it).
     ///
     /// The bar's footprint above the safe area is fixed: 10pt
     /// top padding + a 38pt row = 48 — Seven Skies' hand-placed
@@ -666,19 +706,24 @@ struct ContentView: View {
             DottedRule()
             ZStack {
                 HStack(spacing: 8) {
-                    Button { selectedTab = .home } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: Tab.home.icon)
-                                .font(.system(size: 14, weight: .semibold))
-                            Text("HOME")
-                                .font(AppTheme.mono(12.5, weight: .bold))
-                                .lineLimit(1)
+                    // BACK — one level up (Tab.parent); absent
+                    // on Home, where the left side stays empty
+                    // and the centred name keeps the true centre.
+                    if let parent = selectedTab.parent {
+                        Button { goBack() } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("BACK")
+                                    .font(AppTheme.mono(12.5, weight: .bold))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(Color.white)
+                            .contentShape(Rectangle())
                         }
-                        .foregroundStyle(Color.white)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Back to \(parent.title)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Home")
 
                     Spacer(minLength: 0)
 
@@ -1048,14 +1093,16 @@ struct FreeGamesCountdownView: View {
 
 /// Lock screen shown in place of a game board once the 20 free
 /// games are used up and Pro isn't owned. THE model is one
-/// fee: Pro is $3/year and unlocks every game (plus the Pro decoy
-/// puzzles) — there are no per-game premiums. The Buy button is a
-/// clearly-labelled TEST purchase in this build (no charge); real
-/// StoreKit purchasing is enabled when the app is published to
-/// Apple (see PremiumAccess.buyProTestPurchase).
+/// fee: Pro is $2.99/year and unlocks every game (and the Pro
+/// Hard variants) — there are no per-game premiums. The Buy
+/// button runs the REAL StoreKit purchase through `ProStore`
+/// (the price shown is the store's own localized price when
+/// the product loads, the printed $2.99/year otherwise);
+/// `onUnlocked` fires only once a verified entitlement lands.
 struct ProLockView: View {
     let gameTitle: String
-    let onBuy: () -> Void
+    let onUnlocked: () -> Void
+    @ObservedObject private var store = ProStore.shared
 
     var body: some View {
         VStack(spacing: 14) {
@@ -1068,18 +1115,27 @@ struct ProLockView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Text("$3/year — one fee for everything.")
+            Text("\(store.priceText) — one fee for everything.")
                 .font(.headline)
-            Button(action: onBuy) {
-                Text("Go Pro — $3/year")
+            Button {
+                Task {
+                    await store.buy()
+                    if store.isPro { onUnlocked() }
+                }
+            } label: {
+                Text(store.isBusy ? "Working…" : "Go Pro — \(store.priceText)")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
             .buttonStyle(RedButtonStyle())
-            Text("Test purchase — no charge")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            .disabled(store.isBusy)
+            if let note = store.note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
             Text("Your progress and history are safe — they're waiting in the Account tab.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -1238,14 +1294,6 @@ struct OnboardingView: View {
         }
     }
 
-    private func backButton() -> some View {
-        Button("‹ Back") { step -= 1 }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 8)
-    }
-
     private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
@@ -1267,7 +1315,7 @@ struct OnboardingView: View {
             DotMatrixMark(size: 62)
                 .padding(.top, 18)
                 .padding(.bottom, 10)
-            Text("DAILY_GAMES")
+            Text("DAILY GAMES")
                 .font(AppTheme.mono(13, weight: .bold))
                 .tracking(3)
                 .foregroundStyle(AppTheme.dimText)
@@ -1306,8 +1354,6 @@ struct OnboardingView: View {
 
     private var appleScreen: some View {
         VStack(spacing: 0) {
-            backButton()
-
             Text(greeting)
                 .font(.title2.bold())
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1495,7 +1541,7 @@ private struct HubGameRow: View {
 }
 
 /// HOME (new root, Universes 2026-12-04): the shared date
-/// pager on top, the DAILY_GAMES mark, then the two universe
+/// pager on top, the DAILY GAMES mark, then the two universe
 /// doors with their live status — WORD GAMES (with "N of M
 /// done today") and ARCADE (with its live games count) — each
 /// with its ENTER. The bottom bar names this tab HOME.
@@ -1564,11 +1610,11 @@ struct HomeView: View {
         VStack(spacing: 0) {
             DatePagerView(selectedDate: $selectedDate)
 
-            DotMatrixMark(size: 44)
+            DotMatrixMark(size: 52)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 16)
-            Text("DAILY\(Text("_").foregroundColor(AppTheme.red))GAMES")
-                .font(AppTheme.mono(15, weight: .bold))
+            Text("DAILY GAMES")
+                .font(AppTheme.mono(17, weight: .bold))
                 .tracking(3)
                 .padding(.top, 8)
             Text("PICK YOUR UNIVERSE")
@@ -1639,11 +1685,11 @@ struct HomeView: View {
         VStack(spacing: 0) {
             DatePagerView(selectedDate: $selectedDate)
 
-            DotMatrixMark(size: 44)
+            DotMatrixMark(size: 52)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 16)
-            Text("DAILY\(Text("_").foregroundColor(AppTheme.red))GAMES")
-                .font(AppTheme.mono(15, weight: .bold))
+            Text("DAILY GAMES")
+                .font(AppTheme.mono(17, weight: .bold))
                 .tracking(3)
                 .padding(.top, 8)
             Text("ENABLE THE GAMES YOU WANT TO PLAY")
@@ -1793,7 +1839,6 @@ struct HomeView: View {
             gamesList: "DAILY WORD · IN COMMON\nDRAFT FIVE · RARE SIX",
             tag: "\(done) OF \(wordTabs.count) DONE TODAY",
             tagRed: false,
-            enterFilled: true,
             tab: .wordHub)
     }
 
@@ -1804,12 +1849,11 @@ struct HomeView: View {
             gamesList: "SEVEN SKIES · ROOFTOP RUNNER\nSTACK TOWER",
             tag: arcadeTabs.isEmpty ? "ALL OFF — TURN ON IN ACCOUNT" : "\(arcadeTabs.count) GAME\(arcadeTabs.count == 1 ? "" : "S") LIVE",
             tagRed: true,
-            enterFilled: false,
             tab: .arcadeHub)
     }
 
     private func door(title: Text, blurb: String, gamesList: String, tag: String,
-                      tagRed: Bool, enterFilled: Bool, tab: ContentView.Tab) -> some View {
+                      tagRed: Bool, tab: ContentView.Tab) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             title
                 .font(.system(size: 17, weight: .bold))
@@ -1835,20 +1879,23 @@ struct HomeView: View {
                                            style: AppTheme.dottedStroke)
                 )
                 .padding(.top, 11)
+            // ONE enter-button design for both doors (the
+            // user's order, 2026-12-04): the Arcade door's —
+            // red mono label on a faint red tint, red outline,
+            // no fill, no glow. (Word Games previously used a
+            // filled-red variant; it now matches Arcade exactly.
+            // Both doors keep their own "ENTER" label.)
             Button { go(tab) } label: {
                 Text("ENTER")
                     .font(AppTheme.mono(11, weight: .bold))
                     .tracking(3)
-                    .foregroundStyle(enterFilled ? Color.white : AppTheme.red)
+                    .foregroundStyle(AppTheme.red)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
-                    .background(enterFilled ? AppTheme.red : AppTheme.red.opacity(0.08),
-                                in: Capsule())
+                    .background(AppTheme.red.opacity(0.08), in: Capsule())
                     .overlay(
-                        Capsule().strokeBorder(enterFilled ? Color.clear : AppTheme.red.opacity(0.65),
-                                               lineWidth: 1)
+                        Capsule().strokeBorder(AppTheme.red.opacity(0.65), lineWidth: 1)
                     )
-                    .shadow(color: enterFilled ? AppTheme.redGlow : .clear, radius: 10, y: 4)
             }
             .buttonStyle(.plain)
             .padding(.top, 12)
