@@ -17,32 +17,35 @@ export) → TestFlight under the NEW App Store Connect record below.
 
 **What to test:** see the copy-ready "What to Test" text in `README.md`.
 
-## Owner gates (Parthey, one-time for the NEW identity)
+## Owner gates (Parthey, one-time for the NEW identity) — DONE 2026-12-04
 
 The Apple side is a **new app**, not a rename — a bundle ID can never
-be renamed, only replaced. These portal steps are Parthey's (they need
-his Apple ID sign-in); until they are done, code pushes stay HELD,
-because a signed release upload against an unregistered bundle ID
-would fail.
+be renamed, only replaced. These portal steps were Parthey's (they
+needed his Apple ID sign-in); he completed them on 2026-12-04.
+Until they were done, code pushes stayed HELD, because a signed
+release upload against an unregistered bundle ID would fail.
 
-1. Register the APP bundle ID: developer.apple.com → Certificates,
+1. ✅ Register the APP bundle ID: developer.apple.com → Certificates,
    Identifiers & Profiles → Identifiers → + → App IDs → App —
    Description "Daily Games", Explicit `com.parthey.dailygames`,
    with the **Sign in with Apple** capability → Register.
-   (This is the ONLY identifier registration asked for now — see
+   (This was the ONLY identifier registration asked for — see
    "Deferred" below for the widget ID and App Group.)
-2. Create the app record: App Store Connect → My Apps → + → New App —
-   iOS, Name **Daily Games** (if taken, tell Alfred — we pick a
-   variant, the bundle ID does not change), English (U.S.), Bundle
-   `com.parthey.dailygames`, SKU `dailygames-ios-001`, Full Access.
-3. CI secrets: the release workflow reads the same 4 secrets as
-   before — `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`,
-   `ASC_TEAM_ID` (the same Alfred CI key) — from THIS repo
-   (github.com/beastmodepk/DailyGames → Settings → Secrets and
-   variables → Actions). They were set on the repo under its old
-   name; a GitHub repo rename carries secrets over, but verify they
-   are present before the first signed upload.
-4. After the first upload: App Store Connect → Daily Games →
+2. ✅ Create the app record: App Store Connect → My Apps → + → New
+   App — iOS, English (U.S.), Bundle `com.parthey.dailygames`,
+   Full Access. **The record's name is "Daily Gamess" (double s)** —
+   "Daily Games" was already taken on the App Store, so Parthey used
+   that variant. That name is ONLY the store listing name: the
+   on-device display name stays "Daily Games"
+   (`CFBundleDisplayName`), and nothing in the code or project
+   naming changes for it. SKU `dailygames-ios-001` (as briefed;
+   assumed from the brief, not separately confirmed).
+3. CI secrets: NO change. The same 4 secrets already on this repo —
+   `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `ASC_TEAM_ID` (the
+   same Alfred CI key) — cover the new app: they are account/team
+   level, and this repo's signed runs have already proved them
+   present. Nothing needs to be re-added or switched.
+4. After the first upload: App Store Connect → Daily Gamess →
    TestFlight → clear Missing Compliance (None / no encryption) →
    add yourself to the internal test group.
 
@@ -70,7 +73,8 @@ excluded, the widget restored once its registrations are done —
 that call is Parthey's, and the widget target is NOT excluded in
 code unless he makes it.
 
-Until the secrets land, release.yml dry-runs the unsigned build only.
+If the ASC secrets were ever missing, release.yml would dry-run the
+unsigned build only (they are present — see gate 3).
 Final App Store Submit / Release always stays Parthey's tap.
 The old SaySplit record is retired only after the new TestFlight
 home is proven.
